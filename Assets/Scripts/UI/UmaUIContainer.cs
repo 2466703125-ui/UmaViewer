@@ -6,7 +6,6 @@ using UnityEngine.UI;
 
 public class UmaUIContainer : MonoBehaviour
 {
-    private const string UmaFontResourcePath = "Fonts & Materials/dynamic01 SDF 1";
     private const string ChineseFontSourceResourcePath = "Fonts/NotoSansCJKsc-Bold";
     private const float ChineseFontSize = 20f;
     private static TMP_FontAsset _runtimeChineseFont;
@@ -39,7 +38,7 @@ public class UmaUIContainer : MonoBehaviour
         {
             textComponentType = value;
             if (textComponentType == TextType.TextMesh)
-                ApplyLanguageFont();
+                ApplyListFont();
             RefreshTextComponent();
         }
     }
@@ -88,6 +87,7 @@ public class UmaUIContainer : MonoBehaviour
             if (UseTextMesh)
             {
                 TextMesh.fontSize = value;
+                if (TextMesh.enableAutoSizing) TextMesh.fontSizeMax = value;
                 return;
             }
 
@@ -100,7 +100,7 @@ public class UmaUIContainer : MonoBehaviour
     private void Awake()
     {
         if (textComponentType == TextType.TextMesh)
-            ApplyLanguageFont();
+            ApplyListFont();
         RefreshTextComponent();
     }
 
@@ -114,16 +114,44 @@ public class UmaUIContainer : MonoBehaviour
     public void UseTextMeshPro()
     {
         textComponentType = TextType.TextMesh;
-        ApplyLanguageFont();
+        ApplyListFont();
         RefreshTextComponent();
+    }
+
+    CharaEntry boundCharacter;
+    bool includeId;
+
+    public void BindCharacter(CharaEntry entry, bool showId = true)
+    {
+        boundCharacter = entry;
+        includeId = showId;
+        UseLocalizedText();
+        RefreshName();
+    }
+
+    public void RefreshName()
+    {
+        if (boundCharacter == null) return;
+        Name = name = (includeId ? boundCharacter.Id + " " : "") + boundCharacter.GetName();
+    }
+
+    public void BindLabel(string source)
+    {
+        name = source;
+        Component label = UseTextMesh ? (Component)TextMesh : Text;
+        if (label) UiLocale.Set(label,source);
     }
 
     public void UseLocalizedText()
     {
-        if (Config.Instance != null && Config.Instance.Language == Language.Cn)
-            UseTextMeshPro();
-        else
-            UseLegacyText();
+        if (TextMesh) UseTextMeshPro();
+        else UseLegacyText();
+        if (UseTextMesh)
+        {
+            FontSize = ChineseFontSize;
+            UiLocale.Style(TextMesh, LabelWeight.Bold);
+        }
+        else if (Text) UiLocale.Style(Text,LabelWeight.Bold);
     }
 
     public void UseLegacyText()
@@ -145,28 +173,9 @@ public class UmaUIContainer : MonoBehaviour
             Text.gameObject.SetActive(!useTmp);
     }
 
-    private void ApplyLanguageFont()
+    private void ApplyListFont()
     {
-        if (TextMesh == null)
-            return;
-
-        //英文、日文继续使用项目原来的赛马娘字体,中文使用中文字体
-        //中文字体的 fallback 会处理尚未翻译仍然返回日文名的角色
-        bool useChineseFont = Config.Instance != null && Config.Instance.Language == Language.Cn;
-
-        TMP_FontAsset font = useChineseFont ? GetRuntimeCjkFont() : Resources.Load<TMP_FontAsset>(UmaFontResourcePath);
-
-        if (font != null)
-        {
-            TextMesh.font = font;
-
-            if (useChineseFont)
-            {
-                TextMesh.fontSize = ChineseFontSize;
-                // 字体文件本身就是 Bold,不再叠加仿粗,避免边缘发糊
-                TextMesh.fontStyle = FontStyles.Normal;
-            }
-        }
+        if (TextMesh) UiLocale.Style(TextMesh, LabelWeight.Medium);
     }
 
     public static TMP_FontAsset GetRuntimeCjkFont()

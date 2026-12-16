@@ -188,7 +188,8 @@ namespace Gallop.Live
 
             sliderControl = UI.ProgressBar.GetComponent<SliderControl>();
             LiveViewerUI.Instance.RecordingUI.SetActive(IsRecordVMD);
-            LiveViewerUI.Instance.RecordingText.text = $"�� Recording...\r\n VMD will be saved in {Path.GetFullPath(Application.dataPath + UnityHumanoidVMDRecorder.FileSavePath)}";
+            UiLocale.Bind(LiveViewerUI.Instance.RecordingText,"recordPath",
+                Path.GetFullPath(Application.dataPath + UnityHumanoidVMDRecorder.FileSavePath));
         }
 
         public void InitializeTimeline(List<LiveCharacterLoadData> characters, int mode)

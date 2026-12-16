@@ -4,12 +4,19 @@
 
 ## 本分支使用说明
 
-本分支基于 v2.1.35，增加中文赛场选择和台服、日服本地资源切换，并修复 Live 将时间轴预留节点当作演员、后排灯光覆盖主唱的问题。游戏客户端、数据库和资源包需自行准备。
+本分支基于 v2.1.35，增加双语界面、赛场选择和台服、日服本地资源切换，并修复 Live 将时间轴预留节点当作演员、后排灯光覆盖主唱的问题。游戏客户端、数据库和资源包需自行准备。
 
 1. 使用 Unity 2022.3.62f3 系列打开工程。Windows x64 构建入口为 `SapporoBuild.Windows`，输出到工程同级的 `RaceViewer`。加 `-test-player` 可输出到 `Model-Test`。
 2. 将 [示例配置](ResourceProfiles.example.json) 复制到 `UmaViewer.exe` 旁，命名为 `ResourceProfiles.json`。在编辑器中运行时放在工程根目录。将 `database` 改为包含 `meta` 和 `master/master.mdb` 的数据库副本目录，将 `assets` 指向对应客户端的 `dat` 目录。相对路径以配置文件所在目录为准。
-3. 在 Other → Region 切换台服与日服，也可用 `-resource-server tw` 或 `-resource-server jp` 启动。切换会卸载模型和场景，请先保存姿势。使用双服配置时只加载本地资源。
-4. 在 Scenes → 赛场选择中切换天气、终点门、比赛距离和起跑闸。可用 `-course 10001` 直接打开札幌。按 F6 退出赛场后再播放演唱会。
+3. 在其他（Other）→ 服务器（Region）切换台服与日服，也可用 `-resource-server tw` 或 `-resource-server jp` 启动。切换会卸载模型和场景，请先保存姿势。使用双服配置时只加载本地资源。
+4. 在场景（Scenes）→ 赛场选择中切换天气、终点门、比赛距离和起跑闸。可用 `-course 10001` 直接打开札幌。按 F6 退出赛场后再播放演唱会。
+5. 在设置 → 其他里，**角色名语言**支持简体中文、English、日本語。下方的**界面语言**支持简体中文和 English，默认简体中文。两项分别保存在程序目录下的 `Config.json` 中，切换时保留当前场景和模型。歌曲名、数据库中的专有服装名、资源路径与用户输入保留原文。台服选择日本語时会从已配置的日服数据库只读查询角色名，缺少相应数据时显示当前服的原名。
+
+## 界面与验证
+
+中英文界面词条位于 [Localization](Assets/Resources/Localization)。正文、控件与标题分别使用 400、500、700 字重。ViewerSansSC-Regular 和 ViewerSansSC-Medium 是用 fontTools 从 Noto Sans SC 可变字体导出的固定字重版本，粗体使用 Noto Sans CJK SC Bold。字体遵循 [SIL OFL 1.1](Assets/Text%20Mesh%20Pro/Fonts/NotoSansCJK-OFL.txt)。
+
+在工程根目录执行 `python Tools/check_language.py` 可检查词条、格式参数和字体字重。在测试副本中执行 `UmaViewer.exe -resource-server jp -language-test -logFile locale.log` 可自动切换赛场、角色名和界面语言并退出。结果记录在 `[LocaleCheck]` 行，`Checks` 目录存放只渲染界面的布局截图。可将 `jp` 改为 `tw`。
 
 在程序目录执行 `UmaViewer.exe -resource-server jp -live-test 1001 -return-test -logFile live.log`，可检查选歌、18 人站位、动画、音频与返回流程。将 `jp` 改为 `tw` 可复测台服。检查结果在日志的 `[LiveCheck]` 行。源码对照请在工程根目录执行 `python Tools/check_live.py`。
 

@@ -439,7 +439,7 @@ public class UmaDatabaseController
         if (Config.Instance.Region != detectedRegion)
         {
             if (detectedRegion == Region.Global)
-                Popup.Create($"Different game region was detected. Current region is {Config.Instance.Region}.\nDo you want to change it? (It can be changed again in `Other` settings)", -1, 200,
+                Popup.Create(string.Format(UiLocale.Get("dbRegion"),Config.Instance.Region), -1, 200,
                     "Set to Global (Steam)", () =>
                     {
                         Config.Instance.RegionDetectionPassed = true;
@@ -455,7 +455,7 @@ public class UmaDatabaseController
                     });
             else
             {
-                Popup.Create($"Different game region was detected. Current region is {Config.Instance.Region}.\nDo you want to change it? (It can be changed again in `Other` settings)", -1, 200,
+                Popup.Create(string.Format(UiLocale.Get("dbRegion"),Config.Instance.Region), -1, 200,
                     "Set to Japan (DMM)", () =>
                     {
                         Config.Instance.RegionDetectionPassed = true;

@@ -163,6 +163,7 @@ public class UmaViewerUI : MonoBehaviour
     private void Start()
     {
         OtherSettings.ApplySettings();
+        UiLocale.Changed += RefreshLocalizedInfo;
         SetupJukeboxSoundUI();
         CameraSettings.AAModeDropdown.SetValueWithoutNotify(Config.Instance.AntiAliasing);
         AssetSettings.LoadedAssetsClear();
@@ -180,6 +181,7 @@ public class UmaViewerUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        UiLocale.Changed -= RefreshLocalizedInfo;
         if (_instance == this)
         {
             _instance = null;
@@ -238,10 +240,16 @@ public class UmaViewerUI : MonoBehaviour
         }
     }
 
+    void RefreshLocalizedInfo()
+    {
+        if (JukeboxSelectedMusic != null && JukeboxSelectedInfo != null)
+            RefreshJukeboxVersionUI();
+    }
+
     public void LoadModelPanels()
     {
         var containerG = Instantiate(UmaContainerPrefab, AnimationSetList.content).GetComponent<UmaUIContainer>();
-        containerG.Name = containerG.name = "Generic";
+        containerG.BindLabel("Generic");
         containerG.Button.onClick.AddListener(() =>
         {
             HighlightChildImage(AnimationSetList.content, containerG);
@@ -249,7 +257,7 @@ public class UmaViewerUI : MonoBehaviour
         });
 
         var containerT = Instantiate(UmaContainerPrefab, AnimationSetList.content).GetComponent<UmaUIContainer>();
-        containerT.Name = containerT.name = "Tail";
+        containerT.BindLabel("Tail");
         containerT.Button.onClick.AddListener(() =>
         {
             HighlightChildImage(AnimationSetList.content, containerT);
@@ -257,7 +265,7 @@ public class UmaViewerUI : MonoBehaviour
         });
 
         var containerE = Instantiate(UmaContainerPrefab, AnimationSetList.content).GetComponent<UmaUIContainer>();
-        containerE.Name = containerE.name = "Ear";
+        containerE.BindLabel("Ear");
         containerE.Button.onClick.AddListener(() =>
         {
             HighlightChildImage(AnimationSetList.content, containerE);
@@ -270,9 +278,8 @@ public class UmaViewerUI : MonoBehaviour
 
             var container3 = Instantiate(UmaContainerPrefab,CharactersList.content).GetComponent<UmaUIContainer>();
             UIPressScaleFeedback.AddTo(container3.gameObject);
-            container3.UseLocalizedText();
             container3.Id = chara.Id.ToString();
-            container3.Name = container3.name = chara.Id + " " + chara.GetName();
+            container3.BindCharacter(chara);
             container3.Button.onClick.AddListener(() =>
             {
                 HighlightChildImage(CharactersList.content, container3);
@@ -290,9 +297,8 @@ public class UmaViewerUI : MonoBehaviour
 
             var container4 = Instantiate(UmaContainerPrefab,AnimationSetList.content).GetComponent<UmaUIContainer>();
 
-            container4.UseLocalizedText();
 
-            container4.Name = container4.name = chara.Id + " " + chara.GetName();
+            container4.BindCharacter(chara);
             container4.Button.onClick.AddListener(() =>
             {
                 HighlightChildImage(AnimationSetList.content, container4);
@@ -312,7 +318,7 @@ public class UmaViewerUI : MonoBehaviour
             var charaInstance = chara;
             var pageentry = new PageManager.Entry();
 
-            pageentry.Name = chara.GetName();
+            pageentry.Character = chara;
             pageentry.UseLocalizedText = true;
             pageentry.EnablePressScaleFeedback = true;
             pageentry.OnClick = (container) =>
@@ -332,7 +338,7 @@ public class UmaViewerUI : MonoBehaviour
     public void LoadMiniModelPanels()
     {
         var container1 = Instantiate(UmaContainerPrefab, MiniAnimationSetList.content).GetComponent<UmaUIContainer>();
-        container1.Name = container1.name = "General";
+        container1.BindLabel("General");
         container1.Button.onClick.AddListener(() =>
         {
             HighlightChildImage(MiniAnimationSetList.content, container1);
@@ -344,8 +350,7 @@ public class UmaViewerUI : MonoBehaviour
             var charaInstance = chara;
             var container2 = Instantiate(UmaContainerPrefab,MiniCharactersList.content).GetComponent<UmaUIContainer>();
             UIPressScaleFeedback.AddTo(container2.gameObject);
-            container2.UseLocalizedText();
-            container2.Name = container2.name = chara.Id + " " + chara.GetName();
+            container2.BindCharacter(chara);
             
             container2.Button.onClick.AddListener(() =>
             {
@@ -360,8 +365,7 @@ public class UmaViewerUI : MonoBehaviour
             }
 
             var container3 = Instantiate(UmaContainerPrefab, MiniAnimationSetList.content).GetComponent<UmaUIContainer>();
-            container3.UseLocalizedText();
-            container3.Name = container3.name = chara.Id + " " + chara.GetName();
+            container3.BindCharacter(chara);
             container3.Button.onClick.AddListener(() =>
             {
                 HighlightChildImage(MiniAnimationSetList.content, container3);
@@ -616,6 +620,8 @@ public class UmaViewerUI : MonoBehaviour
         JukeboxSelectedJacket = JukeboxPanel.SelectedJacket;
         JukeboxSelectedPlaceholder = JukeboxPanel.SelectedJacketPlaceholder;
         JukeboxSelectedInfo = JukeboxPanel.SelectedInfo;
+        UiLocale.Localize(JukeboxPanel.gameObject);
+        UiLocale.Style(JukeboxSelectedInfo, LabelWeight.Medium);
         JukeboxShortVersionToggle = JukeboxPanel.ShortVersionToggle;
         JukeboxGameSizeVersionToggle = JukeboxPanel.GameSizeVersionToggle;
         JukeboxMusicItemPrefab = JukeboxPanel.SongItemPrefab;
@@ -683,7 +689,7 @@ public class UmaViewerUI : MonoBehaviour
 
         if (musicEntries.Count == 0)
         {
-            JukeboxSelectedInfo.text = "No playable music found";
+            UiLocale.Bind(JukeboxSelectedInfo,"noneMusic");
         }
     }
 
@@ -789,9 +795,9 @@ public class UmaViewerUI : MonoBehaviour
             string title = JukeboxUtil.ResolveSongTitle(
                 JukeboxSelectedMusic,
                 UmaDatabaseController.Instance.LiveData);
-            string version = JukeboxUseGameSize ? "GAME SIZE Ver." : "SHORT Ver.";
+            string version = UiLocale.Get(JukeboxUseGameSize ? "gameVer" : "shortVer");
             JukeboxSelectedInfo.text =
-                $"{title}\nMUSIC ID  {JukeboxSelectedMusic.MusicId}\n{version}";
+                $"{title}\n{UiLocale.Get("musicId")}  {JukeboxSelectedMusic.MusicId}\n{version}";
         }
     }
 
@@ -994,7 +1000,7 @@ public class UmaViewerUI : MonoBehaviour
         {
             currentLive = entry;
             LiveSelectImage.sprite = entry.Icon;
-            LiveSelectInfoText.text = $"{entry.SongName}\nMembers Count: {entry.MemberCount}";
+            UiLocale.Bind(LiveSelectInfoText,"liveCount",entry.SongName, entry.MemberCount);
             for (int i = 0; i < entry.MemberCount; i++)
             {
                 var chara = Instantiate(LiveSelectPrefab, LiveSelectList.content).GetComponent<LiveCharacterSelect>();
@@ -1020,7 +1026,7 @@ public class UmaViewerUI : MonoBehaviour
                 mainCount += 1;
             }
 
-            LiveSelectInfoText.text = $"{entry.SongName}\nMain Members Count: {mainCount}";
+            UiLocale.Bind(LiveSelectInfoText,"mainCount",entry.SongName, mainCount);
             for (int i = 0; i < mainCount; i++)
             {
                 var chara = Instantiate(LiveSelectPrefab, LiveSelectList.content).GetComponent<LiveCharacterSelect>();
@@ -1057,7 +1063,7 @@ public class UmaViewerUI : MonoBehaviour
                 string[] split = entry.Name.Split('_');
                 string costumeId = split[split.Length - 1];
                 var dressdata = Main.Costumes.FirstOrDefault(a => (a.CharaId == achara.Id && a.BodyTypeSub == int.Parse(costumeId)));
-                container.Name = container.name = GetCostumeName(costumeId, (dressdata == null ? costumeId : dressdata.DressName));
+                container.BindLabel(GetCostumeName(costumeId, (dressdata == null ? costumeId : dressdata.DressName)));
                 container.Image.sprite = (dressdata == null ? CostumeIconDefault : dressdata.Icon);
                 container.Image.enabled = true;
                 container.Id = costumeId;
@@ -1118,7 +1124,7 @@ public class UmaViewerUI : MonoBehaviour
                 var bodysub = int.Parse(data[1]);
 
                 var dressdata = Main.Costumes.FirstOrDefault(a => a.BodyType == bodytype && a.BodyTypeSub == bodysub);
-                container.Name = container.name = GetCostumeName(id, (dressdata == null ? id : dressdata.DressName));
+                container.BindLabel(GetCostumeName(id, (dressdata == null ? id : dressdata.DressName)));
                 container.Image.sprite = (dressdata == null ? CostumeIconDefault : dressdata.Icon);
                 container.Image.enabled = true;
                 container.Id = costumeId;
@@ -1170,7 +1176,7 @@ public class UmaViewerUI : MonoBehaviour
                 string[] split = entry.Name.Split('_');
                 string head_costumeId = split[split.Length - 1];
                 var dressdata = Main.Costumes.FirstOrDefault(a => (a.CharaId == chara.Id && a.BodyTypeSub == int.Parse(head_costumeId)));
-                container.Name = container.name = GetCostumeName(head_costumeId, (dressdata == null ? head_costumeId : dressdata.DressName));
+                container.BindLabel(GetCostumeName(head_costumeId, (dressdata == null ? head_costumeId : dressdata.DressName)));
                 container.Image.sprite = (dressdata == null ? CostumeIconDefault : dressdata.Icon);
                 container.Image.enabled = true;
                 container.Id = head_costumeId;
@@ -1227,6 +1233,7 @@ public class UmaViewerUI : MonoBehaviour
             var icon = Main.Characters.Find(a => a.Id.ToString().Equals(split[split.Length - 2]));
             if (icon != null)
             {
+                container.BindCharacter(icon);
                 container.Image.sprite = icon.Icon;
                 container.Image.enabled = true;
             }
@@ -1483,7 +1490,7 @@ public class UmaViewerUI : MonoBehaviour
 
         if (!container || container.IsMini)
         {
-            buttonText.text = string.Format("<color=#FF0000>{0}</color>", "Need Normal UMA");
+            buttonText.text = string.Format("<color=#FF0000>{0}</color>", UiLocale.Get("needNormal"));
             return;
         }
 
@@ -1502,9 +1509,9 @@ public class UmaViewerUI : MonoBehaviour
                     }
                 }
                 recorder.StopRecording();
-                buttonText.text = "Saving";
+                UiLocale.Set(buttonText,"Saving");
                 recorder.SaveVMD(container.name, Config.Instance.VmdKeyReductionLevel);
-                buttonText.text = "Record VMD";
+                UiLocale.Set(buttonText,"Record VMD");
                 ShowMessage($"VMD is saved in {Path.GetFullPath(Application.dataPath + UnityHumanoidVMDRecorder.FileSavePath)}", UIMessageType.Success);
             }
         }
@@ -1521,7 +1528,7 @@ public class UmaViewerUI : MonoBehaviour
                     cameraRecorder.StartRecording();
                 }
                 newRecorder.StartRecording();
-                buttonText.text = "Recording...";
+                UiLocale.Set(buttonText,"Recording...");
             }
         }
     }
@@ -1549,7 +1556,7 @@ public class UmaViewerUI : MonoBehaviour
                         mainCount += 1;
                     }
 
-                    LiveSelectInfoText.text = $"{currentLive.SongName}\nMain Members Count: {mainCount}";
+                    UiLocale.Bind(LiveSelectInfoText,"mainCount",currentLive.SongName, mainCount);
                     for (int i = 0; i < mainCount; i++)
                     {
                         var chara = Instantiate(LiveSelectPrefab, LiveSelectList.content).GetComponent<LiveCharacterSelect>();
@@ -1567,7 +1574,7 @@ public class UmaViewerUI : MonoBehaviour
 
                 case 1:
                     LiveSelectImage.sprite = currentLive.Icon;
-                    LiveSelectInfoText.text = $"{currentLive.SongName}\nMembers Count: {currentLive.MemberCount}";
+                    UiLocale.Bind(LiveSelectInfoText,"liveCount",currentLive.SongName, currentLive.MemberCount);
                     for (int i = 0; i < currentLive.MemberCount; i++)
                     {
                         var chara = Instantiate(LiveSelectPrefab, LiveSelectList.content).GetComponent<LiveCharacterSelect>();
@@ -1599,8 +1606,8 @@ public class UmaViewerUI : MonoBehaviour
     public void ShowMessage(string msg, UIMessageType type)
     {
         if (!MessageText) return;
-        var cjk = UmaUIContainer.GetRuntimeCjkFont();
-        if (cjk && MessageText.font != cjk) MessageText.font = cjk;
+        msg = UiLocale.Message(msg);
+        UiLocale.Style(MessageText,LabelWeight.Regular);
         MessageText.text += type switch
         {
             UIMessageType.Error => string.Format("<color=red>{0}</color>\n", msg),
@@ -1753,7 +1760,7 @@ public class UmaViewerUI : MonoBehaviour
 
         if (charaColor == null)
         {
-            UmaViewerUI.Instance.ShowMessage($"Color set ID {CurrentSelectedColorSetId} not found!", UIMessageType.Error);
+            UmaViewerUI.Instance.ShowMessage(string.Format(UiLocale.Get("noSet"), CurrentSelectedColorSetId), UIMessageType.Error);
             return;
         }
 

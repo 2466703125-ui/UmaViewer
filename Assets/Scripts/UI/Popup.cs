@@ -16,17 +16,17 @@ public class Popup : MonoBehaviour
     {
         var popup = Instantiate(Resources.Load<Popup>("Prefabs/FullScreenPopup"), UmaViewerUI.Instance.canvasScaler.transform);
 
-        popup.Text.text = text;
+        UiLocale.Set(popup.Text,text);
 
         if (!string.IsNullOrEmpty(acceptText))
         {
             popup._onAccept = onAccept;
-            popup.AcceptButton.GetComponentInChildren<TMP_Text>().text = acceptText;
+            UiLocale.Set(popup.AcceptButton.GetComponentInChildren<TMP_Text>(), acceptText);
         }
         if (!string.IsNullOrEmpty(rejectText))
         {
             popup._onReject = onReject;
-            popup.RejectButton.GetComponentInChildren<TMP_Text>().text = rejectText;
+            UiLocale.Set(popup.RejectButton.GetComponentInChildren<TMP_Text>(), rejectText);
         }
 
         var sizeDelta = popup.PopupBody.sizeDelta;

@@ -79,7 +79,8 @@ public class UIPoseContainer : MonoBehaviour
         
         NameLabel.text = data.Name;
         DescriptionLabel.text = data.Description;
-        InfoLabel.text = $"Version: {data.ViewerVersion}\nCharacter: {data.Character}\nSave date: {data.Date}";
+        UiLocale.Localize(gameObject);
+        UiLocale.Bind(InfoLabel,"poseInfo",data.ViewerVersion,data.Character,data.Date);
     }
 
     public void SaveNew()

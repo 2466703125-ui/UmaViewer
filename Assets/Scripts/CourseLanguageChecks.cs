@@ -1,0 +1,148 @@
+using System.Collections;
+using System.Linq;
+using System.IO;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.SceneManagement;
+
+public sealed partial class CourseScene
+{
+    // A hidden Windows player does not present its back buffer. Render the UI
+    // into a temporary target so layout checks work without a desktop capture.
+    static void CaptureLanguagePanel(string file)
+    {
+        var canvas = UmaViewerUI.Instance.OtherSettings.LanguageDropdown.GetComponentInParent<Canvas>(true).rootCanvas;
+        var oldMode = canvas.renderMode;
+        var oldCamera = canvas.worldCamera;
+        var oldDistance = canvas.planeDistance;
+        var last = RenderTexture.active;
+        var camera = new GameObject("LanguageTestCamera").AddComponent<Camera>();
+        camera.enabled = false;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color(.39f,.55f,.74f);
+        camera.cullingMask = (1 << canvas.gameObject.layer) | (1 << LayerMask.NameToLayer("UI"));
+        var rt = RenderTexture.GetTemporary(Screen.width,Screen.height,24);
+        var frame = new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
+        try
+        {
+            camera.targetTexture = rt;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = camera;
+            canvas.planeDistance = 1;
+            Canvas.ForceUpdateCanvases();
+            camera.Render();
+            RenderTexture.active = rt;
+            frame.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
+            frame.Apply();
+            var dir = Path.GetFullPath(Path.Combine(Application.dataPath,"../Checks"));
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir,file+".png"),frame.EncodeToPNG());
+            var labels = canvas.GetComponentsInChildren<TextMeshProUGUI>(true)
+                .Where(t=>!t.GetComponentInParent<UmaUIContainer>(true))
+                .Select(t=>$"{t.gameObject.activeInHierarchy} {t.name} {t.fontSize:F1} {t.font?.name} {t.isTextOverflowing} {t.text}");
+            File.WriteAllLines(Path.Combine(dir,file+".txt"),labels);
+        }
+        finally
+        {
+            canvas.worldCamera = oldCamera;
+            canvas.planeDistance = oldDistance;
+            canvas.renderMode = oldMode;
+            camera.targetTexture = null;
+            RenderTexture.active = last;
+            RenderTexture.ReleaseTemporary(rt);
+            Destroy(frame);
+            Destroy(camera.gameObject);
+        }
+    }
+
+    IEnumerator CheckLanguages()
+    {
+        yield return new WaitForSecondsRealtime(1f);
+        var ui = UmaViewerUI.Instance;
+        var other = ui.OtherSettings;
+        var scene = SceneManager.GetActiveScene();
+        var originalUi = other.InterfaceDropdown.value;
+        var originalNames = other.LanguageDropdown.value;
+        int failed = 0;
+        var row = other.LanguageDropdown.transform.parent;
+        var list = other.LanguageDropdown.GetComponentInParent<ScrollRect>(true);
+        for (var p = row; p && p != list?.transform; p = p.parent) p.gameObject.SetActive(true);
+        panel.Show();
+        SwitchTo("10001",0);
+        yield return new WaitForSecondsRealtime(.5f);
+        var previous = course;
+        foreach (var index in new[]{0,1,0})
+        {
+            other.InterfaceDropdown.value = index;
+            yield return new WaitForSecondsRealtime(.3f);
+            bool ok = previous && course == previous && SceneManager.GetActiveScene()==scene &&
+                other.LanguageDropdown.value == originalNames && (int)Config.Instance.UiLanguage == index &&
+                other.InterfaceDropdown.transform.parent.GetSiblingIndex()==row.GetSiblingIndex()+1;
+            ok &= other.InterfaceDropdown.captionText.text == (index == 0 ? "简体中文" : "English") &&
+                other.RegionDropdown.captionText.text == UiLocale.Get(ResourceProfiles.Selected == 0 ? "tw" : "jp");
+            if (index == 1)
+                ok &= UiLocale.Message("[Live错误] 角色 12 动作初始化失败: test") ==
+                    "[Live] Motion setup failed for performer 12: test";
+            if (!ok) failed++;
+            Debug.Log($"[LocaleCheck] course={ok} locale={index} labels={FindObjectsOfType<UiCaption>(true).Length} region={other.RegionDropdown.captionText.text}");
+            CaptureLanguagePanel("language-"+index);
+            if (list)
+            {
+                Canvas.ForceUpdateCanvases();
+                list.StopMovement();
+                list.verticalNormalizedPosition = 0;
+                yield return null;
+            }
+            other.InterfaceDropdown.Show();
+            yield return new WaitForSecondsRealtime(.25f);
+            CaptureLanguagePanel("language-dropdown-"+index);
+            other.InterfaceDropdown.Hide();
+            yield return new WaitForSecondsRealtime(.25f);
+            CaptureLanguagePanel("language-settings-"+index);
+            if (list) list.verticalNormalizedPosition = 1;
+        }
+        other.LanguageDropdown.value = (originalNames + 1) % 3;
+        yield return null;
+        if (!previous || course != previous || SceneManager.GetActiveScene() != scene) failed++;
+        other.LanguageDropdown.value = originalNames;
+        ExitCourse();
+        if (!ui.SelectCharacterPannel.activeSelf) ui.ToggleUIPanel(ui.SelectCharacterPannel);
+        yield return null;
+        var item = ui.CharactersList.content.GetComponentsInChildren<UmaUIContainer>(true).First(x=>x.Id=="1001");
+        item.Button.onClick.Invoke();
+        yield return null;
+        ui.CostumeList.content.GetChild(0).GetComponent<UmaUIContainer>().Button.onClick.Invoke();
+        yield return null;
+        float until = Time.realtimeSinceStartup + 25;
+        while (UmaAssetManager.LoadCoroutine!=null && Time.realtimeSinceStartup<until) yield return null;
+        var model = UmaViewerBuilder.Instance.CurrentUMAContainer;
+        yield return new WaitForSecondsRealtime(.3f);
+        CaptureLanguagePanel("language-model");
+        var names = new System.Collections.Generic.HashSet<string>();
+        foreach (var index in new[]{0,2,1,0})
+        {
+            other.LanguageDropdown.value = index;
+            yield return new WaitForSecondsRealtime(.25f);
+            var name = item.Name;
+            names.Add(name);
+            var parent = ui.CharactersList;
+            parent.StopMovement();
+            parent.verticalNormalizedPosition = .7f;
+            yield return null;
+            float scroll = parent.verticalNormalizedPosition;
+            other.InterfaceDropdown.value = 1-other.InterfaceDropdown.value;
+            yield return new WaitForSecondsRealtime(.25f);
+            bool ok = model && model.Body && model.Head && model==UmaViewerBuilder.Instance.CurrentUMAContainer &&
+                SceneManager.GetActiveScene()==scene && name==item.Name && ui.SelectCharacterPannel.activeSelf &&
+                Mathf.Abs(parent.verticalNormalizedPosition-scroll) < .01f;
+            if (!ok) failed++;
+            Debug.Log($"[LocaleCheck] model={ok} language={index} name={name} ui={Config.Instance.UiLanguage}");
+        }
+        if (names.Count < 3) failed++;
+        other.LanguageDropdown.value = originalNames;
+        other.InterfaceDropdown.value = originalUi;
+        Debug.Log($"[LocaleCheck] failed={failed}");
+        Application.Quit(failed==0?0:3);
+    }
+}

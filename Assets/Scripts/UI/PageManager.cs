@@ -102,11 +102,12 @@ public class PageManager : MonoBehaviour
             {
                 UIPressScaleFeedback.AddTo(container.gameObject);
             }
-            if (entry.UseLocalizedText)
+            if (entry.Character != null) container.BindCharacter(entry.Character, false);
+            else
             {
-                container.UseLocalizedText();
+                if (entry.UseLocalizedText) container.UseLocalizedText();
+                container.Name = container.name = entry.Name;
             }
-            container.Name = container.name = entry.Name;
             if (entry.FontSize > 0) 
             {
                 container.FontSize = entry.FontSize;
@@ -174,7 +175,13 @@ public class PageManager : MonoBehaviour
 
     public class Entry
     {
-        public string Name;
+        public CharaEntry Character;
+        string rawName;
+        public string Name
+        {
+            get => Character == null ? rawName : Character.GetName();
+            set => rawName = value;
+        }
         public int FontSize;
         public Sprite Sprite;
         public bool UseLocalizedText;

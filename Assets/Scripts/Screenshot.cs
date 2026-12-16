@@ -120,7 +120,7 @@ public class Screenshot : MonoBehaviour
 
     private IEnumerator RecordSequence(int width, int height, bool transparent, int quality, int frameRateOverride = -1)
     {
-        ScreenshotSettings.SequenceButton.GetComponentInChildren<TMPro.TextMeshProUGUI>().text = "Recording...";
+        UiLocale.Set(ScreenshotSettings.SequenceButton.GetComponentInChildren<TMPro.TextMeshProUGUI>(),"Recording...");
         string folderName = string.Format("UmaViewer_{0}", DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss-fff"));
 #if UNITY_ANDROID && !UNITY_EDITOR
         string fileDirectory = Application.persistentDataPath + "/../Screenshots/" + folderName;
@@ -168,7 +168,7 @@ public class Screenshot : MonoBehaviour
         AnimationSettings.ChangeSpeed(1);
         ppLayer.enabled = oldPpState;
         ScreenshotSettings.SequenceButton.interactable = true;
-        ScreenshotSettings.SequenceButton.GetComponentInChildren<TMPro.TextMeshProUGUI>().text = "Record PNG Sequence";
+        UiLocale.Set(ScreenshotSettings.SequenceButton.GetComponentInChildren<TMPro.TextMeshProUGUI>(),"Record PNG Sequence");
 
         var fullpath = Path.GetFullPath(folderName);
         UmaViewerUI.Instance.ShowMessage($"PNG Sequence saved: {fullpath}", UIMessageType.Success);

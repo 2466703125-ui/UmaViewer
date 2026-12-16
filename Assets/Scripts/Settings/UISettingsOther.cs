@@ -12,7 +12,7 @@ using System.Diagnostics;
 using System.IO;
 using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
+
 using UnityEngine.UI;
 
 public class UISettingsOther : MonoBehaviour
@@ -22,26 +22,30 @@ public class UISettingsOther : MonoBehaviour
     public TMP_Dropdown WorkModeDropdown;
     public TMP_Dropdown LanguageDropdown;
     public TMP_Dropdown FrameRateDropdown;
-    private GameObject _runtimeFrameRateRow;
+    public TMP_Dropdown InterfaceDropdown { get; private set; }
     private IEnumerator _updateResVerCoroutine;
 
     public void ApplySettings()
     {
         EnsureLanguageOptions();
-        EnsureFrameRateDropdown();
+        UiLocale.Bind(LanguageDropdown.transform.parent.GetChild(0).GetComponentInChildren<TextMeshProUGUI>(true), "names");
+        if (!InterfaceDropdown)
+            InterfaceDropdown = AddRow("InterfaceLanguage", "interface", LanguageDropdown,
+                new List<string> { "简体中文", "English" }, ChangeInterface);
+        if (!FrameRateDropdown)
+            FrameRateDropdown = AddRow("FrameRate", "fps", InterfaceDropdown,
+                new List<string> { "60 FPS", "30 FPS" }, ChangeFrameRate);
+        InterfaceDropdown.SetValueWithoutNotify((int)Config.Instance.UiLanguage);
+        InterfaceDropdown.RefreshShownValue();
         WorkModeDropdown.SetValueWithoutNotify((int)Config.Instance.WorkMode);
         if (ResourceProfiles.Enabled)
         {
             // Keep the official region setting for installs without local profiles.
             RegionDropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
             RegionDropdown.ClearOptions();
-            var font = UmaUIContainer.GetRuntimeCjkFont();
-            if (font)
-            {
-                RegionDropdown.captionText.font = font;
-                RegionDropdown.itemText.font = font;
-            }
-            RegionDropdown.AddOptions(new List<string> { "台服  TW", "日服  JP" });
+            UiLocale.Style(RegionDropdown.captionText, LabelWeight.Medium);
+            UiLocale.Style(RegionDropdown.itemText, LabelWeight.Medium);
+            RegionDropdown.AddOptions(new List<string> { UiLocale.Get("tw"), UiLocale.Get("jp") });
             RegionDropdown.SetValueWithoutNotify(ResourceProfiles.Selected);
             RegionDropdown.RefreshShownValue();
             RegionDropdown.onValueChanged.AddListener(ChangeProfile);
@@ -115,39 +119,33 @@ public class UISettingsOther : MonoBehaviour
         }
     }
 
-    private void EnsureFrameRateDropdown()
+    TMP_Dropdown AddRow(string rowName, string labelKey, TMP_Dropdown after,
+        List<string> options, UnityEngine.Events.UnityAction<int> change)
     {
-        if (FrameRateDropdown != null || LanguageDropdown == null)
-        {
-            return;
-        }
+        var source = (RectTransform)LanguageDropdown.transform.parent;
+        var parent = (RectTransform)source.parent;
+        var row = Instantiate(source, parent);
+        row.name = rowName;
+        row.SetSiblingIndex(after.transform.parent.GetSiblingIndex() + 1);
+        var dropdown = row.GetComponentInChildren<TMP_Dropdown>(true);
+        dropdown.name = rowName + "Dropdown";
+        dropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
+        dropdown.ClearOptions();
+        dropdown.AddOptions(options);
+        dropdown.onValueChanged.AddListener(change);
+        UiLocale.Bind(row.GetChild(0).GetComponentInChildren<TextMeshProUGUI>(true), labelKey);
+        parent.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, parent.rect.height + source.rect.height);
+        LayoutRebuilder.MarkLayoutForRebuild(parent);
+        return dropdown;
+    }
 
-        var sourceRow = LanguageDropdown.transform.parent;
-        var parent = sourceRow.parent;
-        _runtimeFrameRateRow = Instantiate(sourceRow.gameObject, parent);
-        _runtimeFrameRateRow.name = "FrameRate";
-        _runtimeFrameRateRow.transform.SetSiblingIndex(sourceRow.GetSiblingIndex() + 1);
-
-        var label = _runtimeFrameRateRow.transform.GetChild(0).GetComponentInChildren<TextMeshProUGUI>(true);
-        if (label != null)
-        {
-            label.text = "Frame Rate";
-        }
-
-        FrameRateDropdown = _runtimeFrameRateRow.GetComponentInChildren<TMP_Dropdown>(true);
-        FrameRateDropdown.name = "FrameRateDropdown";
-        FrameRateDropdown.ClearOptions();
-        FrameRateDropdown.AddOptions(new List<string> { "60 FPS", "30 FPS" });
-        FrameRateDropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
-        FrameRateDropdown.onValueChanged.AddListener(ChangeFrameRate);
-
-        var parentRect = parent as RectTransform;
-        var sourceRect = sourceRow as RectTransform;
-        if (parentRect != null && sourceRect != null)
-        {
-            parentRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, parentRect.rect.height + sourceRect.rect.height);
-            LayoutRebuilder.MarkLayoutForRebuild(parentRect);
-        }
+    public void ChangeInterface(int index)
+    {
+        var language = (InterfaceLanguage)index;
+        if (Config.Instance.UiLanguage == language) return;
+        Config.Instance.UiLanguage = language;
+        Config.Instance.UpdateConfig(false);
+        UiLocale.Refresh();
     }
 
     private int FrameRateToDropdownValue(int frameRate)
@@ -179,10 +177,7 @@ public class UISettingsOther : MonoBehaviour
             Config.Instance.Language = language;
             Config.Instance.UpdateConfig(false);
 
-            // Rebuild all localized lists and reload English translations when
-            // necessary without requiring the application process to restart.
-            Scene activeScene = SceneManager.GetActiveScene();
-            SceneManager.LoadScene(activeScene.buildIndex);
+            UmaViewerMain.Instance.RefreshNames();
         }
     }
 
@@ -223,7 +218,7 @@ public class UISettingsOther : MonoBehaviour
     {
 #if UNITY_EDITOR
         // Editor 里用 Unity 自带的选文件夹（不会走 SFB 的原生 .bundle，因此不会 DllNotFoundException）
-        var p = EditorUtility.OpenFolderPanel("Select Folder", Config.Instance.MainPath, "");
+        var p = EditorUtility.OpenFolderPanel(UiLocale.TextFor("Select Folder"), Config.Instance.MainPath, "");
         if (!string.IsNullOrEmpty(p) && p != Config.Instance.MainPath)
         {
             Config.Instance.MainPath = p;
@@ -234,12 +229,12 @@ public class UISettingsOther : MonoBehaviour
         // Standalone 运行时仍走 SFB（如果以后要打包到 mac App，这里建议再换成更现代的方案）
         if (ResourceProfiles.Enabled)
         {
-            var chosen = StandaloneFileBrowser.OpenFolderPanel("Select dat folder", ResourceProfiles.AssetRoot, false);
+            var chosen = StandaloneFileBrowser.OpenFolderPanel(UiLocale.TextFor("Select dat folder"), ResourceProfiles.AssetRoot, false);
             if (chosen != null && chosen.Length > 0 && !string.IsNullOrWhiteSpace(chosen[0]))
                 ResourceProfiles.SetAssetRoot(chosen[0]);
             return;
         }
-        var path = StandaloneFileBrowser.OpenFolderPanel("Select Folder", Config.Instance.MainPath, false);
+        var path = StandaloneFileBrowser.OpenFolderPanel(UiLocale.TextFor("Select Folder"), Config.Instance.MainPath, false);
         if (path != null && path.Length > 0 && !string.IsNullOrEmpty(path[0]) && path[0] != Config.Instance.MainPath)
         {
             Config.Instance.MainPath = path[0];

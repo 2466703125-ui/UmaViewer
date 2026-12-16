@@ -32,7 +32,7 @@ public class SliderControl : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     public void OnPointerDown(PointerEventData eventData)
     {
         is_Touched = true;
-        PauseButton.GetComponentInChildren<Text>().text = "¡ø";
+        UiLocale.Bind(PauseButton.GetComponentInChildren<Text>(),"playNext");
         Debug.Log("Pause");
     }
 
@@ -40,7 +40,7 @@ public class SliderControl : MonoBehaviour, IPointerDownHandler, IPointerUpHandl
     {
         is_Touched = false;
         is_Outed = true;
-        PauseButton.GetComponentInChildren<Text>().text = "¡þ";
+        UiLocale.Bind(PauseButton.GetComponentInChildren<Text>(),"pause");
         Debug.Log("Play");
     }
 

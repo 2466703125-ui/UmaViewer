@@ -114,7 +114,7 @@ public class UISettingsAnimation : MonoBehaviour
     public void ChangeSpeed(float val)
     {
         var container = Builder.CurrentUMAContainer;
-        SpeedText.text = string.Format("Speed: {0:F2}", val);
+        UiLocale.Bind(SpeedText,"speed",val.ToString("F2"));
 
         if (!container || !container.UmaAnimator) return;
 

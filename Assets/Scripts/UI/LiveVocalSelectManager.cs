@@ -502,14 +502,14 @@ public class LiveVocalSelectManager : MonoBehaviour
 
         if (_filterButtonTMP != null)
         {
-            _filterButtonTMP.text = label;
+            UiLocale.Set(_filterButtonTMP,label);
             _filterButtonTMP.color = textColor;
             _filterButtonTMP.ForceMeshUpdate();
         }
 
         if (_filterButtonText != null)
         {
-            _filterButtonText.text = label;
+            UiLocale.Set(_filterButtonText,label);
             _filterButtonText.color = textColor;
         }
     }

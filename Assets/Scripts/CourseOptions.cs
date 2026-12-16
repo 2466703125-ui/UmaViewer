@@ -12,9 +12,10 @@ public sealed partial class CourseScene
         public Route[] routes;
         public bool Multiple => routes.Length > 1;
         public string Direction => Route.CommonDirection(routes);
-        public string Surface => dirt ? "泥地" : "草地";
-        public string Name => Surface+" · "+title+"（"+(Multiple ?
-            routes.Select(r=>r.distance).Distinct().Count()+"种距离" : routes[0].distance+"米")+"）";
+        public string Surface => UiLocale.Get(dirt ? "course.dirt" : "course.turf");
+        public string Name => string.Format(UiLocale.Get("course.gate"),Surface,UiLocale.TextFor(title),
+            Multiple ? string.Format(UiLocale.Get("course.dist"),routes.Select(r=>r.distance).Distinct().Count())
+                     : string.Format(UiLocale.Get("course.m"),routes[0].distance));
     }
     [Serializable] class Route
     {
@@ -35,7 +36,9 @@ public sealed partial class CourseScene
             }
             return direction ?? "";
         }
-        public string Label => distance+"米"+(loop==2?" · 内圈":loop==3?" · 外圈":loop==4?" · 外转内":"");
+        public string Label => string.Format(UiLocale.Get("course.m"),distance) +
+            (loop==2 ? " · "+UiLocale.Get("course.inner") : loop==3 ? " · "+UiLocale.Get("course.outer") :
+             loop==4 ? " · "+UiLocale.Get("course.both") : "");
     }
     [Serializable] class GateList { public Gate[] items; }
 

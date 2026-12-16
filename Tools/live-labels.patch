@@ -1,0 +1,31 @@
+diff --git a/Assets/Scripts/UI/LiveVocalSelectManager.cs b/Assets/Scripts/UI/LiveVocalSelectManager.cs
+index 338527395857fa80e29b26212c89f4397694e6af..2e725b1960080d972b4724383dd4a793669abfd1 100644
+--- a/Assets/Scripts/UI/LiveVocalSelectManager.cs
++++ b/Assets/Scripts/UI/LiveVocalSelectManager.cs
+@@ -505 +505 @@ public class LiveVocalSelectManager : MonoBehaviour
+-            _filterButtonTMP.text = label;
++            UiLocale.Set(_filterButtonTMP,label);
+@@ -512 +512 @@ public class LiveVocalSelectManager : MonoBehaviour
+-            _filterButtonText.text = label;
++            UiLocale.Set(_filterButtonText,label);
+diff --git a/Assets/Scripts/UmaSceneController.cs b/Assets/Scripts/UmaSceneController.cs
+index 7e9b9ca3738f957acbfa084f3816d27ea6370e17..7b424c77a2cdc48fd1a17f7f92f4762ba4a624a9 100644
+--- a/Assets/Scripts/UmaSceneController.cs
++++ b/Assets/Scripts/UmaSceneController.cs
+@@ -70,0 +71 @@ public class UmaSceneController:MonoBehaviour
++        UiLocale.Localize(CavansInstance);
+@@ -111,0 +113 @@ public class UmaSceneController:MonoBehaviour
++                if (LoadingProgressText.font != UiLocale.TmpFont(LabelWeight.Medium)) UiLocale.Style(LoadingProgressText,LabelWeight.Medium);
+@@ -114 +116 @@ public class UmaSceneController:MonoBehaviour
+-                    LoadingProgressText.text = $"Loading...({curren}/{target})";
++                    LoadingProgressText.text = UiLocale.Get("wait") + $"({curren}/{target})";
+@@ -118,0 +121 @@ public class UmaSceneController:MonoBehaviour
++                    message = UiLocale.Message(message);
+diff --git a/Assets/Scripts/umamusume/Gallop/Live/Director.cs b/Assets/Scripts/umamusume/Gallop/Live/Director.cs
+index 1b9250ee02c63634860cd3985237041f6d55ba69..7f9de11a9edf1b13d2f44c74bad554f1ddac558e 100644
+--- a/Assets/Scripts/umamusume/Gallop/Live/Director.cs
++++ b/Assets/Scripts/umamusume/Gallop/Live/Director.cs
+@@ -191 +191,2 @@ namespace Gallop.Live
+-            LiveViewerUI.Instance.RecordingText.text = $"�� Recording...\r\n VMD will be saved in {Path.GetFullPath(Application.dataPath + UnityHumanoidVMDRecorder.FileSavePath)}";
++            UiLocale.Bind(LiveViewerUI.Instance.RecordingText,"recordPath",
++                Path.GetFullPath(Application.dataPath + UnityHumanoidVMDRecorder.FileSavePath));

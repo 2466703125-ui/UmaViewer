@@ -59,7 +59,7 @@ public class UISettingsAssets : MonoBehaviour
     public void CopyAllLoadedAssets()
     {
 #if UNITY_STANDALONE || UNITY_EDITOR
-        var path = StandaloneFileBrowser.OpenFolderPanel("Select Folder", Config.Instance.MainPath, false);
+        var path = StandaloneFileBrowser.OpenFolderPanel(UiLocale.TextFor("Select Folder"), Config.Instance.MainPath, false);
         if (path != null && path.Length > 0 && !string.IsNullOrEmpty(path[0]))
         {
             foreach (var entry in LoadedAssetEntries.Keys)
@@ -83,7 +83,7 @@ public class UISettingsAssets : MonoBehaviour
                     }
                 }
             }
-            UmaViewerUI.Instance.ShowMessage($"{LoadedAssetEntries.Count} files copied", UIMessageType.Success);
+            UmaViewerUI.Instance.ShowMessage(string.Format(UiLocale.Get("copyResult"), LoadedAssetEntries.Count), UIMessageType.Success);
         }
 #else
         UmaViewerUI.Instance.ShowMessage("Not supported on this platform", UIMessageType.Warning);
@@ -101,7 +101,7 @@ public class UISettingsAssets : MonoBehaviour
 
         var assets = UmaViewerBuilder.Instance.CurrentUMAContainer.GetAssetsList();
 
-        var path = StandaloneFileBrowser.OpenFolderPanel("Select Folder", Config.Instance.MainPath, false);
+        var path = StandaloneFileBrowser.OpenFolderPanel(UiLocale.TextFor("Select Folder"), Config.Instance.MainPath, false);
         if (path != null && path.Length > 0 && !string.IsNullOrEmpty(path[0]))
         {
             foreach (var asset in assets)
@@ -123,7 +123,7 @@ public class UISettingsAssets : MonoBehaviour
                     }
                 }
             }
-            UmaViewerUI.Instance.ShowMessage($"{assets.Count} files copied", UIMessageType.Success);
+            UmaViewerUI.Instance.ShowMessage(string.Format(UiLocale.Get("copyResult"), assets.Count), UIMessageType.Success);
         }
 #else
         UmaViewerUI.Instance.ShowMessage("Not supported on this platform", UIMessageType.Warning);

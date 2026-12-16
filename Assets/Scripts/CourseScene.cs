@@ -64,7 +64,12 @@ public sealed partial class CourseScene : MonoBehaviour
         int index = Array.IndexOf(args,"-course");
         if (panelTest || index >= 0) panel.Show();
         int liveTest = Array.IndexOf(args, "-live-test");
-        if (args.Contains("-profile-test"))
+        if (args.Contains("-language-test"))
+        {
+            Debug.unityLogger.logEnabled = true;
+            StartCoroutine(CheckLanguages());
+        }
+        else if (args.Contains("-profile-test"))
         {
             Debug.unityLogger.logEnabled = true;
             StartCoroutine(CheckProfiles());

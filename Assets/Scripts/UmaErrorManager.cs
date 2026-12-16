@@ -183,8 +183,8 @@ public static class UmaErrorManager
         }
         else
         {
-            message = $"[Audio Error] Failed to load audio: {audioPath}\n" +
-                      $"Detail: {detail}\n" +
+            message = $"[Audio Error] Failed to load audio: {UiLocale.Message(audioPath)}\n" +
+                      $"Detail: {UiLocale.Message(detail)}\n" +
                       $"Suggestion: Check local audio cache or re-download in game client.";
         }
 
@@ -198,7 +198,7 @@ public static class UmaErrorManager
     {
         if (Config.Instance != null)
         {
-            return Config.Instance.Language == Language.Cn;
+            return UiLocale.Chinese;
         }
         return Application.systemLanguage == SystemLanguage.Chinese ||
                Application.systemLanguage == SystemLanguage.ChineseSimplified;
@@ -340,6 +340,7 @@ public static class UmaErrorManager
     {
         void Dispatch()
         {
+            message = UiLocale.Message(message);
             // 1. 若主界面 UI 仍存活（如在主菜单界面），照常写入底部的滚动消息日志面板
             if (UmaViewerUI.Instance != null)
             {

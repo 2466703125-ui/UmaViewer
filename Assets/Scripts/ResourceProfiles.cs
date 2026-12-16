@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using Mono.Data.Sqlite;
 using System.IO;
 using TMPro;
 using UnityEngine;
@@ -71,6 +73,38 @@ internal static class ResourceProfiles
     static Source Get(int value) => value == 1 ? profiles.jp : profiles.tw;
     static string startupWarning;
 
+    // TW's own name column is Traditional Chinese. Read only the two JP name
+    // tables on demand, without switching active profiles or keeping a DB open.
+    static Dictionary<int,string>[] japaneseNames;
+    internal static string JapaneseName(int id, bool mob, string fallback)
+    {
+        if (!Enabled || Selected == 1) return fallback;
+        if (japaneseNames == null)
+        {
+            japaneseNames = new[] { new Dictionary<int,string>(), new Dictionary<int,string>() };
+            var file = Path.Combine(profiles.jp.database, "master", "master.mdb");
+            if (!File.Exists(file)) return fallback;
+            try
+            {
+                var options = new SqliteConnectionStringBuilder { DataSource = file, ReadOnly = true, FailIfMissing = true };
+                using (var db = new SqliteConnection(options.ConnectionString))
+                using (var query = db.CreateCommand())
+                {
+                    db.Open();
+                    query.CommandText = "SELECT id, [index], text FROM text_data WHERE id IN (6,59) AND text <> ''";
+                    using (var rows = query.ExecuteReader())
+                        while (rows.Read())
+                            japaneseNames[rows.GetInt32(0) == 6 ? 0 : 1][rows.GetInt32(1)] = rows.GetString(2);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Japanese names unavailable. Using current names. " + e.Message);
+            }
+        }
+        return japaneseNames[mob ? 1 : 0].TryGetValue(id, out var name) ? name : fallback;
+    }
+
     public static void Initialize(Config cfg)
     {
         if (!initialized)
@@ -92,13 +126,13 @@ internal static class ResourceProfiles
                 if (!Get(Selected).Available && Get(1-Selected).Available)
                 {
                     Selected = 1-Selected;
-                    startupWarning = "所选资源目录不可用，已切换至" + (Selected == 1 ? "日服" : "台服");
+                    startupWarning = UiLocale.Get("profileError") + UiLocale.Get(Selected == 1 ? "jp" : "tw");
                 }
             }
             catch (Exception ex)
             {
                 profiles = null;
-                startupWarning = "资源配置读取失败，" + ex.Message;
+                startupWarning = UiLocale.Get("profileRead") + ex.Message;
             }
         }
         if (Enabled) Apply(cfg, Selected);

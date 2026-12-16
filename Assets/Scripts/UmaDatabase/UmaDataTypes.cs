@@ -62,9 +62,6 @@ public class CharaEntry
         switch (Config.Instance.Language)
         {
             case Language.En:
-                if (!string.IsNullOrEmpty(EnName))
-                    return EnName;
-
                 return IsMob
                     ? LocalizeEn.GetMobName(Id, Name)
                     : LocalizeEn.GetCharaName(Id, Name);
@@ -79,7 +76,7 @@ public class CharaEntry
             case Language.Jp:
             default:
                 Localize.CurrentRegion = Localize.Region.JP;
-                return Name ?? string.Empty;
+                return ResourceProfiles.JapaneseName(Id, IsMob, Name ?? string.Empty);
         }
     }
 }

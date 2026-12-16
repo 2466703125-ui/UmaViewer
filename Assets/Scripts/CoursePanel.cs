@@ -14,7 +14,6 @@ public sealed partial class CourseScene
         readonly CourseScene scene;
         readonly Dictionary<string,string> trackDirections;
         readonly Transform tab;
-        readonly Font font;
         readonly Sprite round;
         readonly Texture2D mask;
         readonly RectTransform root;
@@ -41,7 +40,7 @@ public sealed partial class CourseScene
                 for (int i=0;i<button.onClick.GetPersistentEventCount();i++)
                     if (button.onClick.GetPersistentMethodName(i) == "UnloadProp")
                         button.onClick.AddListener(scene.ExitCourse);
-            font = Font.CreateDynamicFontFromOSFont(new[]{"Microsoft YaHei UI","Microsoft YaHei","SimHei","Arial"},24);
+            UiLocale.Changed += Refresh;
             mask = new Texture2D(24,24,TextureFormat.RGBA32,false);
             for (int y=0;y<24;y++)
                 for (int x=0;x<24;x++)
@@ -64,7 +63,7 @@ public sealed partial class CourseScene
         public void Dispose()
         {
             if (root) Destroy(root.gameObject);
-            Destroy(font);
+            UiLocale.Changed -= Refresh;
             Destroy(round);
             Destroy(mask);
         }
@@ -92,16 +91,16 @@ public sealed partial class CourseScene
         void Label(string value,int x,int y,int w,int h,int size,Color color,bool left=false,bool bold=false)
         {
             var text = Rect(root,"Label",x,y,w,h).gameObject.AddComponent<Text>();
-            text.font = font;
+            text.font = UiLocale.FontFor(bold ? LabelWeight.Bold : LabelWeight.Medium);
             text.fontSize = size;
-            text.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            text.fontStyle = FontStyle.Normal;
             text.color = color;
             text.alignment = left ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
             text.raycastTarget = false;
             text.resizeTextForBestFit = true;
-            text.resizeTextMinSize = 14;
+            text.resizeTextMinSize = Mathf.Min(12,size);
             text.resizeTextMaxSize = size;
-            text.text = value;
+            text.text = UiLocale.TextFor(value);
         }
 
         void Button(string key,string title,int x,int y,int w,int h,Action click,
@@ -124,7 +123,7 @@ public sealed partial class CourseScene
                 bool clockwise = direction=="顺";
                 Box("Direction",bx,by,30,30,clockwise ? new Color32(215,242,232,255) :
                     new Color32(220,234,255,255)).raycastTarget = false;
-                Label(direction,bx,by,30,30,19,clockwise ? new Color32(19,107,78,255) :
+                Label(direction,bx,by,30,30,UiLocale.Chinese?19:12,clockwise ? new Color32(19,107,78,255) :
                     new Color32(43,81,157,255),false,true);
                 right += 34;
             }
@@ -160,7 +159,7 @@ public sealed partial class CourseScene
             var tracks = Courses.Keys.OrderBy(x=>x).ToArray();
             Label("赛道",16,56,100,36,19,muted,true,true);
             Label(scene.course ? "已加载" : "未加载",228,56,90,36,18,scene.course?new Color32(54,128,12,255):muted);
-            Button("Tracks",Courses[scene.selected]+"   "+scene.selected,14,94,304,48,()=>{
+            Button("Tracks",UiLocale.TextFor(Courses[scene.selected])+"   "+scene.selected,14,94,304,48,()=>{
                 page = Page.Tracks;
                 start = Array.IndexOf(tracks,scene.selected)/PerPage*PerPage;
                 Refresh();
@@ -221,14 +220,14 @@ public sealed partial class CourseScene
             var gate = gates[scene.gateIndex];
             int total = distances ? gate.routes.Length : track ? ids.Length : gates.Length;
             int extra = distances ? 35 : 0;
-            if (distances) Label(gate.Surface+" · "+gate.title,14,104,304,34,19,muted);
+            if (distances) Label(gate.Surface+" · "+UiLocale.TextFor(gate.title),14,104,304,34,19,muted);
             start = Mathf.Clamp(start,0,((total-1)/PerPage)*PerPage);
             Button("Back","‹  返回",14,60,100,42,()=>{page=Page.Main;Refresh();},pale,20);
             Label(distances?"选择比赛距离":track?"选择赛道":"选择终点门",118,60,196,42,22,ink,false,true);
             for (int i=0;i<PerPage && start+i<total;i++)
             {
                 int n = start+i;
-                string title = distances ? gate.routes[n].Label : track ? ids[n]+"    "+Courses[ids[n]] : gates[n].Name;
+                string title = distances ? gate.routes[n].Label : track ? ids[n]+"    "+UiLocale.TextFor(Courses[ids[n]]) : gates[n].Name;
                 string direction = distances ? gate.routes[n].Direction : track ? trackDirections[ids[n]] : gates[n].Direction;
                 bool active = distances ? n==scene.routeIndex : track ? ids[n]==scene.selected : n==scene.gateIndex;
                 Button("Option"+n,title,14,111+extra+45*i,304,41,()=>{

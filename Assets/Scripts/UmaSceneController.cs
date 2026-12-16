@@ -68,6 +68,7 @@ public class UmaSceneController:MonoBehaviour
             //Destroy(CavansInstance);
         }
         CavansInstance = Instantiate(CavansPrefab, transform);
+        UiLocale.Localize(CavansInstance);
         var animation = CavansInstance.GetComponent<Animation>();
         animation.Play("SceneTransition_s");
         yield return new WaitUntil(() => !animation.isPlaying);
@@ -109,13 +110,15 @@ public class UmaSceneController:MonoBehaviour
                 LoadingProgressSlider.value = (float)curren / target;
             if (LoadingProgressText != null)
             {
+                if (LoadingProgressText.font != UiLocale.TmpFont(LabelWeight.Medium)) UiLocale.Style(LoadingProgressText,LabelWeight.Medium);
                 if (string.IsNullOrEmpty(message))
                 {
-                    LoadingProgressText.text = $"Loading...({curren}/{target})";
+                    LoadingProgressText.text = UiLocale.Get("wait") + $"({curren}/{target})";
                 }
                 else
                 {
                     // 若当前计数已达目标且提供了明确阶段描述（如 Loading Characters & Stage...），直接展示完整说明
+                    message = UiLocale.Message(message);
                     LoadingProgressText.text = (curren >= target) ? message : $"{message}({curren}/{target})";
                 }
             }

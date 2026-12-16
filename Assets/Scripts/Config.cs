@@ -40,6 +40,7 @@ public class Config
 
     public string LanguageTip = "Affects Uma names on the list. Language options: 0 - En, 1 - Jp, 2 - Simplified Chinese";
     public Language Language = Language.En;
+    public InterfaceLanguage UiLanguage = InterfaceLanguage.Chinese;
 
     public string RegionTip = "Game region. Region options: 0 - Global, 1 - Japan";
     public Region Region = Region.Jp;

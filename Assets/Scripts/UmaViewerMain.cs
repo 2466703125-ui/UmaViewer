@@ -118,32 +118,7 @@ public class UmaViewerMain : MonoBehaviour
             Config.Instance.Language == Language.En ? "Downloading Translations" : "Loading Translations");
         if (Config.Instance.Language == Language.En)
         {
-            string cachePath = Path.Combine(
-                Application.persistentDataPath,
-                EnglishNamesCacheFileName);
-            TryLoadEnglishNamesCache(cachePath);
-
-            yield return UmaViewerDownload.DownloadText(LocalizeEn.TranslationUrl, json =>
-            {
-                if (string.IsNullOrEmpty(json)) return;
-
-                try
-                {
-                    if (!TryParseEnglishNames(json, out Dictionary<int, string> charaNames, out Dictionary<int, string> mobNames))
-                    {
-                        Debug.LogWarning("Online English translations did not contain the required name tables. Using LocalizeEn fallback.");
-                        return;
-                    }
-
-                    ApplyEnglishNames(charaNames, mobNames);
-                    TrySaveEnglishNamesCache(cachePath, charaNames, mobNames);
-                    Debug.Log($"Loaded online English names: {charaNames.Count} characters, {mobNames.Count} mobs.");
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogWarning($"Could not parse online English translations. Using LocalizeEn fallback: {ex.Message}");
-                }
-            });
+            yield return LoadEnglishNames();
         }
 
         if (Config.Instance.WorkMode == WorkMode.Standalone)
@@ -293,6 +268,48 @@ public class UmaViewerMain : MonoBehaviour
 
         return charaNames != null && charaNames.Count > 0 &&
                mobNames != null && mobNames.Count > 0;
+    }
+
+    bool englishRequested;
+    public void RefreshNames()
+    {
+        if (Config.Instance.Language == Language.En && !englishRequested)
+            StartCoroutine(LoadEnglishNames());
+        foreach (var item in FindObjectsOfType<UmaUIContainer>(true)) item.RefreshName();
+    }
+
+    IEnumerator LoadEnglishNames()
+    {
+        if (englishRequested) yield break;
+        englishRequested = true;
+        string cachePath = Path.Combine(
+            Application.persistentDataPath,
+            EnglishNamesCacheFileName);
+        TryLoadEnglishNamesCache(cachePath);
+
+        yield return UmaViewerDownload.DownloadText(LocalizeEn.TranslationUrl, json =>
+        {
+            if (string.IsNullOrEmpty(json)) return;
+
+            try
+            {
+                if (!TryParseEnglishNames(json, out Dictionary<int, string> charaNames, out Dictionary<int, string> mobNames))
+                {
+                    Debug.LogWarning("Online English translations did not contain the required name tables. Using LocalizeEn fallback.");
+                    return;
+                }
+
+                ApplyEnglishNames(charaNames, mobNames);
+                TrySaveEnglishNamesCache(cachePath, charaNames, mobNames);
+                Debug.Log($"Loaded online English names: {charaNames.Count} characters, {mobNames.Count} mobs.");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"Could not parse online English translations. Using LocalizeEn fallback: {ex.Message}");
+            }
+        });
+        if (Characters.Count > 0 && Config.Instance.Language == Language.En)
+            RefreshNames();
     }
 
     private static void ApplyEnglishNames(

@@ -70,7 +70,7 @@ public class UISettingsSound : MonoBehaviour
 
     public void ResetPlayer()
     {
-        TitleText.text = "No Audio";
+        UiLocale.Set(TitleText,"No Audio");
         ProgressText.text = "00:00:00 / 00:00:00";
         ProgressSlider.SetValueWithoutNotify(0);
         LyricsText.text = "";
@@ -100,7 +100,7 @@ public class UISettingsSound : MonoBehaviour
                 }
             }
 
-            var path = StandaloneFileBrowser.SaveFilePanel("Save Music MP3 File", Config.Instance.MainPath, $"{TitleText.text}", "mp3");
+            var path = StandaloneFileBrowser.SaveFilePanel(UiLocale.TextFor("Save Music MP3 File"), Config.Instance.MainPath, $"{TitleText.text}", "mp3");
             if (!string.IsNullOrEmpty(path))
             {
                 StartCoroutine(AudioExporter.ExportAudio(lists, path, Builder.CurrentLiveSoundAWBIndex));

@@ -205,19 +205,7 @@ public class UmaGlobalErrorToast : MonoBehaviour
     {
         if (stylesInitialized && errorBoxStyle != null) return;
 
-        // 尝试加载系统常见中文字体，确保在 Windows 各环境下中文不乱码
-        if (customFont == null)
-        {
-            try
-            {
-                string[] fontNames = new[] { "Microsoft YaHei", "SimHei", "PingFang SC", "Segoe UI", "Arial" };
-                customFont = Font.CreateDynamicFontFromOSFont(fontNames, 14);
-            }
-            catch
-            {
-                customFont = null;
-            }
-        }
+        customFont = UiLocale.FontFor(LabelWeight.Regular);
 
         // 创建背景纯色纹理
         errorBgTex = CreateColorTexture(new Color(0.72f, 0.12f, 0.12f, 0.94f));      // 警示深红
