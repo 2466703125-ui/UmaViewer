@@ -1599,6 +1599,8 @@ public class UmaViewerUI : MonoBehaviour
     public void ShowMessage(string msg, UIMessageType type)
     {
         if (!MessageText) return;
+        var cjk = UmaUIContainer.GetRuntimeCjkFont();
+        if (cjk && MessageText.font != cjk) MessageText.font = cjk;
         MessageText.text += type switch
         {
             UIMessageType.Error => string.Format("<color=red>{0}</color>\n", msg),

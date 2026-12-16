@@ -55,11 +55,25 @@ public class UmaDatabaseEntry
     {
         get
         {
-            if (Config.Instance.DownloadMissingResources && !File.Exists(Path))
-            {
+            string path = ReadPath;
+            if (Config.Instance.DownloadMissingResources && !File.Exists(path))
                 DownloadAsset(this);
-            }
-            return Path;
+            return path;
+        }
+    }
+
+    // Downloads and temporary files always use Path, never the additional source.
+    public string ReadPath
+    {
+        get
+        {
+            string local = Path;
+            string root = Config.Instance.LocalAssetRoot;
+            if (string.IsNullOrWhiteSpace(root) || File.Exists(local) ||
+                Url.Length != 32 || !Url.All(c => (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')))
+                return local;
+            string source = System.IO.Path.Combine(root, Url.Substring(0, 2), Url);
+            return File.Exists(source) ? source : local;
         }
     }
 

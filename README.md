@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
+This branch adds a racecourse browser, local TW/JP profile switching and Live cast and lighting fixes to v2.1.35. See [setup and tests](README.zh-CN.md#本分支使用说明) and [the sample profiles](ResourceProfiles.example.json). No client data is included.
+
 Unity application that makes it easy to view assets from Uma Musume: Pretty Derby.
 
 | Version    | Supported |

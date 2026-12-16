@@ -1,0 +1,10 @@
+{
+    "tw": {
+        "database": "../data/tw",
+        "assets": "../data/tw/dat"
+    },
+    "jp": {
+        "database": "../data/jp",
+        "assets": "../data/jp/dat"
+    }
+}

@@ -1,0 +1,53 @@
+diff --git a/Assets/Scripts/UmaViewerBuilder.Live.cs b/Assets/Scripts/UmaViewerBuilder.Live.cs
+index 09f229bb6142b3360b329e1091de48027a627960..ba9ef803a6fa625bd616c9382e5ee1d0c9c2a037 100644
+--- a/Assets/Scripts/UmaViewerBuilder.Live.cs
++++ b/Assets/Scripts/UmaViewerBuilder.Live.cs
+@@ -145,12 +145,7 @@ public partial class UmaViewerBuilder : MonoBehaviour
+-                    int actualMemberCount = controller
+-                        ._liveTimelineControl
+-                        .data
+-                        .worksheetList[0]
+-                        .charaMotSeqList
+-                        .Count;
+-
+-                    // 当舞台站位节点数（伴舞/多机位目标）大于动作轨人数时，扩充至全部站位，确保高序号伴舞角色定位器就绪
+-                    if (controller.charaObjs != null && controller.charaObjs.Count > actualMemberCount)
+-                    {
+-                        actualMemberCount = controller.charaObjs.Count;
+-                    }
++                    // Director 为时间轴预留节点，包括 World / Camera。只为实际站位或有队形轨的伴舞补人。
++                    var timeline = controller._liveTimelineControl;
++                    var stands = timeline.transform.Find("CharacterStandPos");
++                    var formations = timeline.data.worksheetList[0].formationOffsetSet?.Init();
++                    int lastPerformer = formations?.FindLastIndex(track => track?.thisList?.Count > 0) ?? -1;
++                    int actualMemberCount = Mathf.Min(controller.charaObjs.Count,
++                        Mathf.Max(stands.childCount, lastPerformer + 1));
+diff --git a/Assets/Scripts/umamusume/Gallop/Live/Director.CharaColor.cs b/Assets/Scripts/umamusume/Gallop/Live/Director.CharaColor.cs
+index 1c924dc48930acd2e2e31c3ef6b45e807c1b46fa..138d8e86b4b430386c2bca7a09aa865c9779a7ad 100644
+--- a/Assets/Scripts/umamusume/Gallop/Live/Director.CharaColor.cs
++++ b/Assets/Scripts/umamusume/Gallop/Live/Director.CharaColor.cs
+@@ -90 +90 @@ namespace Gallop.Live
+-        /// flags=0 仍按全站位处理。
++        /// 显式指定的站位优先。分组轨使用全员掩码时，按轨道名区分前排和伴舞。
+@@ -104 +104,13 @@ namespace Gallop.Live
+-            bool applyAllPositions = updateInfo.flags == 0;
++            // 1001 的 CharaColor、CharaLeft、CharaRight、CharaBack 都写 All。
++            // 若逐轨覆盖全员，最后的后排剪影会盖掉中心位的渐亮。
++            if (positionFlags == LiveCharaPositionFlag.All)
++            {
++                switch (updateInfo.TimelineName)
++                {
++                    case "CharaCenter": positionFlags = LiveCharaPositionFlag.Center; break;
++                    case "CharaLeft": positionFlags = LiveCharaPositionFlag.Left; break;
++                    case "CharaRight": positionFlags = LiveCharaPositionFlag.Right; break;
++                    case "CharaBack": positionFlags = LiveCharaPositionFlag.Back; break;
++                    case "CharaOther": positionFlags = LiveCharaPositionFlag.Other; break;
++                }
++            }
+@@ -111 +123 @@ namespace Gallop.Live
+-                if (!applyAllPositions && !positionFlags.hasFlag(locator.liveCharaStandingPosition))
++                if (positionFlags != 0 && !positionFlags.hasFlag(locator.liveCharaStandingPosition))
+@@ -251 +263 @@ namespace Gallop.Live
+-}
+\ No newline at end of file
++}

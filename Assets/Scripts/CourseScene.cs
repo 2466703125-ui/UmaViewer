@@ -1,0 +1,394 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+// Owns only this course's acquired bundle references, material copies and camera state.
+public sealed partial class CourseScene : MonoBehaviour
+{
+    public static readonly IReadOnlyDictionary<string,string> Courses = new Dictionary<string,string>
+    {
+        {"10001","札幌"}, {"10009","阪神"}, {"10201","隆尚"},
+        {"10002","函馆"}, {"10003","新潟"}, {"10004","福岛"},
+        {"10005","中山"}, {"10006","东京"}, {"10007","中京"},
+        {"10008","京都"}, {"10010","小仓"}, {"10101","大井"},
+        {"10103","川崎"}, {"10104","船桥"}, {"10105","盛冈"},
+        {"10202","圣塔安妮塔"}
+    };
+    readonly string[] ids = Courses.Keys.ToArray();
+    string selected = "10001";
+    float viewScale;
+    [Serializable] class Recipe
+    {
+        public string[] prefabs;
+        public string[] distantTrees;
+        public Binding[] bindings;
+        public Color shadow, haze, sunlight;
+        public float fogHeight;
+        public string sky;
+    }
+    [Serializable] class Binding { public string material, property, texture; }
+    readonly List<UmaDatabaseEntry> acquired = new List<UmaDatabaseEntry>();
+    readonly Dictionary<Material,Material> copies = new Dictionary<Material,Material>();
+    GameObject course;
+    GameObject sky;
+    MeshRenderer[] horizon;
+    static readonly int ShadowId = Shader.PropertyToID("_Global_LightmapShadowColor");
+    static readonly int FogId = Shader.PropertyToID("_Global_FogColor");
+    static readonly int HeightId = Shader.PropertyToID("_Global_MaxHeight");
+    static readonly int SunId = Shader.PropertyToID("_Global_LightmapColor");
+    Color oldFog, oldSun;
+    float oldHeight;
+    Color previousShadow, previousBackground;
+    CameraClearFlags previousFlags;
+    Camera cam;
+    CameraOrbit orbit;
+    Vector3 savedPos, focus, center, goal;
+    Quaternion savedRot;
+    float savedFar, savedNear, savedFov, yaw, pitch, radius;
+    bool orbitEnabled, dragging, panning;
+    bool testing;
+
+    public void Initialize()
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        bool panelTest = args.Contains("-panel-test");
+        testing = args.Contains("-course-test") || panelTest;
+        gates = JsonUtility.FromJson<GateList>(Resources.Load<TextAsset>("CourseGates").text).items;
+        panel = new CoursePanel(this);
+        UmaAssetManager.OnLoadedBundleClear += ExitCourse;
+        if (testing) Debug.unityLogger.logEnabled = true;
+        int index = Array.IndexOf(args,"-course");
+        if (panelTest || index >= 0) panel.Show();
+        int liveTest = Array.IndexOf(args, "-live-test");
+        if (args.Contains("-profile-test"))
+        {
+            Debug.unityLogger.logEnabled = true;
+            StartCoroutine(CheckProfiles());
+        }
+        else if (liveTest >= 0 && liveTest + 1 < args.Length && !liveCheckStarted)
+        {
+            Debug.unityLogger.logEnabled = true;
+            liveCheckStarted = true;
+            UmaSceneController.instance.StartCoroutine(CheckLive(args[liveTest+1]));
+        }
+        else if (args.Contains("-model-test"))
+        {
+            Debug.unityLogger.logEnabled = true;
+            StartCoroutine(CheckCharacters());
+        }
+        else if (panelTest) StartCoroutine(CheckPanel());
+        else if (testing) StartCoroutine(CheckViews());
+        else if (index>=0 && index+1<args.Length) Select(args[index+1]);
+        else if (args.Contains("-sapporo")) Open();
+    }
+
+    void Select(string id)
+    {
+        if (course && selected == id) ExitCourse();
+        else SwitchTo(id, weather);
+    }
+
+    public void ExitCourse()
+    {
+        if (!course) return;
+        Close();
+        panel.Refresh();
+    }
+
+    void SwitchTo(string id, int nextWeather)
+    {
+        if (!Courses.ContainsKey(id)) return;
+        if (course && selected == id && weather == nextWeather) return;
+        bool preserve = course && selected == id;
+        var view = (focus, yaw, pitch, radius);
+        Close();
+        UmaViewerBuilder.Instance.UnloadProp();
+        if (id != selected) { gateIndex = 0; routeIndex = -1; }
+        selected = id;
+        weather = nextWeather;
+        Open();
+        if (course && preserve)
+        {
+            (focus, yaw, pitch, radius) = view;
+            Place();
+        }
+        panel.Refresh();
+    }
+
+    AssetBundle Acquire(string path)
+    {
+        var entries = UmaViewerMain.Instance.AbList;
+        if (!entries.TryGetValue(path, out var entry)) throw new FileNotFoundException(path);
+        foreach (var asset in UmaAssetManager.SearchAB(UmaViewerMain.Instance, entry))
+            if (!File.Exists(asset.ReadPath)) throw new FileNotFoundException(asset.Name);
+        var bundle = UmaAssetManager.LoadAssetBundle(entry);
+        acquired.Add(entry);
+        if (!bundle) throw new InvalidDataException(path);
+        return bundle;
+    }
+
+    void Open()
+    {
+        if (course) return;
+        try
+        {
+            string resource = selected=="10001" ? "SapporoDay" : "CourseDay/"+selected;
+            if (weather != 0) resource = "CourseWeather/" + selected + "_" + WeatherCodes[weather];
+            var recipe = JsonUtility.FromJson<Recipe>(Resources.Load<TextAsset>(resource).text);
+            course = new GameObject(Courses[selected]+" "+selected+" "+WeatherNames[weather]);
+            course.SetActive(false);
+            foreach (var path in recipe.prefabs)
+            {
+                var prefab = Acquire(path).LoadAllAssets<GameObject>().Single(x =>
+                    string.Equals(x.name,Path.GetFileName(path),StringComparison.OrdinalIgnoreCase));
+                Instantiate(prefab,course.transform,false);
+            }
+            var textures = new Dictionary<string,Texture2D>();
+            foreach (string path in recipe.bindings.Select(x=>x.texture).Distinct())
+            {
+                var tex = Acquire(path).LoadAllAssets<Texture2D>().Single(x =>
+                    string.Equals(x.name,Path.GetFileName(path),StringComparison.OrdinalIgnoreCase));
+                textures.Add(path,tex);
+            }
+            var matched = new HashSet<Binding>();
+            var renderers = course.GetComponentsInChildren<MeshRenderer>(true);
+            foreach (var r in renderers)
+            {
+                var mats = r.sharedMaterials;
+                for (int i=0;i<mats.Length;i++)
+                {
+                    var src = mats[i];
+                    if (!src || !src.shader || !src.shader.isSupported)
+                        throw new InvalidDataException("Missing material/shader: " + r.name);
+                    if (!copies.TryGetValue(src,out var mat))
+                    {
+                        mat = new Material(src) {name = src.name};
+                        copies.Add(src,mat);
+                        foreach (var b in recipe.bindings)
+                        {
+                            if (!string.Equals(b.material,src.name,StringComparison.OrdinalIgnoreCase)) continue;
+                            if (!mat.HasProperty(b.property)) throw new InvalidDataException(src.name + " " + b.property);
+                            mat.SetTexture(b.property,textures[b.texture]);
+                            matched.Add(b);
+                        }
+                        if (testing && weather == 0) Debug.Log($"[Course {selected}] {mat.name} {mat.shader.name} main={mat.mainTexture?.name}");
+                    }
+                    mats[i] = mat;
+                }
+                r.sharedMaterials = mats;
+            }
+            if (matched.Count != recipe.bindings.Length)
+                throw new InvalidDataException("Missing material: " + recipe.bindings.First(b=>!matched.Contains(b)).material);
+            // Distant flats are visible from the track but float beyond the terrain in aerial view.
+            var flats = new HashSet<string>{"base01_far","base02_far","base03_far","base04_far",
+                "base_01_far","base_02_far","base_03_far","base_04_far"};
+            if (recipe.distantTrees != null) flats.UnionWith(recipe.distantTrees);
+            // Oi's two extended canal panels belong to its remote waterfront backdrop.
+            if (selected=="10101") flats.UnionWith(new[]{"pond_03","pond_04"});
+            horizon = renderers.Where(r => flats.Contains(r.name) ||
+                ((r.name == "alpha" || r.name == "tree_alpha") && r.sharedMaterial &&
+                 r.sharedMaterial.name.StartsWith("mtl_env_race"+selected+"_6000_",StringComparison.Ordinal))).ToArray();
+            var groups = course.GetComponentsInChildren<Gallop.CourseBillboardBounds>(true);
+            if (testing) Debug.Log($"[Course {selected}] horizon={horizon.Length} vegetation groups={groups.Length}");
+            course.SetActive(true);
+            var surface = renderers.Any(r=>r.name=="turf_lm00") ? "turf" : "dirt";
+            var track = renderers.Where(r=>r.name.StartsWith(surface+"_lm",StringComparison.Ordinal)).ToList();
+            if (track.Count != 2) throw new InvalidDataException("Unexpected track count: " + track.Count);
+            var bounds = track[0].bounds;
+            bounds.Encapsulate(track[1].bounds);
+            center = bounds.center;
+            // Fit the actual venue, including stands and the infield, without distant scenery.
+            var terrain = bounds;
+            foreach (var r in renderers.Where(r=>r.name=="base_lm00" || r.name=="base_lm01"))
+                terrain.Encapsulate(r.bounds);
+            viewScale = Mathf.Max(bounds.extents.x/390f,bounds.extents.z/221f);
+            if (selected=="10001") viewScale = 1;
+            else
+            {
+                center = terrain.center;
+                viewScale = Mathf.Max(viewScale,terrain.extents.x/505f,terrain.extents.z/315f);
+            }
+            goal = course.GetComponentsInChildren<Transform>(true).First(t=>t.name=="pos_goal_"+surface).position;
+            Debug.Log($"[Course {selected}] parts={course.transform.childCount} renderers={renderers.Length} bindings={matched.Count}/{recipe.bindings.Length} {surface}={bounds} finish={goal}");
+            var dome = Acquire(recipe.sky).LoadAllAssets<GameObject>().Single(x=>x.name==Path.GetFileName(recipe.sky));
+            sky = Instantiate(dome,course.transform,false);
+            if (weather >= 2)
+            {
+                var effect = weather == 2 ? "rain" : "snow";
+                precipitation = Spawn("3d/effect/env/pfb_eff_env_"+effect+"_01_3d", course.transform);
+                foreach (var ps in precipitation.GetComponentsInChildren<ParticleSystem>(true))
+                {
+                    var main = ps.main;
+                    main.loop = true;
+                    main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                    ps.Simulate(3f, false, true);
+                    ps.Play(false);
+                }
+            }
+            ApplyGate();
+            orbit = CameraOrbit.instance;
+            cam = Camera.main;
+            previousShadow = Shader.GetGlobalColor(ShadowId);
+            oldFog = Shader.GetGlobalColor(FogId);
+            oldHeight = Shader.GetGlobalFloat(HeightId);
+            oldSun = Shader.GetGlobalColor(SunId);
+            previousBackground = cam.backgroundColor;
+            previousFlags = cam.clearFlags;
+            Shader.SetGlobalColor(ShadowId,recipe.shadow);
+            Shader.SetGlobalColor(FogId,recipe.haze);
+            Shader.SetGlobalFloat(HeightId,recipe.fogHeight);
+            Shader.SetGlobalColor(SunId,recipe.sunlight);
+            cam.backgroundColor = recipe.haze;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            savedPos = cam.transform.position;
+            savedRot = cam.transform.rotation;
+            savedFar = cam.farClipPlane;
+            savedNear = cam.nearClipPlane;
+            savedFov = cam.fieldOfView;
+            orbitEnabled = orbit && orbit.enabled;
+            if (orbit) orbit.enabled = false;
+            cam.farClipPlane = 5000;
+            cam.nearClipPlane = 0.3f;
+            cam.fieldOfView = 50;
+            Overview();
+            Place();
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError("[Course "+selected+"] " + ex);
+            Close();
+            UmaViewerUI.Instance.ShowMessage(Courses[selected]+": "+ex.Message,UIMessageType.Error);
+        }
+    }
+
+    void Overview()
+    {
+        focus = center;
+        yaw = 180; pitch = 59;
+        radius = Mathf.Max(850,1300 / cam.aspect)*viewScale;
+    }
+
+    void Finish()
+    {
+        focus = goal;
+        yaw = 110; pitch = 14; radius = 78;
+    }
+
+    void Place()
+    {
+        var rot = Quaternion.Euler(pitch,yaw,0);
+        cam.transform.SetPositionAndRotation(focus - rot * Vector3.forward * radius,rot);
+        if (precipitation) precipitation.transform.position = cam.transform.position;
+        bool trackside = cam.transform.position.y < 230 && cam.transform.position.magnitude < 700;
+        if (sky.activeSelf != trackside)
+        {
+            sky.SetActive(trackside);
+            foreach (var flat in horizon) flat.forceRenderingOff = !trackside;
+        }
+    }
+
+    void LateUpdate()
+    {
+        if (testing || Gallop.Live.Director.instance) return;
+        if (UmaViewerUI.Instance && UmaViewerUI.Instance.LiveTime)
+        {
+            ExitCourse();
+            return;
+        }
+        if (Input.GetKeyDown(KeyCode.F6)) Select(selected);
+        if (!course || !cam) return;
+        if (Input.GetKeyDown(KeyCode.F7))
+        {
+            int direction = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? -1 : 1;
+            Select(ids[(Array.IndexOf(ids,selected)+direction+ids.Length)%ids.Length]);
+            return;
+        }
+        if (Input.GetKeyDown(KeyCode.Alpha1)) Overview();
+        if (Input.GetKeyDown(KeyCode.Alpha2)) Finish();
+        if (Input.GetKeyDown(KeyCode.Alpha3)) { Overview(); pitch = 89; }
+        bool overUI = EventSystem.current && EventSystem.current.IsPointerOverGameObject();
+        if (Input.GetMouseButtonDown(0)) dragging = !overUI;
+        if (Input.GetMouseButtonDown(2)) panning = !overUI;
+        if (!Input.GetMouseButton(0)) dragging = false;
+        if (!Input.GetMouseButton(2)) panning = false;
+        if (!overUI) radius = Mathf.Clamp(radius*Mathf.Pow(0.88f, Input.mouseScrollDelta.y),2,2400);
+        float dx = Input.GetAxis("Mouse X"), dy = Input.GetAxis("Mouse Y");
+        if (dragging)
+        {
+            yaw += dx*3;
+            pitch = Mathf.Clamp(pitch-dy*3,1,89);
+        }
+        if (panning)
+            focus -= Quaternion.Euler(0,yaw,0) * new Vector3(dx,0,dy) * (radius*0.012f);
+        Place();
+    }
+
+    void OnDestroy()
+    {
+        UmaAssetManager.OnLoadedBundleClear -= ExitCourse;
+        Close();
+        panel?.Dispose();
+    }
+    void Close()
+    {
+        dragging = panning = false;
+        if (cam)
+        {
+            Shader.SetGlobalColor(ShadowId,previousShadow);
+            Shader.SetGlobalColor(FogId,oldFog);
+            Shader.SetGlobalFloat(HeightId,oldHeight);
+            Shader.SetGlobalColor(SunId,oldSun);
+            cam.backgroundColor = previousBackground;
+            cam.clearFlags = previousFlags;
+            cam.transform.SetPositionAndRotation(savedPos,savedRot);
+            cam.fieldOfView = savedFov;
+            cam.farClipPlane = savedFar;
+            cam.nearClipPlane = savedNear;
+            if (orbit) orbit.enabled = orbitEnabled;
+            cam = null;
+        }
+        if (course) {course.SetActive(false); Destroy(course);}
+        course = null;
+        startObject = gateObject = precipitation = null;
+        startEntry = null;
+        gateEntry = null;
+        horizon = null;
+        sky = null;
+        foreach (var mat in copies.Values) Destroy(mat);
+        copies.Clear();
+        foreach (var entry in acquired) UmaAssetManager.UnloadAssetBundle(entry,true);
+        acquired.Clear();
+    }
+
+    IEnumerator CheckViews()
+    {
+        foreach (var canvas in FindObjectsOfType<Canvas>()) canvas.enabled = false;
+        int failed = 0;
+        foreach (var id in ids.Concat(new[]{"10001"}))
+        {
+            Select(id);
+            if (!course) { failed++; continue; }
+            string dir = Path.GetFullPath(Path.Combine(Application.dataPath,"../Views",id));
+            Directory.CreateDirectory(dir);
+            foreach (var view in new[]{"overview","finish","top"})
+            {
+                if (view=="finish") Finish();
+                if (view=="top") {Overview();pitch=89;}
+                Place();
+                for(int i=0;i<5;i++) yield return null;
+                yield return new WaitForEndOfFrame();
+                var frame = ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(dir,view+".png"),frame.EncodeToPNG());
+                Destroy(frame);
+            }
+            yield return null;
+        }
+        Close();
+        Debug.Log("[Course] failed=" + failed);
+        Application.Quit(failed==0?0:3);
+    }
+}

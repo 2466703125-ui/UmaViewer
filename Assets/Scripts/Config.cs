@@ -50,6 +50,10 @@ public class Config
     public string MainPathTip = "Path to game folder, eg. D:/Backup/Cygames/umamusume";
     public string MainPath = "";
 
+    // Optional read-only dat directory for locally available assets from the same manifest.
+    public string LocalAssetRoot = "";
+    public string ResourceServer = "tw";
+
     public string WorkModeTip = "Affects how application work, options: 0 - work with game client, 1 - work without game client(slow), Database needs to be updated manually";
     public WorkMode WorkMode = WorkMode.Default;
 
@@ -237,6 +241,7 @@ public class Config
             }
         }
         _instance = this;
+        ResourceProfiles.Initialize(this);
     }
 
     public void UpdateConfig(bool requireRestart)

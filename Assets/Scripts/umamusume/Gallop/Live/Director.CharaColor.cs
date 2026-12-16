@@ -87,7 +87,7 @@ namespace Gallop.Live
 
         /// <summary>
         /// 角色色：只吃角色轨道，带 colorPower，且不 Clear 刚写进去的全局光。
-        /// flags=0 仍按全站位处理。
+        /// 显式指定的站位优先。分组轨使用全员掩码时，按轨道名区分前排和伴舞。
         /// </summary>
         private void OnUpdateBgColor1(ref BgColor1UpdateInfo updateInfo)
         {
@@ -101,14 +101,26 @@ namespace Gallop.Live
                 return;
 
             LiveCharaPositionFlag positionFlags = (LiveCharaPositionFlag)updateInfo.flags;
-            bool applyAllPositions = updateInfo.flags == 0;
+            // 1001 的 CharaColor、CharaLeft、CharaRight、CharaBack 都写 All。
+            // 若逐轨覆盖全员，最后的后排剪影会盖掉中心位的渐亮。
+            if (positionFlags == LiveCharaPositionFlag.All)
+            {
+                switch (updateInfo.TimelineName)
+                {
+                    case "CharaCenter": positionFlags = LiveCharaPositionFlag.Center; break;
+                    case "CharaLeft": positionFlags = LiveCharaPositionFlag.Left; break;
+                    case "CharaRight": positionFlags = LiveCharaPositionFlag.Right; break;
+                    case "CharaBack": positionFlags = LiveCharaPositionFlag.Back; break;
+                    case "CharaOther": positionFlags = LiveCharaPositionFlag.Other; break;
+                }
+            }
 
             for (int i = 0; i < locators.Length; i++)
             {
                 ILiveTimelineCharactorLocator locator = locators[i];
                 if (locator == null)
                     continue;
-                if (!applyAllPositions && !positionFlags.hasFlag(locator.liveCharaStandingPosition))
+                if (positionFlags != 0 && !positionFlags.hasFlag(locator.liveCharaStandingPosition))
                     continue;
 
                 LiveTimelineCharaLocator charaLocator = locator as LiveTimelineCharaLocator;

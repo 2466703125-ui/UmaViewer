@@ -1,0 +1,100 @@
+{
+  "prefabs": [
+    "3d/env/race/race10007/race10007_0000/pfb_env_race10007_0000_002",
+    "3d/env/race/race10007/race10007_0000/pfb_env_race10007_0001_002",
+    "3d/env/race/race10007/race10007_6000/pfb_env_race10007_6000_100",
+    "3d/env/race/race10007/race10007_7000/pfb_env_race10007_7001_030",
+    "3d/env/race/race10007/race10007_7000/pfb_env_race10007_7002_030",
+    "3d/env/race/race10007/race10007_7000/pfb_env_race10007_7003_030",
+    "3d/env/race/race10007/race10007_7000/pfb_env_race10007_7070_030",
+    "3d/env/race/race10007/race10007_7000/pfb_env_race10007_7080_030",
+    "3d/env/race/race10007/race10007_7000/pfb_env_race10007_7090_030"
+  ],
+  "bindings": [
+    {
+      "material": "mtl_env_race10007_0000_002_dirt00_lm00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_dirt00"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_dirt00_lm01",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_dirt00"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_turf00_lm00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_turf00"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_turf00_lm01",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_turf00"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_base00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_base00_lm00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_base00_lm01",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_base00_H",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_dirt00_lm00",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_dirt00_sub"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_dirt00_lm01",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_dirt00_sub"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_turf00_lm00",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_turf00_sub"
+    },
+    {
+      "material": "mtl_env_race10007_0000_002_turf00_lm01",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10007/race10007_0000/textures/tex_env_race10007_0000_112_turf00_sub"
+    },
+    {
+      "material": "mtl_env_race10007_7000_002_alpha00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10007/race10007_7000/textures/tex_env_race10007_7000_230_alpha00"
+    }
+  ],
+  "sky": "3d/env/race/race00000/race00000_9000/pfb_env_race00000_9000_132",
+  "shadow": {
+    "r": 0.2698962092399597,
+    "g": 0.29795968532562256,
+    "b": 0.3529411852359772,
+    "a": 1.0
+  },
+  "sunlight": {
+    "r": 0.341705858707428,
+    "g": 0.39074844121932983,
+    "b": 0.47099995613098145,
+    "a": 1.0
+  },
+  "fogHeight": 160.0,
+  "haze": {
+    "r": 0.40088099241256714,
+    "g": 0.48881784081459045,
+    "b": 0.5410000085830688,
+    "a": 1.0
+  }
+}

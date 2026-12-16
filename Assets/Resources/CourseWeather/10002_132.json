@@ -1,0 +1,132 @@
+{
+  "prefabs": [
+    "3d/env/race/race10002/race10002_0000/pfb_env_race10002_0000_002",
+    "3d/env/race/race10002/race10002_0000/pfb_env_race10002_0001_002",
+    "3d/env/race/race10002/race10002_6000/pfb_env_race10002_6000_100",
+    "3d/env/race/race10002/race10002_7000/pfb_env_race10002_7001_030",
+    "3d/env/race/race10002/race10002_7000/pfb_env_race10002_7002_030",
+    "3d/env/race/race10002/race10002_7000/pfb_env_race10002_7003_030",
+    "3d/env/race/race10002/race10002_7000/pfb_env_race10002_7070_030",
+    "3d/env/race/race10002/race10002_7000/pfb_env_race10002_7080_030",
+    "3d/env/race/race10002/race10002_7000/pfb_env_race10002_7090_030"
+  ],
+  "bindings": [
+    {
+      "material": "mtl_env_race10002_0000_002_dirt00_lm00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_dirt00"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_dirt00_lm01",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_dirt00"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_turf00_lm00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_turf00"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_turf00_lm01",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_turf00"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_base00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_base00_lm00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_base00_lm01",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_base00_H",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_dirt00_lm00",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_dirt00_sub"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_dirt00_lm01",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_dirt00_sub"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_turf00_lm00",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_turf00_sub"
+    },
+    {
+      "material": "mtl_env_race10002_0000_002_turf00_lm01",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10002/race10002_0000/textures/tex_env_race10002_0000_112_turf00_sub"
+    },
+    {
+      "material": "mtl_env_race10002_7000_002_alpha00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10002/race10002_7000/textures/tex_env_race10002_7000_230_alpha00"
+    }
+  ],
+  "sky": "3d/env/race/race00000/race00000_9000/pfb_env_race00000_9000_132",
+  "shadow": {
+    "r": 0.2698962092399597,
+    "g": 0.29795968532562256,
+    "b": 0.3529411852359772,
+    "a": 1.0
+  },
+  "sunlight": {
+    "r": 0.341705858707428,
+    "g": 0.39074844121932983,
+    "b": 0.47099995613098145,
+    "a": 1.0
+  },
+  "fogHeight": 160.0,
+  "haze": {
+    "r": 0.40088099241256714,
+    "g": 0.48881784081459045,
+    "b": 0.5410000085830688,
+    "a": 1.0
+  },
+  "distantTrees": [
+    "tree_A_0123",
+    "tree_A_0125",
+    "tree_A_0126",
+    "tree_A_0127",
+    "tree_A_0133",
+    "tree_A_0145",
+    "tree_A_0146",
+    "tree_A_096",
+    "tree_A_099",
+    "tree_B_036",
+    "tree_B_037",
+    "tree_B_041",
+    "tree_B_042",
+    "tree_C_018",
+    "tree_C_019",
+    "tree_C_020",
+    "tree_D_0106",
+    "tree_D_0111",
+    "tree_D_0112",
+    "tree_D_081",
+    "tree_D_082",
+    "tree_D_084",
+    "tree_D_087",
+    "tree_D_088",
+    "tree_E_054",
+    "tree_E_055",
+    "tree_E_058",
+    "tree_E_060",
+    "tree_E_061",
+    "tree_E_064"
+  ]
+}

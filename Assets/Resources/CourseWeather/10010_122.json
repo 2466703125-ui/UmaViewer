@@ -1,0 +1,175 @@
+{
+  "prefabs": [
+    "3d/env/race/race10010/race10010_0000/pfb_env_race10010_0000_002",
+    "3d/env/race/race10010/race10010_0000/pfb_env_race10010_0001_002",
+    "3d/env/race/race10010/race10010_6000/pfb_env_race10010_6000_100",
+    "3d/env/race/race10010/race10010_7000/pfb_env_race10010_7001_010",
+    "3d/env/race/race10010/race10010_7000/pfb_env_race10010_7002_010",
+    "3d/env/race/race10010/race10010_7000/pfb_env_race10010_7003_010",
+    "3d/env/race/race10010/race10010_7000/pfb_env_race10010_7070_010",
+    "3d/env/race/race10010/race10010_7000/pfb_env_race10010_7080_010",
+    "3d/env/race/race10010/race10010_7000/pfb_env_race10010_7090_010"
+  ],
+  "bindings": [
+    {
+      "material": "mtl_env_race10010_0000_002_dirt00_lm00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_dirt00"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_dirt00_lm01",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_dirt00"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_turf00_lm00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_turf00"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_turf00_lm01",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_turf00"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_base00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_base00_lm00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_base00_lm01",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_base00_H",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_base00_rq00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_base00"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_dirt00_lm00",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_dirt00_sub"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_dirt00_lm01",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_dirt00_sub"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_turf00_lm00",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_turf00_sub"
+    },
+    {
+      "material": "mtl_env_race10010_0000_002_turf00_lm01",
+      "property": "_SubTex",
+      "texture": "3d/env/race/race10010/race10010_0000/textures/tex_env_race10010_0000_112_turf00_sub"
+    },
+    {
+      "material": "mtl_env_race10010_7000_002_alpha00",
+      "property": "_MainTex",
+      "texture": "3d/env/race/race10010/race10010_7000/textures/tex_env_race10010_7000_210_alpha00"
+    }
+  ],
+  "sky": "3d/env/race/race00000/race00000_9000/pfb_env_race00000_9000_122",
+  "shadow": {
+    "r": 0.61494380235672,
+    "g": 0.6407051682472229,
+    "b": 0.6911764740943909,
+    "a": 1.0
+  },
+  "sunlight": {
+    "r": 0.6980392336845398,
+    "g": 0.8002614974975586,
+    "b": 0.8313725590705872,
+    "a": 1.0
+  },
+  "fogHeight": 160.0,
+  "haze": {
+    "r": 0.6944636702537537,
+    "g": 0.7570051550865173,
+    "b": 0.7941176295280457,
+    "a": 1.0
+  },
+  "distantTrees": [
+    "tree022",
+    "tree023",
+    "tree033",
+    "tree034",
+    "tree035",
+    "tree036",
+    "tree037",
+    "tree038",
+    "tree039",
+    "tree043",
+    "tree044",
+    "tree045",
+    "tree046",
+    "tree047",
+    "tree048",
+    "tree312",
+    "tree313",
+    "tree314",
+    "tree315",
+    "tree316",
+    "tree317",
+    "tree318",
+    "tree319",
+    "tree320",
+    "tree321",
+    "tree509",
+    "tree510",
+    "tree511",
+    "tree512",
+    "tree513",
+    "tree514",
+    "tree515",
+    "tree516",
+    "tree517",
+    "tree518",
+    "tree519",
+    "tree619",
+    "tree622",
+    "tree623",
+    "tree624",
+    "tree625",
+    "tree626",
+    "tree636",
+    "tree638",
+    "tree639",
+    "tree641",
+    "tree642",
+    "tree646",
+    "tree648",
+    "tree649",
+    "tree650",
+    "tree652",
+    "tree662",
+    "tree663",
+    "tree664",
+    "tree665",
+    "tree666",
+    "tree667",
+    "tree668",
+    "tree669",
+    "tree670",
+    "tree671",
+    "tree672",
+    "tree673",
+    "tree674",
+    "tree676",
+    "tree695",
+    "tree696"
+  ]
+}

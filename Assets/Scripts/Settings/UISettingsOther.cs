@@ -30,7 +30,24 @@ public class UISettingsOther : MonoBehaviour
         EnsureLanguageOptions();
         EnsureFrameRateDropdown();
         WorkModeDropdown.SetValueWithoutNotify((int)Config.Instance.WorkMode);
-        RegionDropdown.SetValueWithoutNotify((int)Config.Instance.Region);
+        if (ResourceProfiles.Enabled)
+        {
+            // Keep the official region setting for installs without local profiles.
+            RegionDropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
+            RegionDropdown.ClearOptions();
+            var font = UmaUIContainer.GetRuntimeCjkFont();
+            if (font)
+            {
+                RegionDropdown.captionText.font = font;
+                RegionDropdown.itemText.font = font;
+            }
+            RegionDropdown.AddOptions(new List<string> { "台服  TW", "日服  JP" });
+            RegionDropdown.SetValueWithoutNotify(ResourceProfiles.Selected);
+            RegionDropdown.RefreshShownValue();
+            RegionDropdown.onValueChanged.AddListener(ChangeProfile);
+            WorkModeDropdown.interactable = false;
+        }
+        else RegionDropdown.SetValueWithoutNotify((int)Config.Instance.Region);
         LanguageDropdown.SetValueWithoutNotify(LanguageToDropdownValue(Config.Instance.Language));
         FrameRateDropdown?.SetValueWithoutNotify(FrameRateToDropdownValue(Config.Instance.GetTargetFrameRate()));
         FrameRateDropdown?.RefreshShownValue();
@@ -169,6 +186,13 @@ public class UISettingsOther : MonoBehaviour
         }
     }
 
+    private void ChangeProfile(int value)
+    {
+        RegionDropdown.SetValueWithoutNotify(ResourceProfiles.Selected);
+        if (value != ResourceProfiles.Selected)
+            UmaSceneController.instance.StartCoroutine(ResourceProfiles.Switch(value, RegionDropdown));
+    }
+
     public void ChangeRegion(int region)
     {
         if ((int)Config.Instance.Region != region)
@@ -208,6 +232,13 @@ public class UISettingsOther : MonoBehaviour
 
 #elif UNITY_STANDALONE
         // Standalone 运行时仍走 SFB（如果以后要打包到 mac App，这里建议再换成更现代的方案）
+        if (ResourceProfiles.Enabled)
+        {
+            var chosen = StandaloneFileBrowser.OpenFolderPanel("Select dat folder", ResourceProfiles.AssetRoot, false);
+            if (chosen != null && chosen.Length > 0 && !string.IsNullOrWhiteSpace(chosen[0]))
+                ResourceProfiles.SetAssetRoot(chosen[0]);
+            return;
+        }
         var path = StandaloneFileBrowser.OpenFolderPanel("Select Folder", Config.Instance.MainPath, false);
         if (path != null && path.Length > 0 && !string.IsNullOrEmpty(path[0]) && path[0] != Config.Instance.MainPath)
         {

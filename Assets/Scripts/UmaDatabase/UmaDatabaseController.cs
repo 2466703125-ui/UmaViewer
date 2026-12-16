@@ -570,6 +570,13 @@ public class UmaDatabaseController
         return null;
     }
 
+    internal static void ReplaceDatabase(UmaDatabaseController next)
+    {
+        var old = instance;
+        instance = next;
+        old?.CloseAllConnection();
+    }
+
     public void CloseAllConnection()
     {
         JukeboxMusicData?.Unload();

@@ -117,8 +117,24 @@ public class UmaAssetManager : MonoBehaviour
 
     private IEnumerator PreLoadAsset(List<UmaDatabaseEntry> entries, Action onDone)
     {
-        // 在执行庞大的依赖树解析之前让出一帧，确保上一帧由 UI 唤起的加载进度界面能够得到及时渲染，彻底消除定格卡死
+        // StartCoroutine returns the handle only after the first yield.
         yield return null;
+        try
+        {
+            var preload = PreloadEntries(entries);
+            while (preload.MoveNext())
+                yield return preload.Current;
+        }
+        finally
+        {
+            LoadCoroutine = null;
+            OnLoadProgressChange?.Invoke(-1, -1, "");
+        }
+        onDone?.Invoke();
+    }
+
+    private IEnumerator PreloadEntries(List<UmaDatabaseEntry> entries)
+    {
         OnLoadProgressChange?.Invoke(0, 100, "Analyzing Dependencies...");
 
         List<UmaDatabaseEntry> roots = DeduplicateEntries(entries);
@@ -165,13 +181,6 @@ public class UmaAssetManager : MonoBehaviour
             if (completed % MaxLoadsPerFrame == 0)
                 yield return null;
         }
-
-        // 资源预载完毕：不要在此刻直接隐藏关闭 LoadingProgressPanel（避免退出重进时瞬间关闭导致主线程同步实例化模型卡死假象），
-        // 而是展示 "Loading Characters & Stage..."，直到 LoadLiveUma 与场景加载全部就绪即将开播时才隐藏
-        int total = Mathf.Max(1, loadItems.Count);
-        OnLoadProgressChange?.Invoke(-1, -1, "");
-        LoadCoroutine = null;
-        onDone?.Invoke();
     }
 
     public static AssetBundle LoadAssetBundle(
@@ -499,6 +508,14 @@ public class UmaAssetManager : MonoBehaviour
         GC.Collect();
     }
 
+    internal void ReleaseProfile()
+    {
+        Gallop.ShaderManager.Release();
+        ReleaseAllInternal(false, true, true);
+        HairShader = FaceShader = EyeShader = CheekShader = EyebrowShader = AlphaShader =
+            BodyAlphaShader = BodyBehindAlphaShader = null;
+    }
+
     private void ReleaseAllInternal(
         bool unloadAllObjects,
         bool includeNeverUnload,
@@ -592,7 +609,7 @@ public class UmaAssetManager : MonoBehaviour
         if (entry.Name != "3d/effect/live/pfb_eff_live_laser_01")
             return entry;
 
-        if (File.Exists(entry.Path))
+        if (File.Exists(entry.ReadPath))
             return entry;
 
         if (main == null || main.AbList == null)
@@ -610,7 +627,7 @@ public class UmaAssetManager : MonoBehaviour
             string candidateName = candidates[i];
 
             if (main.AbList.TryGetValue(candidateName, out UmaDatabaseEntry candidate) &&
-                candidate != null && File.Exists(candidate.Path))
+                candidate != null && File.Exists(candidate.ReadPath))
             {
                 Debug.LogWarning(
                     $"[LaserFallback] '{entry.Name}' missing -> use '{candidateName}'");

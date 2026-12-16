@@ -276,6 +276,8 @@ public class UmaViewerMain : MonoBehaviour
         Builder.ShaderList = new List<Shader>(shaders.LoadAllAssets<Shader>()); 
         Gallop.ShaderManager.InitManager();
         Gallop.ShaderManager.WarmupDofBloomShader();
+        ResourceProfiles.Ready();
+        if (!GetComponent<CourseScene>()) gameObject.AddComponent<CourseScene>().Initialize();
     }
 
     private static bool TryParseEnglishNames(

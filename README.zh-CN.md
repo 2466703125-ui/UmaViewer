@@ -2,6 +2,19 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
+## 本分支使用说明
+
+本分支基于 v2.1.35，增加中文赛场选择和台服、日服本地资源切换，并修复 Live 将时间轴预留节点当作演员、后排灯光覆盖主唱的问题。游戏客户端、数据库和资源包需自行准备。
+
+1. 使用 Unity 2022.3.62f3 系列打开工程。Windows x64 构建入口为 `SapporoBuild.Windows`，输出到工程同级的 `RaceViewer`。加 `-test-player` 可输出到 `Model-Test`。
+2. 将 [示例配置](ResourceProfiles.example.json) 复制到 `UmaViewer.exe` 旁，命名为 `ResourceProfiles.json`。在编辑器中运行时放在工程根目录。将 `database` 改为包含 `meta` 和 `master/master.mdb` 的数据库副本目录，将 `assets` 指向对应客户端的 `dat` 目录。相对路径以配置文件所在目录为准。
+3. 在 Other → Region 切换台服与日服，也可用 `-resource-server tw` 或 `-resource-server jp` 启动。切换会卸载模型和场景，请先保存姿势。使用双服配置时只加载本地资源。
+4. 在 Scenes → 赛场选择中切换天气、终点门、比赛距离和起跑闸。可用 `-course 10001` 直接打开札幌。按 F6 退出赛场后再播放演唱会。
+
+在程序目录执行 `UmaViewer.exe -resource-server jp -live-test 1001 -return-test -logFile live.log`，可检查选歌、18 人站位、动画、音频与返回流程。将 `jp` 改为 `tw` 可复测台服。检查结果在日志的 `[LiveCheck]` 行。源码对照请在工程根目录执行 `python Tools/check_live.py`。
+
+## 原版说明
+
 Uma Viewer 是一个 Unity 应用程序，可以方便地查看《赛马娘 Pretty Derby》的游戏资源。
 
 | 版本 | 支持情况 |

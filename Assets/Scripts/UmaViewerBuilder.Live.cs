@@ -142,18 +142,13 @@ public partial class UmaViewerBuilder : MonoBehaviour
 
                     controller.Initialize();
 
-                    int actualMemberCount = controller
-                        ._liveTimelineControl
-                        .data
-                        .worksheetList[0]
-                        .charaMotSeqList
-                        .Count;
-
-                    // 当舞台站位节点数（伴舞/多机位目标）大于动作轨人数时，扩充至全部站位，确保高序号伴舞角色定位器就绪
-                    if (controller.charaObjs != null && controller.charaObjs.Count > actualMemberCount)
-                    {
-                        actualMemberCount = controller.charaObjs.Count;
-                    }
+                    // Director 为时间轴预留节点，包括 World / Camera。只为实际站位或有队形轨的伴舞补人。
+                    var timeline = controller._liveTimelineControl;
+                    var stands = timeline.transform.Find("CharacterStandPos");
+                    var formations = timeline.data.worksheetList[0].formationOffsetSet?.Init();
+                    int lastPerformer = formations?.FindLastIndex(track => track?.thisList?.Count > 0) ?? -1;
+                    int actualMemberCount = Mathf.Min(controller.charaObjs.Count,
+                        Mathf.Max(stands.childCount, lastPerformer + 1));
 
                     if (actualMemberCount > liveCharacters.Count && liveCharacters.Count > 0)
                     {

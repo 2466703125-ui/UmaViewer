@@ -72,7 +72,7 @@ public class UmaViewerDownload : MonoBehaviour
   
     public static IEnumerator DownloadAssets(List<UmaDatabaseEntry> entries, Action<int, int, string> callback = null)
     {
-        entries = entries.Where(e => !File.Exists(e.Path)).ToList();
+        entries = entries.Where(e => !File.Exists(e.ReadPath)).ToList();
         if (entries.Count == 0) yield break;
         callback?.Invoke(0, entries.Count, "DownLoading");
         var percent_num = (float)entries.Count / 100;
@@ -131,7 +131,7 @@ public class UmaViewerDownload : MonoBehaviour
 
     public static async Task DownloadTask(UmaDatabaseEntry entry, SemaphoreSlim semaphore)
     {
-        if (!File.Exists(entry.Path))
+        if (!File.Exists(entry.ReadPath))
         {
             string baseurl = (string.IsNullOrEmpty(Path.GetExtension(entry.Name)) ? GetAssetRequestUrl(entry.Url) : GetGenericRequestUrl(entry.Url));
             using UnityWebRequest www = UnityWebRequest.Get(baseurl);
