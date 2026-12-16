@@ -119,13 +119,34 @@ public sealed partial class CourseScene
         var model = UmaViewerBuilder.Instance.CurrentUMAContainer;
         yield return new WaitForSecondsRealtime(.3f);
         CaptureLanguagePanel("language-model");
+        var args = System.Environment.GetCommandLineArgs();
+        int add = System.Array.IndexOf(args,"-add-profile-test");
+        if (add >= 0 && add+1 < args.Length)
+        {
+            var region = ResourceProfiles.Selected;
+            yield return ResourceProfiles.Choose(1-region, args[add+1], other.RegionDropdown);
+            bool saved = other.RegionDropdown.interactable && ResourceProfiles.Selected == region &&
+                model && model == UmaViewerBuilder.Instance.CurrentUMAContainer && scene == SceneManager.GetActiveScene();
+            if (!saved) failed++;
+            Debug.Log($"[SetupCheck] second profile preserved model={saved}");
+        }
         var names = new System.Collections.Generic.HashSet<string>();
+        var clothes = ui.CostumeList.content.GetComponentsInChildren<UmaUIContainer>(true);
+        var school = clothes.First(c=>c.Id=="0002_00_00");
+        var signature = clothes.First(c=>c.Id=="00");
+        var azure = clothes.First(c=>c.Id=="0050_00_00");
+        var npc = clothes.First(c=>c.Id=="0007_00_00");
         foreach (var index in new[]{0,2,1,0})
         {
             other.LanguageDropdown.value = index;
             yield return new WaitForSecondsRealtime(.25f);
             var name = item.Name;
             names.Add(name);
+            string uniform = school.Name, silks = signature.Name;
+            bool translated = azure.Name == new[]{"荣耀蔚蓝 [A]","Glorious Azure [A]","グロリアスアジュール [A]"}[index] &&
+                npc.Name == new[]{"路人决胜服 1","NPC Silks 1","NPC勝負服1"}[index] && uniform == new[]{"夏季校服","Summer Uniform","夏制服"}[index] &&
+                silks == new[]{"特别梦想家","Special Dreamer","スペシャルドリーマー"}[index];
+            Debug.Log($"[OutfitCheck] index={index} uniform={uniform} silks={silks} translated={translated}");
             var parent = ui.CharactersList;
             parent.StopMovement();
             parent.verticalNormalizedPosition = .7f;
@@ -133,7 +154,9 @@ public sealed partial class CourseScene
             float scroll = parent.verticalNormalizedPosition;
             other.InterfaceDropdown.value = 1-other.InterfaceDropdown.value;
             yield return new WaitForSecondsRealtime(.25f);
-            bool ok = model && model.Body && model.Head && model==UmaViewerBuilder.Instance.CurrentUMAContainer &&
+            CaptureLanguagePanel("clothes-"+index+"-"+Config.Instance.UiLanguage);
+            bool ok = translated && uniform == school.Name && silks == signature.Name &&
+                model && model.Body && model.Head && model==UmaViewerBuilder.Instance.CurrentUMAContainer &&
                 SceneManager.GetActiveScene()==scene && name==item.Name && ui.SelectCharacterPannel.activeSelf &&
                 Mathf.Abs(parent.verticalNormalizedPosition-scroll) < .01f;
             if (!ok) failed++;

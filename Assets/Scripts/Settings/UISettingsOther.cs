@@ -40,15 +40,8 @@ public class UISettingsOther : MonoBehaviour
         WorkModeDropdown.SetValueWithoutNotify((int)Config.Instance.WorkMode);
         if (ResourceProfiles.Enabled)
         {
-            // Keep the official region setting for installs without local profiles.
-            RegionDropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
-            RegionDropdown.ClearOptions();
-            UiLocale.Style(RegionDropdown.captionText, LabelWeight.Medium);
-            UiLocale.Style(RegionDropdown.itemText, LabelWeight.Medium);
-            RegionDropdown.AddOptions(new List<string> { UiLocale.Get("tw"), UiLocale.Get("jp") });
-            RegionDropdown.SetValueWithoutNotify(ResourceProfiles.Selected);
-            RegionDropdown.RefreshShownValue();
-            RegionDropdown.onValueChanged.AddListener(ChangeProfile);
+            AddProfileButtons();
+            RefreshServers();
             WorkModeDropdown.interactable = false;
         }
         else RegionDropdown.SetValueWithoutNotify((int)Config.Instance.Region);
@@ -214,34 +207,76 @@ public class UISettingsOther : MonoBehaviour
             "Ok", null, "Ok");
     }
 
+    Transform twRow;
+    void AddProfileButtons()
+    {
+        if (twRow) return;
+        var row = transform.Find("ChangeDataPath") as RectTransform;
+        if (!row) { UnityEngine.Debug.LogError("Missing data path row"); return; }
+        var parent = (RectTransform)row.parent;
+        twRow = Instantiate(row, parent);
+        twRow.name = "TaiwanDataPath";
+        twRow.SetSiblingIndex(row.GetSiblingIndex() + 1);
+        var twButton = twRow.GetComponentInChildren<Button>(true);
+        twButton.onClick = new Button.ButtonClickedEvent();
+        twButton.onClick.AddListener(() => PickProfile(0));
+        UiLocale.Bind(row.GetComponentInChildren<Text>(true), "data.jp");
+        UiLocale.Bind(twRow.GetComponentInChildren<Text>(true), "data.tw");
+        parent.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, parent.rect.height + row.rect.height);
+        LayoutRebuilder.MarkLayoutForRebuild(parent);
+    }
+
+    internal void RefreshServers()
+    {
+        RegionDropdown.onValueChanged = new TMP_Dropdown.DropdownEvent();
+        RegionDropdown.ClearOptions();
+        UiLocale.Style(RegionDropdown.captionText, LabelWeight.Medium);
+        UiLocale.Style(RegionDropdown.itemText, LabelWeight.Medium);
+        RegionDropdown.AddOptions(ResourceProfiles.NeedsSetup
+            ? new List<string> { UiLocale.Get("data.empty") }
+            : new List<string> { UiLocale.Get("tw"), UiLocale.Get("jp") });
+        RegionDropdown.SetValueWithoutNotify(Mathf.Max(0, ResourceProfiles.Selected));
+        RegionDropdown.interactable = ResourceProfiles.Available(0) && ResourceProfiles.Available(1);
+        RegionDropdown.RefreshShownValue();
+        RegionDropdown.onValueChanged.AddListener(ChangeProfile);
+    }
+
+    internal void ShowSetup()
+    {
+        Popup.Create(UiLocale.Get("data.setup"), 680, 245,
+            UiLocale.Get("data.jp"), () => PickProfile(1), UiLocale.Get("data.tw"), () => PickProfile(0));
+    }
+
+    void PickProfile(int index)
+    {
+        var title = UiLocale.Get(index == 1 ? "data.jp" : "data.tw");
+        string folder = ResourceProfiles.Folder(index);
+        if (!Directory.Exists(folder)) folder = "";
+        string chosen = null;
+#if UNITY_EDITOR
+        chosen = EditorUtility.OpenFolderPanel(title, folder, "");
+#elif UNITY_STANDALONE
+        var paths = StandaloneFileBrowser.OpenFolderPanel(title, folder, false);
+        if (paths != null && paths.Length != 0) chosen = paths[0];
+#endif
+        if (!string.IsNullOrWhiteSpace(chosen))
+            UmaSceneController.instance.StartCoroutine(ResourceProfiles.Choose(index, chosen, RegionDropdown));
+    }
+
     public void ChangeDataPath()
     {
+        if (ResourceProfiles.Enabled) { PickProfile(1); return; }
 #if UNITY_EDITOR
-        // Editor 里用 Unity 自带的选文件夹（不会走 SFB 的原生 .bundle，因此不会 DllNotFoundException）
-        var p = EditorUtility.OpenFolderPanel(UiLocale.TextFor("Select Folder"), Config.Instance.MainPath, "");
-        if (!string.IsNullOrEmpty(p) && p != Config.Instance.MainPath)
-        {
-            Config.Instance.MainPath = p;
-            Config.Instance.UpdateConfig(true);
-        }
-
+        var path = new[] { EditorUtility.OpenFolderPanel(UiLocale.TextFor("Select Folder"), Config.Instance.MainPath, "") };
 #elif UNITY_STANDALONE
-        // Standalone 运行时仍走 SFB（如果以后要打包到 mac App，这里建议再换成更现代的方案）
-        if (ResourceProfiles.Enabled)
-        {
-            var chosen = StandaloneFileBrowser.OpenFolderPanel(UiLocale.TextFor("Select dat folder"), ResourceProfiles.AssetRoot, false);
-            if (chosen != null && chosen.Length > 0 && !string.IsNullOrWhiteSpace(chosen[0]))
-                ResourceProfiles.SetAssetRoot(chosen[0]);
-            return;
-        }
         var path = StandaloneFileBrowser.OpenFolderPanel(UiLocale.TextFor("Select Folder"), Config.Instance.MainPath, false);
+#endif
+#if UNITY_EDITOR || UNITY_STANDALONE
         if (path != null && path.Length > 0 && !string.IsNullOrEmpty(path[0]) && path[0] != Config.Instance.MainPath)
         {
             Config.Instance.MainPath = path[0];
             Config.Instance.UpdateConfig(true);
         }
-#else
-        UmaViewerUI.Instance.ShowMessage("Not supported on this platform", UIMessageType.Warning);
 #endif
     }
 

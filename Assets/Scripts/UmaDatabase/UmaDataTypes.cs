@@ -316,6 +316,7 @@ public class CostumeEntry
 {
     public string Id;
     public int CharaId;
+    public int DressId;
     public string DressName;
     public int BodyType;
     public int BodyTypeSub;

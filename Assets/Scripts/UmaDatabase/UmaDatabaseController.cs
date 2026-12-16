@@ -90,8 +90,12 @@ public class UmaDatabaseController
             else
             {
                 if (!File.Exists($@"{Config.Instance.MainPath}/meta")) throw new Exception();
-                metaDb = new SqliteConnection($@"Data Source={Config.Instance.MainPath}/meta;");
-                masterDb = new SqliteConnection($@"Data Source={Config.Instance.MainPath}/master/master.mdb;");
+                var local = new SqliteConnectionStringBuilder {
+                    ReadOnly = ResourceProfiles.Enabled, FailIfMissing = true,
+                    DataSource = Path.Combine(Config.Instance.MainPath, "meta") };
+                metaDb = new SqliteConnection(local.ConnectionString);
+                local.DataSource = Path.Combine(Config.Instance.MainPath, "master", "master.mdb");
+                masterDb = new SqliteConnection(local.ConnectionString);
             }
 
             try

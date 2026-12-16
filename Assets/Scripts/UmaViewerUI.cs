@@ -1063,8 +1063,8 @@ public class UmaViewerUI : MonoBehaviour
                 string[] split = entry.Name.Split('_');
                 string costumeId = split[split.Length - 1];
                 var dressdata = Main.Costumes.FirstOrDefault(a => (a.CharaId == achara.Id && a.BodyTypeSub == int.Parse(costumeId)));
-                container.BindLabel(GetCostumeName(costumeId, (dressdata == null ? costumeId : dressdata.DressName)));
-                container.Image.sprite = (dressdata == null ? CostumeIconDefault : dressdata.Icon);
+                container.BindOutfit(costumeId, dressdata);
+                container.Image.sprite = (dressdata?.Icon ? dressdata.Icon : CostumeIconDefault);
                 container.Image.enabled = true;
                 container.Id = costumeId;
                 container.Button.onClick.AddListener(() =>
@@ -1123,9 +1123,9 @@ public class UmaViewerUI : MonoBehaviour
                 var bodytype = int.Parse(data[0]);
                 var bodysub = int.Parse(data[1]);
 
-                var dressdata = Main.Costumes.FirstOrDefault(a => a.BodyType == bodytype && a.BodyTypeSub == bodysub);
-                container.BindLabel(GetCostumeName(id, (dressdata == null ? id : dressdata.DressName)));
-                container.Image.sprite = (dressdata == null ? CostumeIconDefault : dressdata.Icon);
+                var dressdata = Main.Costumes.FirstOrDefault(a => a.CharaId == 0 && a.DressId > 0 && a.BodyType == bodytype && a.BodyTypeSub == bodysub);
+                container.BindOutfit(id, dressdata);
+                container.Image.sprite = (dressdata?.Icon ? dressdata.Icon : CostumeIconDefault);
                 container.Image.enabled = true;
                 container.Id = costumeId;
                 container.Button.onClick.AddListener(() =>
@@ -1176,8 +1176,8 @@ public class UmaViewerUI : MonoBehaviour
                 string[] split = entry.Name.Split('_');
                 string head_costumeId = split[split.Length - 1];
                 var dressdata = Main.Costumes.FirstOrDefault(a => (a.CharaId == chara.Id && a.BodyTypeSub == int.Parse(head_costumeId)));
-                container.BindLabel(GetCostumeName(head_costumeId, (dressdata == null ? head_costumeId : dressdata.DressName)));
-                container.Image.sprite = (dressdata == null ? CostumeIconDefault : dressdata.Icon);
+                container.BindOutfit(head_costumeId, dressdata);
+                container.Image.sprite = (dressdata?.Icon ? dressdata.Icon : CostumeIconDefault);
                 container.Image.enabled = true;
                 container.Id = head_costumeId;
                 container.Button.onClick.AddListener(() =>
@@ -1376,42 +1376,6 @@ public class UmaViewerUI : MonoBehaviour
         var tailPath = $"3d/chara/tail/{tailName}/";
         var tailPfb = tailPath + $"pfb_{tailName}";
         return tailPfb;
-    }
-
-    public static string GetCostumeName(string costumeId, string defaultname)
-    {
-        switch (costumeId)
-        {
-            // case "00":return "Default";
-            case "90":
-                return "Upgraded";
-            case "0001_00_01":
-                return "Race Shorts";
-            case "0001_00_02":
-                return "Race Bloomers";
-            case "0002_00_00":
-                return "School Short Sleeves";
-            case "0002_00_03":
-                return "School Short Sleeves Big Belly";
-            case "0002_01_00":
-                return "School Long Sleeves";
-            case "0002_01_03":
-                return "School Long Sleeves Big Belly";
-            case "0003_00_01":
-                return "Tracksuit Shorts";
-            case "0003_00_02":
-                return "Tracksuit Bloomers";
-            case "0003_01_01":
-                return "Tracksuit Long Pants";
-            case "0003_01_02":
-                return "Tracksuit Rolled Up Pants";
-            case "0004_00_00":
-                return "Swimsuit";
-            case "0004_01_00":
-                return "Towel";
-            default:
-                return (defaultname == "00") ? "Default" : defaultname;
-        }
     }
 
     public void LoadedAnimation()

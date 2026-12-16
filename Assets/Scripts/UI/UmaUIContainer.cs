@@ -118,6 +118,30 @@ public class UmaUIContainer : MonoBehaviour
         RefreshTextComponent();
     }
 
+    string outfitId;
+    CostumeEntry outfit;
+    public void BindOutfit(string id, CostumeEntry entry)
+    {
+        outfitId = id;
+        outfit = entry;
+        if (TextMesh) UseTextMeshPro();
+        Component label = UseTextMesh ? (Component)TextMesh : Text;
+        if (label) UiLocale.Style(label, LabelWeight.Medium);
+        if (UseTextMesh)
+        {
+            var rect = TextMesh.rectTransform;
+            rect.offsetMin = new Vector2(8, 6);
+            rect.offsetMax = new Vector2(-Image.rectTransform.sizeDelta.x - 6, -6);
+            TextMesh.fontSizeMax = 18;
+            TextMesh.fontSizeMin = 12;
+            TextMesh.enableWordWrapping = true;
+            TextMesh.overflowMode = TextOverflowModes.Ellipsis;
+            TextMesh.lineSpacing = 0;
+        }
+        else if (Text) Text.lineSpacing = 1;
+        RefreshName();
+    }
+
     CharaEntry boundCharacter;
     bool includeId;
 
@@ -131,6 +155,11 @@ public class UmaUIContainer : MonoBehaviour
 
     public void RefreshName()
     {
+        if (outfitId != null)
+        {
+            Name = name = OutfitNames.Resolve(outfitId, outfit);
+            return;
+        }
         if (boundCharacter == null) return;
         Name = name = (includeId ? boundCharacter.Id + " " : "") + boundCharacter.GetName();
     }

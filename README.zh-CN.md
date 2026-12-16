@@ -7,10 +7,14 @@
 本分支基于 v2.1.35，增加双语界面、赛场选择和台服、日服本地资源切换，并修复 Live 将时间轴预留节点当作演员、后排灯光覆盖主唱的问题。游戏客户端、数据库和资源包需自行准备。
 
 1. 使用 Unity 2022.3.62f3 系列打开工程。Windows x64 构建入口为 `SapporoBuild.Windows`，输出到工程同级的 `RaceViewer`。加 `-test-player` 可输出到 `Model-Test`。
-2. 将 [示例配置](ResourceProfiles.example.json) 复制到 `UmaViewer.exe` 旁，命名为 `ResourceProfiles.json`。在编辑器中运行时放在工程根目录。将 `database` 改为包含 `meta` 和 `master/master.mdb` 的数据库副本目录，将 `assets` 指向对应客户端的 `dat` 目录。相对路径以配置文件所在目录为准。
-3. 在其他（Other）→ 服务器（Region）切换台服与日服，也可用 `-resource-server tw` 或 `-resource-server jp` 启动。切换会卸载模型和场景，请先保存姿势。使用双服配置时只加载本地资源。
+2. 首次打开 `UmaViewer.exe`，在引导或 **设置 → 其他** 中点 **选择日服数据目录** 或 **选择台服数据目录**。选择含 `meta`、`master/master.mdb` 和 `dat` 的数据目录，也可以选其 `dat` 或 `master` 子目录。日服支持选择包含 `umamusume_Data/Persistent` 的安装目录。请先用游戏客户端下载完整资源。
+3. 查看器根据数据库中的角色名识别版本，选错服时会提示。一个可用目录会自动启用对应服。添加另一服时保留当前模型，两服都可用后可用 **服务器** 切换，或传入 `-resource-server tw` / `-resource-server jp`。切服或替换当前服数据目录会重新加载场景，请先保存姿势。已有 [ResourceProfiles.json](ResourceProfiles.example.json) 仍支持单独配置数据库和 dat 路径，相对路径以配置文件所在目录为准。
 4. 在场景（Scenes）→ 赛场选择中切换天气、终点门、比赛距离和起跑闸。可用 `-course 10001` 直接打开札幌。按 F6 退出赛场后再播放演唱会。
-5. 在设置 → 其他里，**角色名语言**支持简体中文、English、日本語。下方的**界面语言**支持简体中文和 English，默认简体中文。两项分别保存在程序目录下的 `Config.json` 中，切换时保留当前场景和模型。歌曲名、数据库中的专有服装名、资源路径与用户输入保留原文。台服选择日本語时会从已配置的日服数据库只读查询角色名，缺少相应数据时显示当前服的原名。
+5. 在设置 → 其他里，**角色名语言**支持简体中文、English、日本語。下方的**界面语言**支持简体中文和 English，默认简体中文。两项分别保存在程序目录下的 `Config.json` 中，切换时保留当前场景和模型。校服、运动服、便服、决胜服和头部款式名称跟随角色名语言，歌曲名、资源路径和用户输入保留原文。服装译名采用项目自译，新服装缺少译名时显示数据库原名或编号。台服可使用离线日文名表，配置日服后优先查询其数据库。
+
+分享时只打包查看器程序和依赖，请勿带上个人 `Config.json`、`ResourceProfiles.json`、用户数据或游戏资源。
+
+打包 Windows 版可在工程根目录执行 `python Tools/package_windows.py ../Model-Test ../UmaViewer.zip`，指定一个尚不存在的压缩包文件名。
 
 ## 界面与验证
 

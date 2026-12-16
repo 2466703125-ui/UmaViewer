@@ -54,7 +54,7 @@ public class UmaViewerMain : MonoBehaviour
         new Config();
         ApplyFrameRateLimit();
 
-        AbList = UmaDatabaseController.Instance.MetaEntries;
+        AbList = ResourceProfiles.NeedsSetup ? null : UmaDatabaseController.Instance.MetaEntries;
         if (AbList == null) return;
         var chara_3d = AbList.Where(ab => ab.Value.Type == UmaFileType._3d_cutt).Select(ab => ab.Value).ToList();
         AbChara = chara_3d.FindAll(ab => ab.Name.StartsWith(UmaDatabaseController.CharaPath));
@@ -98,7 +98,29 @@ public class UmaViewerMain : MonoBehaviour
 
     private IEnumerator Start()
     {
-        if (AbList == null) yield break;
+        if (AbList == null)
+        {
+            yield return null;
+            if (ResourceProfiles.Enabled)
+            {
+                var other = UmaViewerUI.Instance.OtherSettings;
+                other.ShowSetup();
+                var args = Environment.GetCommandLineArgs();
+                int test = Array.IndexOf(args, "-setup-test");
+                if (test >= 0 && test+2 < args.Length)
+                {
+                    Debug.unityLogger.logEnabled = true;
+                    int index = args[test+1] == "jp" ? 1 : 0;
+                    var root = args[test+2];
+                    yield return ResourceProfiles.Choose(1-index, root, other.RegionDropdown);
+                    if (!ResourceProfiles.NeedsSetup) { Application.Quit(3); yield break; }
+                    Debug.Log("[SetupCheck] wrong region rejected");
+                    yield return ResourceProfiles.Choose(index, root, other.RegionDropdown);
+                    if (ResourceProfiles.NeedsSetup) { Debug.LogError("[SetupCheck] failed"); Application.Quit(3); }
+                }
+            }
+            yield break;
+        }
         int loadingStep = 0;
         int loadingStepsTotal = 10;
         var UmaCharaData = UmaDatabaseController.Instance.CharaData;
@@ -183,14 +205,20 @@ public class UmaViewerMain : MonoBehaviour
         var DressData = UmaDatabaseController.Instance.DressData;
         foreach (var data in DressData)
         {
-            var costume = Costumes.FirstOrDefault(a => a.Id.Split('_')[0].Contains(data["id"].ToString()) );
-            if (costume != null)
+            int dressId = Convert.ToInt32(data["id"]);
+            var costume = Costumes.FirstOrDefault(a =>
+                int.TryParse(a.Id.Split('_')[0], out int iconId) && iconId == dressId);
+            // Some shared outfits have metadata but no individual icon.
+            if (costume == null)
             {
-                costume.CharaId = Convert.ToInt32(data["chara_id"]);
-                costume.DressName = data["dressname"].ToString();
-                costume.BodyType = Convert.ToInt32(data["body_type"]);
-                costume.BodyTypeSub = Convert.ToInt32(data["body_type_sub"]);
+                costume = new CostumeEntry { Id = dressId.ToString("D6") };
+                Costumes.Add(costume);
             }
+            costume.DressId = dressId;
+            costume.CharaId = Convert.ToInt32(data["chara_id"]);
+            costume.DressName = data["dressname"].ToString();
+            costume.BodyType = Convert.ToInt32(data["body_type"]);
+            costume.BodyTypeSub = Convert.ToInt32(data["body_type_sub"]);
         }
 
         loadingUI.LoadingProgressChange(loadingStep++, loadingStepsTotal, "Loading Live Data");

@@ -32,6 +32,16 @@ assert en.keys() == zh.keys(), en.keys() ^ zh.keys()
 for key in en:
     assert fields(en[key]) == fields(zh[key]), key
 
+outfits = json.loads((assets / "Resources/Localization/outfits.json").read_text(encoding="utf-8"))
+for key, translations in outfits.items():
+    assert len(translations) == 3 and all(value.strip() for value in translations), key
+    assert translations[0] != translations[2], key
+for key in ("2", "5", "7", "8", "51", "101", "102", "100101", "0003_00_02", "casual"):
+    assert len(set(outfits[key])) == 3, key
+names = json.loads((assets / "Resources/Localization/names-ja.json").read_text(encoding="utf-8"))
+assert names["6"]["1001"] == "スペシャルウィーク" and names["59"]
+print(f"Checked {len(outfits)} outfit labels in three languages and the offline name tables.")
+
 for path in scripts.rglob("*.cs"):
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     for key in re.findall(r'UiLocale\.(?:Get\(|Bind\([^,\n]+,)\s*"([^"]+)"', text):
