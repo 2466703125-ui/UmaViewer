@@ -80,6 +80,11 @@ public sealed partial class CourseScene : MonoBehaviour
             liveCheckStarted = true;
             UmaSceneController.instance.StartCoroutine(CheckLive(args[liveTest+1]));
         }
+        else if (args.Contains("-switch-test"))
+        {
+            Debug.unityLogger.logEnabled = true;
+            StartCoroutine(CheckPreviewSwitching());
+        }
         else if (args.Contains("-model-test"))
         {
             Debug.unityLogger.logEnabled = true;

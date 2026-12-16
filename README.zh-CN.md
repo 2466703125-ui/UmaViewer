@@ -11,6 +11,7 @@
 3. 查看器根据数据库中的角色名识别版本，选错服时会提示。一个可用目录会自动启用对应服。添加另一服时保留当前模型，两服都可用后可用 **服务器** 切换，或传入 `-resource-server tw` / `-resource-server jp`。切服或替换当前服数据目录会重新加载场景，请先保存姿势。已有 [ResourceProfiles.json](ResourceProfiles.example.json) 仍支持单独配置数据库和 dat 路径，相对路径以配置文件所在目录为准。
 4. 在场景（Scenes）→ 赛场选择中切换天气、终点门、比赛距离和起跑闸。可用 `-course 10001` 直接打开札幌。按 F6 退出赛场后再播放演唱会。
 5. 在设置 → 其他里，**角色名语言**支持简体中文、English、日本語。下方的**界面语言**支持简体中文和 English，默认简体中文。两项分别保存在程序目录下的 `Config.json` 中，切换时保留当前场景和模型。校服、运动服、便服、决胜服和头部款式名称跟随角色名语言，歌曲名、资源路径和用户输入保留原文。服装译名采用项目自译，新服装缺少译名时显示数据库原名或编号。台服可使用离线日文名表，配置日服后优先查询其数据库。
+6. 本地预览时，先选角色和服装，再从**头部**选择其他造型，可以保留当前服装。已打开的模型资源包可在同一服内复用，清除已加载资源、切服或退出后需要重新读取。
 
 分享时只打包查看器程序和依赖，请勿带上个人 `Config.json`、`ResourceProfiles.json`、用户数据或游戏资源。
 
@@ -21,6 +22,8 @@
 中英文界面词条位于 [Localization](Assets/Resources/Localization)。正文、控件与标题分别使用 400、500、700 字重。ViewerSansSC-Regular 和 ViewerSansSC-Medium 是用 fontTools 从 Noto Sans SC 可变字体导出的固定字重版本，粗体使用 Noto Sans CJK SC Bold。字体遵循 [SIL OFL 1.1](Assets/Text%20Mesh%20Pro/Fonts/NotoSansCJK-OFL.txt)。
 
 在工程根目录执行 `python Tools/check_language.py` 可检查词条、格式参数和字体字重。在测试副本中执行 `UmaViewer.exe -resource-server jp -language-test -logFile locale.log` 可自动切换赛场、角色名和界面语言并退出。结果记录在 `[LocaleCheck]` 行，`Checks` 目录存放只渲染界面的布局截图。可将 `jp` 改为 `tw`。
+
+在测试副本中执行 `UmaViewer.exe -resource-server jp -switch-test -logFile switch.log` 可验证换头是否保留服装，以及连续切回三个角色时能否复用缓存。日志的 `[SwitchCheck]` 行记录按钮处理耗时、等待帧数和新打开的资源包数。将 `jp` 改为 `tw` 可复测台服。
 
 在程序目录执行 `UmaViewer.exe -resource-server jp -live-test 1001 -return-test -logFile live.log`，可检查选歌、18 人站位、动画、音频与返回流程。将 `jp` 改为 `tw` 可复测台服。检查结果在日志的 `[LiveCheck]` 行。源码对照请在工程根目录执行 `python Tools/check_live.py`。
 

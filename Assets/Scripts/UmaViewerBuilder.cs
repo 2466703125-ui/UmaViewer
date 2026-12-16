@@ -216,7 +216,8 @@ private void LoadNormalUma(UmaContainerCharacter umaContainer, CharaEntry chara,
         if (asset != null)
         {
             //Load Hair Textures
-            foreach (var asset1 in UmaViewerMain.Instance.AbChara.Where(a => a.Name.StartsWith($"{UmaDatabaseController.HeadPath}chr{head_id}_{head_costumeId}/textures")))
+            string headTextures = $"{UmaDatabaseController.HeadPath}chr{head_id}_{head_costumeId}/textures";
+            foreach (var asset1 in Main.AbChara.Where(a => a.Name.StartsWith(headTextures, StringComparison.Ordinal)))
             {
                 umaContainer.LoadTextures(asset1);
             }
@@ -271,7 +272,10 @@ private void LoadNormalUma(UmaContainerCharacter umaContainer, CharaEntry chara,
 
                 if (Main.AbList.TryGetValue(tailPfb, out asset) && asset != null)
                 {
-                    foreach (var asset2 in UmaViewerMain.Instance.AbChara.Where(a => a.Name.StartsWith($"{tailPath}textures/tex_{tailName}_{head_id}") || a.Name.StartsWith($"{tailPath}textures/tex_{tailName}_0000")))
+                    string tailTextures = $"{tailPath}textures/tex_{tailName}_{head_id}";
+                    string commonTextures = $"{tailPath}textures/tex_{tailName}_0000";
+                    foreach (var asset2 in Main.AbChara.Where(a => a.Name.StartsWith(tailTextures, StringComparison.Ordinal)
+                        || a.Name.StartsWith(commonTextures, StringComparison.Ordinal)))
                     {
                         umaContainer.LoadTextures(asset2);
                     }

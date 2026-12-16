@@ -662,30 +662,20 @@ public partial class UmaContainerCharacter : UmaContainer
 
     private IEnumerable<UmaDatabaseEntry> FindSkirtParamEntries(UmaDatabaseEntry bodyEntry)
     {
-        if (Main == null || Main.AbChara == null || bodyEntry == null)
+        if (Main == null || Main.SkirtParameters == null || bodyEntry == null)
             yield break;
 
         HashSet<string> bodyTokens = GetSkirtBodyTokens(bodyEntry);
         if (bodyTokens.Count == 0)
             yield break;
 
-        foreach (UmaDatabaseEntry entry in Main.AbChara)
+        var prefixes = bodyTokens.Select(token => "ast_" + token + "_skirt").ToArray();
+        foreach (var entry in Main.SkirtParameters)
         {
-            if (entry == null || !entry.IsAssetBundle)
-                continue;
-
             string assetName = Path.GetFileName(entry.Name);
-            if (string.IsNullOrEmpty(assetName))
-                continue;
-
-            string lower = assetName.ToLowerInvariant();
-            if (!lower.Contains("_skirt"))
-                continue;
-
-            foreach (string bodyToken in bodyTokens)
+            foreach (string prefix in prefixes)
             {
-                string expectedPrefix = "ast_" + bodyToken.ToLowerInvariant() + "_skirt";
-                if (lower.StartsWith(expectedPrefix))
+                if (assetName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 {
                     yield return entry;
                     break;

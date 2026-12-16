@@ -1044,6 +1044,37 @@ public class UmaViewerUI : MonoBehaviour
         
     }
 
+    void LoadCharacterPreview(CharaEntry chara, string costumeId, bool mini, string headCostumeId)
+    {
+        void ShowModel()
+        {
+            Builder.UnloadUma();
+            StartCoroutine(Builder.LoadUma(chara, costumeId, mini, headCostumeId));
+        }
+
+        // Local previews resolve the selected prefabs and dependencies through the
+        // builder's bundle cache. Preloading every outfit also queues cached hits.
+        if (!Config.Instance.DownloadMissingResources && Config.Instance.WorkMode == WorkMode.Default)
+        {
+            ShowModel();
+            return;
+        }
+
+        // Keep the batch downloader for installations with missing local files.
+        string id = chara.Id.ToString();
+        var list = new List<UmaDatabaseEntry>();
+        list.AddRange(Main.AbChara.Where(a => a.Name.StartsWith(UmaDatabaseController.BodyPath) && a.Name.Contains(id)));
+        list.AddRange(Main.AbChara.Where(a => a.Name.StartsWith(UmaDatabaseController.HeadPath) && a.Name.Contains(id)));
+        string tailPath = getCharaTailPath(chara);
+        if (!string.IsNullOrEmpty(tailPath))
+            list.AddRange(Main.AbChara.Where(a => a.Name.StartsWith(tailPath)));
+        list.Add(Main.AbList["3d/animator/drivenkeylocator"]);
+        string motionPath = $"3d/motion/event/body/chara/chr{id}_00/anm_eve_chr{id}_00_idle01_loop";
+        if (!chara.IsMob && (costumeId.Length < 4 || !ModelSettings.IsHeadFix) && Main.AbList.TryGetValue(motionPath, out var motion))
+            list.Add(motion);
+        UmaAssetManager.PreLoadAndRun(list, ShowModel);
+    }
+
     void ListCostumes(CharaEntry chara, bool mini)
     {
         ScrollRect costumeList = mini ? MiniCostumeList : chara.IsMob ? MobCostumeList : CostumeList;
@@ -1052,11 +1083,26 @@ public class UmaViewerUI : MonoBehaviour
             Destroy(costumeList.content.GetChild(i).gameObject);
         }
 
+        void BindCostumeButton(UmaUIContainer container, string costumeId)
+        {
+            container.Button.onClick.AddListener(() =>
+            {
+                if (LiveSelectPannel.activeInHierarchy && CurrentSeletChara)
+                {
+                    CurrentSeletChara.SetValue(chara, costumeId, container.Image.sprite, CurrentHeadCostumeId);
+                    return;
+                }
+                if (UmaAssetManager.LoadCoroutine != null) return;
+                HighlightChildImage(costumeList.content, container);
+                LoadCharacterPreview(chara, costumeId, mini, CurrentHeadCostumeId);
+            });
+        }
+
         Action<CharaEntry> action = delegate (CharaEntry achara)
         {
             string nameVar = mini ? $"pfb_mbdy{achara.Id}" : $"pfb_bdy{achara.Id}";
             string bodyPath = mini ? UmaDatabaseController.MiniBodyPath : UmaDatabaseController.BodyPath;
-            foreach (var entry in Main.AbChara.Where(a => a.Name.StartsWith(bodyPath) && !a.Name.Contains("clothes") && a.Name.Contains(nameVar)))
+            foreach (var entry in Main.AbChara.Where(a => a.Name.StartsWith(bodyPath, StringComparison.Ordinal) && !a.Name.Contains("clothes") && a.Name.Contains(nameVar)))
             {
                 var container = Instantiate(UmaContainerCostumePrefab, costumeList.content).GetComponent<UmaUIContainer>();
                 UIPressScaleFeedback.AddTo(container.gameObject);
@@ -1067,34 +1113,7 @@ public class UmaViewerUI : MonoBehaviour
                 container.Image.sprite = (dressdata?.Icon ? dressdata.Icon : CostumeIconDefault);
                 container.Image.enabled = true;
                 container.Id = costumeId;
-                container.Button.onClick.AddListener(() =>
-                {
-                    if (LiveSelectPannel.activeInHierarchy && CurrentSeletChara)
-                    {
-                        CurrentSeletChara.SetValue(achara, costumeId, container.Image.sprite, CurrentHeadCostumeId);
-                    }
-                    else
-                    {
-                        HighlightChildImage(costumeList.content, container);
-                        var list = new List<UmaDatabaseEntry>();
-                        list.AddRange(Main.AbChara.Where(a => a.Name.StartsWith(UmaDatabaseController.BodyPath) && a.Name.Contains(chara.Id.ToString())));
-                        list.AddRange(Main.AbChara.Where(a => a.Name.StartsWith(UmaDatabaseController.HeadPath) && a.Name.Contains(chara.Id.ToString())));
-                        var tail_path = getCharaTailPath(chara);
-                        if (!string.IsNullOrEmpty(tail_path))
-                        {
-                            list.AddRange(Main.AbChara.Where(a => a.Name.StartsWith(tail_path)));
-                        }
-                        list.Add(Main.AbList["3d/animator/drivenkeylocator"]);
-                        list.Add(Main.AbList[$"3d/motion/event/body/chara/chr{achara.Id}_00/anm_eve_chr{achara.Id}_00_idle01_loop"]);
-
-                        Builder.UnloadUma();
-                        //UmaAssetManager.UnloadAllBundle(true);
-                        UmaAssetManager.PreLoadAndRun(list , delegate {
-                            StartCoroutine(Builder.LoadUma(achara, costumeId, mini, CurrentHeadCostumeId));
-                        });
-                        //StartCoroutine(Builder.LoadUma(achara, costumeId, mini));
-                    }
-                });
+                BindCostumeButton(container, costumeId);
             }
         };
 
@@ -1107,7 +1126,7 @@ public class UmaViewerUI : MonoBehaviour
         List<string> costumes = new List<string>();
         var nameVar = mini ? "pfb_mbdy0" : $"pfb_bdy0";
         string bodyPath = mini ? UmaDatabaseController.MiniBodyPath : UmaDatabaseController.BodyPath;
-        foreach (var entry in Main.AbChara.Where(a => a.Name.StartsWith(bodyPath) && !a.Name.Contains("/clothes/") && a.Name.Contains(nameVar)))
+        foreach (var entry in Main.AbChara.Where(a => a.Name.StartsWith(bodyPath, StringComparison.Ordinal) && !a.Name.Contains("/clothes/") && a.Name.Contains(nameVar)))
         {
             string id = Path.GetFileName(entry.Name);
             string[] split = id.Split('_');
@@ -1128,36 +1147,7 @@ public class UmaViewerUI : MonoBehaviour
                 container.Image.sprite = (dressdata?.Icon ? dressdata.Icon : CostumeIconDefault);
                 container.Image.enabled = true;
                 container.Id = costumeId;
-                container.Button.onClick.AddListener(() =>
-                {
-                    if (LiveSelectPannel.activeInHierarchy && CurrentSeletChara)
-                    {
-                        CurrentSeletChara.SetValue(chara, costumeId, container.Image.sprite, CurrentHeadCostumeId);
-                    }
-                    else
-                    {
-                        HighlightChildImage(costumeList.content, container);
-                        var list = new List<UmaDatabaseEntry>();
-                        list.AddRange(Main.AbChara.Where(a => a.Name.StartsWith(UmaDatabaseController.BodyPath) && a.Name.Contains(chara.Id.ToString())));
-                        list.AddRange(Main.AbChara.Where(a => a.Name.StartsWith(UmaDatabaseController.HeadPath) && a.Name.Contains(chara.Id.ToString())));
-                        var tail_path = getCharaTailPath(chara);
-                        if (!string.IsNullOrEmpty(tail_path))
-                        {
-                            list.AddRange(Main.AbChara.Where(a => a.Name.StartsWith(tail_path)));
-                        }
-                        list.Add(Main.AbList["3d/animator/drivenkeylocator"]);
-                        var motion_path = $"3d/motion/event/body/chara/chr{chara.Id}_00/anm_eve_chr{chara.Id}_00_idle01_loop";
-                        if (!chara.IsMob && !ModelSettings.IsHeadFix && Main.AbList.TryGetValue(motion_path, out var motion_entry))
-                        {
-                            list.Add(motion_entry);
-                        }
-
-                        Builder.UnloadUma();
-                        //UmaAssetManager.UnloadAllBundle(true);
-                        UmaAssetManager.PreLoadAndRun(list, delegate { StartCoroutine(Builder.LoadUma(chara, costumeId, mini, CurrentHeadCostumeId)); });
-                        //StartCoroutine(Builder.LoadUma(achara, costumeId, mini));
-                    }
-                });
+                BindCostumeButton(container, costumeId);
             }
         }
 
@@ -1169,7 +1159,8 @@ public class UmaViewerUI : MonoBehaviour
             }
             CurrentHeadCostumeId = string.Empty;
             nameVar = $"/pfb_chr{chara.Id}_";
-            foreach (var entry in Main.AbChara.Where(a => a.Name.StartsWith($"{UmaDatabaseController.HeadPath}chr{chara.Id}_") && !a.Name.Contains("clothes") && a.Name.Contains(nameVar)))
+            string headPrefix = $"{UmaDatabaseController.HeadPath}chr{chara.Id}_";
+            foreach (var entry in Main.AbChara.Where(a => a.Name.StartsWith(headPrefix, StringComparison.Ordinal) && !a.Name.Contains("clothes") && a.Name.Contains(nameVar)))
             {
                 var container = Instantiate(UmaContainerCostumePrefab, HeadCostumeList.content).GetComponent<UmaUIContainer>();
                 UIPressScaleFeedback.AddTo(container.gameObject);
@@ -1182,6 +1173,7 @@ public class UmaViewerUI : MonoBehaviour
                 container.Id = head_costumeId;
                 container.Button.onClick.AddListener(() =>
                 {
+                    if (UmaAssetManager.LoadCoroutine != null && !(LiveSelectPannel.activeInHierarchy && CurrentSeletChara)) return;
                     CurrentHeadCostumeId = head_costumeId;
                     if (!LiveSelectPannel.activeInHierarchy || !CurrentSeletChara)
                     {

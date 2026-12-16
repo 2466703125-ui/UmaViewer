@@ -43,6 +43,7 @@ public class UmaViewerMain : MonoBehaviour
     public List<UmaDatabaseEntry> AbMotions = new List<UmaDatabaseEntry>();
     public List<UmaDatabaseEntry> AbSounds = new List<UmaDatabaseEntry>();
     public List<UmaDatabaseEntry> AbChara = new List<UmaDatabaseEntry>();
+    internal List<UmaDatabaseEntry> SkirtParameters { get; private set; }
     public List<UmaDatabaseEntry> AbEffect = new List<UmaDatabaseEntry>();
     public List<UmaDatabaseEntry> CostumeList = new List<UmaDatabaseEntry>();
 
@@ -58,6 +59,8 @@ public class UmaViewerMain : MonoBehaviour
         if (AbList == null) return;
         var chara_3d = AbList.Where(ab => ab.Value.Type == UmaFileType._3d_cutt).Select(ab => ab.Value).ToList();
         AbChara = chara_3d.FindAll(ab => ab.Name.StartsWith(UmaDatabaseController.CharaPath));
+        // Keep candidates in database order for the skirt override scoring pass.
+        SkirtParameters = AbChara.FindAll(a => a.Name.IndexOf("_skirt", StringComparison.OrdinalIgnoreCase) >= 0 && a.IsAssetBundle);
         AbMotions = chara_3d.FindAll(ab => ab.Name.StartsWith(UmaDatabaseController.MotionPath));
         AbEffect = chara_3d.FindAll(ab => ab.Name.StartsWith(UmaDatabaseController.EffectPath));
         AbSounds = AbList.Where(ab => ab.Value.Type == UmaFileType.sound).Select(ab => ab.Value).ToList();
