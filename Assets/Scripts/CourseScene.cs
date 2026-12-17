@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.EventSystems;
 
 // Owns only this course's acquired bundle references, material copies and camera state.
 public sealed partial class CourseScene : MonoBehaviour
@@ -49,7 +48,7 @@ public sealed partial class CourseScene : MonoBehaviour
     Vector3 savedPos, focus, center, goal;
     Quaternion savedRot;
     float savedFar, savedNear, savedFov, yaw, pitch, radius;
-    bool orbitEnabled, dragging, panning;
+    bool orbitEnabled;
     bool testing;
     SapporoDetail details;
     bool detailed = true;
@@ -72,7 +71,13 @@ public sealed partial class CourseScene : MonoBehaviour
         int index = Array.IndexOf(args,"-course");
         if (panelTest || index >= 0) panel.Show();
         int liveTest = Array.IndexOf(args, "-live-test");
-        if (args.Contains("-sapporo-check"))
+        if (args.Contains("-course-camera-test"))
+        {
+            testing = true;
+            Debug.unityLogger.logEnabled = true;
+            StartCoroutine(CheckCourseCamera());
+        }
+        else if (args.Contains("-sapporo-check"))
         {
             testing = true;
             Debug.unityLogger.logEnabled = true;
@@ -282,7 +287,7 @@ public sealed partial class CourseScene : MonoBehaviour
             orbitEnabled = orbit && orbit.enabled;
             if (orbit) orbit.enabled = false;
             cam.farClipPlane = 5000;
-            cam.nearClipPlane = 0.3f;
+            cam.nearClipPlane = 0.05f;
             cam.fieldOfView = 50;
             Overview();
             Place();
@@ -338,7 +343,12 @@ public sealed partial class CourseScene : MonoBehaviour
 
     void LateUpdate()
     {
-        if (testing || Gallop.Live.Director.instance) return;
+        if (testing) return;
+        if (Gallop.Live.Director.instance || !Application.isFocused || EditingText())
+        {
+            StopNavigation();
+            return;
+        }
         if (UmaViewerUI.Instance && UmaViewerUI.Instance.LiveTime)
         {
             ExitCourse();
@@ -361,20 +371,7 @@ public sealed partial class CourseScene : MonoBehaviour
             for(int i=0;i<DetailViews.Length;i++)
                 if(Input.GetKeyDown(KeyCode.Alpha4+i)) DetailView(i);
         }
-        bool overUI = EventSystem.current && EventSystem.current.IsPointerOverGameObject();
-        if (Input.GetMouseButtonDown(0)) dragging = !overUI;
-        if (Input.GetMouseButtonDown(2)) panning = !overUI;
-        if (!Input.GetMouseButton(0)) dragging = false;
-        if (!Input.GetMouseButton(2)) panning = false;
-        if (!overUI) radius = Mathf.Clamp(radius*Mathf.Pow(0.88f, Input.mouseScrollDelta.y),2,2400);
-        float dx = Input.GetAxis("Mouse X"), dy = Input.GetAxis("Mouse Y");
-        if (dragging)
-        {
-            yaw += dx*3;
-            pitch = Mathf.Clamp(pitch-dy*3,1,89);
-        }
-        if (panning)
-            focus -= Quaternion.Euler(0,yaw,0) * new Vector3(dx,0,dy) * (radius*0.012f);
+        NavigateCourse();
         Place();
     }
 
@@ -386,7 +383,8 @@ public sealed partial class CourseScene : MonoBehaviour
     }
     void Close()
     {
-        dragging = panning = false;
+        StopNavigation();
+        ReleasePicker();
         if (cam)
         {
             Shader.SetGlobalColor(ShadowId,previousShadow);
