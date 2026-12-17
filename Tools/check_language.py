@@ -40,7 +40,25 @@ for key in ("2", "5", "7", "8", "51", "101", "102", "100101", "0003_00_02", "cas
     assert len(set(outfits[key])) == 3, key
 names = json.loads((assets / "Resources/Localization/names-ja.json").read_text(encoding="utf-8"))
 assert names["6"]["1001"] == "スペシャルウィーク" and names["59"]
-print(f"Checked {len(outfits)} outfit labels in three languages and the offline name tables.")
+
+
+# IDs overlap between named NPCs and the Mob tab. Neither table may shadow the other.
+def name_table(pairs):
+    if all(isinstance(value, dict) for _, value in pairs):
+        assert sorted(key for key, _ in pairs) == ["59", "6"]
+        return dict(pairs)
+    return unique(pairs)
+
+
+cn = json.loads((assets / "Resources/Localization/names-zh-CN.json").read_text(encoding="utf-8"),
+                object_pairs_hook=name_table)
+assert cn["6"]["1003"] == "东海帝王" and cn["6"]["9001"] == "骏川手纲"
+assert cn["59"]["9001"] == "玳瑁甲胄" and cn["59"]["9100"] == "柯巴之瞳"
+assert len(cn["6"]) >= 172 and len(cn["59"]) >= 786
+for category, table in cn.items():
+    for key, value in table.items():
+        assert key.isdecimal() and value.lower() != "nan" and value == value.strip(), (category, key)
+print(f"Checked {len(outfits)} outfit labels, {len(cn['6'])} Chinese character and {len(cn['59'])} Mob names.")
 
 for path in scripts.rglob("*.cs"):
     text = path.read_text(encoding="utf-8-sig", errors="replace")

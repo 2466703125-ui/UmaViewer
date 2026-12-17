@@ -5,7 +5,7 @@ namespace Gallop
     ///内置中文文本
     ///日文角色名仍然从 master.mdb 读取；
     ///英文角色名由 LocalizeEn.cs的本地表提供或者联网下载
-    ///中文角色名直接写在本脚本中
+    ///简体中文优先读取 names-zh-CN.json，未收录的角色沿用内置表和数据库原名。
 
     public static class Localize
     {
@@ -94,6 +94,22 @@ namespace Gallop
 
         public static class CN
         {
+            // text_data categories 6 and 59 share IDs, but refer to different characters.
+            private static Dictionary<int, Dictionary<int, string>> chineseNames;
+            private static bool TryName(int category, int id, out string name)
+            {
+                if (chineseNames == null)
+                {
+                    var asset = UnityEngine.Resources.Load<UnityEngine.TextAsset>("Localization/names-zh-CN");
+                    chineseNames = asset
+                        ? Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<int, Dictionary<int, string>>>(asset.text)
+                        : new Dictionary<int, Dictionary<int, string>>();
+                }
+                name = null;
+                return chineseNames.TryGetValue(category, out var names) && names.TryGetValue(id, out name)
+                    && !string.IsNullOrWhiteSpace(name);
+            }
+
             public const string Chara1001 = "特别周"; // スペシャルウィーク
             public const string Chara1002 = "无声铃鹿"; // サイレンススズカ
             public const string Chara1003 = "东海帝皇"; // トウカイテイオー
@@ -252,6 +268,8 @@ namespace Gallop
                 {
                     return runtimeValue;
                 }
+
+                if (TryName(6, charaId, out var name)) return name;
 
                 switch (charaId)
                 {
@@ -703,16 +721,7 @@ namespace Gallop
                     return runtimeValue;
                 }
 
-                /*
-                 * Mob 中文名以后直接在这里添加：
-                 *
-                 * switch (mobId)
-                 * {
-                 *     case 1:
-                 *         return "中文名";
-                 * }
-                 */
-
+                if (TryName(59, mobId, out var name)) return name;
                 return fallbackName ?? string.Empty;
             }
 

@@ -21,6 +21,8 @@
 
 中英文界面词条位于 [Localization](Assets/Resources/Localization)。正文、控件与标题分别使用 400、500、700 字重。ViewerSansSC-Regular 和 ViewerSansSC-Medium 是用 fontTools 从 Noto Sans SC 可变字体导出的固定字重版本，粗体使用 Noto Sans CJK SC Bold。字体遵循 [SIL OFL 1.1](Assets/Text%20Mesh%20Pro/Fonts/NotoSansCJK-OFL.txt)。
 
+简体中文名保存在 [names-zh-CN.json](Assets/Resources/Localization/names-zh-CN.json)。角色和剧情 NPC 用分类 `6`，路人用分类 `59`，同一个 ID 在两类中可能指不同的人。角色表沿用旧汉化版的 168 条有效译名，并补译 4 条。旧表中 1139 的占位值 `nan` 已跳过，沿用内置译名“赌城大道”。路人表收录台服 685 条转简体译名，另有日服独有的 101 条项目自译（8624–8633、9100–9190）。查不到时使用查看器内置名称或当前数据库原名。只配置日服也能离线显示中文。
+
 在工程根目录执行 `python Tools/check_language.py` 可检查词条、格式参数和字体字重。在测试副本中执行 `UmaViewer.exe -resource-server jp -language-test -logFile locale.log` 可自动切换赛场、角色名和界面语言并退出。结果记录在 `[LocaleCheck]` 行，`Checks` 目录存放只渲染界面的布局截图。可将 `jp` 改为 `tw`。
 
 在测试副本中执行 `UmaViewer.exe -resource-server jp -switch-test -logFile switch.log` 可验证换头是否保留服装，以及连续切回三个角色时能否复用缓存。日志的 `[SwitchCheck]` 行记录按钮处理耗时、等待帧数和新打开的资源包数。将 `jp` 改为 `tw` 可复测台服。

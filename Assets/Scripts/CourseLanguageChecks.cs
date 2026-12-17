@@ -141,6 +141,21 @@ public sealed partial class CourseScene
             other.LanguageDropdown.value = index;
             yield return new WaitForSecondsRealtime(.25f);
             var name = item.Name;
+            if (Config.Instance.Language == Language.Cn)
+            {
+                var roster = UmaViewerMain.Instance;
+                var teio = ui.CharactersList.content.GetComponentsInChildren<UmaUIContainer>(true)
+                    .FirstOrDefault(c => c.Id == "1003");
+                var mob = ui.MobCharactersList.content.GetComponentsInChildren<UmaUIContainer>(true)
+                    .FirstOrDefault();
+                bool namesOk = teio && teio.Name == "1003 东海帝王" && mob && mob.Name == "珠宝软玉"
+                    && new CharaEntry { Id = 9001 }.GetName() == "骏川手纲"
+                    && new CharaEntry { Id = 1139 }.GetName() == "赌城大道"
+                    && roster.MobCharacters.Any(c => c.Id == 9001 && c.GetName() == "玳瑁甲胄")
+                    && roster.MobCharacters.All(c => c.Id != 9100 || c.GetName() == "柯巴之瞳");
+                Debug.Log($"[NameCheck] ok={namesOk} teio={teio?.Name} mob={mob?.Name} count={roster.MobCharacters.Count}");
+                if (!namesOk) failed++;
+            }
             names.Add(name);
             string uniform = school.Name, silks = signature.Name;
             bool translated = azure.Name == new[]{"荣耀蔚蓝 [A]","Glorious Azure [A]","グロリアスアジュール [A]"}[index] &&
