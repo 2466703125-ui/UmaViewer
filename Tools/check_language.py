@@ -54,7 +54,21 @@ cn = json.loads((assets / "Resources/Localization/names-zh-CN.json").read_text(e
                 object_pairs_hook=name_table)
 assert cn["6"]["1003"] == "东海帝王" and cn["6"]["9001"] == "骏川手纲"
 assert cn["59"]["9001"] == "玳瑁甲胄" and cn["59"]["9100"] == "柯巴之瞳"
-assert len(cn["6"]) >= 172 and len(cn["59"]) >= 786
+for key, expected in {"1042": "采珠", "1090": "极峰", "1091": "强击", "1131": "放声欢呼",
+                      "9005": "安心泽刺刺美", "9007": "美丽安心泽", "9041": "高多芬柏布"}.items():
+    assert cn["6"][key] == expected, key
+
+# 1139 uses the viewer's built-in name. Mob coverage includes use_live = 0.
+assert names["6"].keys() - cn["6"].keys() <= {"1139"}
+assert names["59"].keys() == cn["59"].keys()
+assert cn["59"]["9923"] == "BC篇序章用3"
+for key, original in names["59"].items():
+    translated = cn["59"][key]
+    assert re.search(r"[\u3400-\u9fff]", translated) and not re.search(r"[ぁ-ヿ]", translated), key
+    if original.startswith("UM_"):
+        assert original in translated, key
+    elif original.startswith("ウマ娘_"):
+        assert translated == "赛马娘_" + key, key
 for category, table in cn.items():
     for key, value in table.items():
         assert key.isdecimal() and value.lower() != "nan" and value == value.strip(), (category, key)

@@ -151,6 +151,14 @@ public sealed partial class CourseScene
                 bool namesOk = teio && teio.Name == "1003 东海帝王" && mob && mob.Name == "珠宝软玉"
                     && new CharaEntry { Id = 9001 }.GetName() == "骏川手纲"
                     && new CharaEntry { Id = 1139 }.GetName() == "赌城大道"
+                    && new CharaEntry { Id = 1090 }.GetName() == "极峰"
+                    && new CharaEntry { Id = 1091 }.GetName() == "强击"
+                    && new CharaEntry { Id = 9007 }.GetName() == "美丽安心泽"
+                    && new CharaEntry { Id = 9923, IsMob = true }.GetName() == "BC篇序章用3"
+                    && new CharaEntry { Id = 10001, IsMob = true }.GetName() == "再次需求"
+                    && new CharaEntry { Id = 10253, IsMob = true }.GetName() == "赛马娘 UM_10253_00"
+                    && new CharaEntry { Id = 10328, IsMob = true }.GetName() == "赛马娘_10328"
+                    && roster.MobCharacters.All(c => c.Id != 10001 && c.Id != 10253 && c.Id != 10328)
                     && roster.MobCharacters.Any(c => c.Id == 9001 && c.GetName() == "玳瑁甲胄")
                     && roster.MobCharacters.All(c => c.Id != 9100 || c.GetName() == "柯巴之瞳");
                 Debug.Log($"[NameCheck] ok={namesOk} teio={teio?.Name} mob={mob?.Name} count={roster.MobCharacters.Count}");
