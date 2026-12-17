@@ -17,6 +17,12 @@
 
 打包 Windows 版可在工程根目录执行 `python Tools/package_windows.py ../Model-Test ../UmaViewer.zip`，指定一个尚不存在的压缩包文件名。
 
+## 札幌精细化预览
+
+启动时加 `-sapporo-preview` 可直接查看主看台。也可以在场景页选择札幌（10001），用面板下方的按钮或 F8 原地切换原版和精细版。数字键 4、5、6、7 分别查看主看台、内场大屏、终点旁入口和广场。切换到其他赛场时，查看器会卸载新增模型。
+
+预览版使用自制的看台构件、花坛、绿化和静态山景屏幕。布局以当前模型为基础，保留原赛道和闸门位置。运行 `UmaViewer.exe -resource-server jp -sapporo-check` 可检查切换、天气和卸载，并将同机位截图输出到 `Views/Sapporo`。台服测试将 `jp` 改为 `tw`。
+
 ## 界面与验证
 
 中英文界面词条位于 [Localization](Assets/Resources/Localization)。正文、控件与标题分别使用 400、500、700 字重。ViewerSansSC-Regular 和 ViewerSansSC-Medium 是用 fontTools 从 Noto Sans SC 可变字体导出的固定字重版本，粗体使用 Noto Sans CJK SC Bold。字体遵循 [SIL OFL 1.1](Assets/Text%20Mesh%20Pro/Fonts/NotoSansCJK-OFL.txt)。

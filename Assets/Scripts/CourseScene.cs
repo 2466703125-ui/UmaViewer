@@ -51,6 +51,14 @@ public sealed partial class CourseScene : MonoBehaviour
     float savedFar, savedNear, savedFov, yaw, pitch, radius;
     bool orbitEnabled, dragging, panning;
     bool testing;
+    SapporoDetail details;
+    bool detailed = true;
+    static readonly (string name, Vector3 point,float heading,float angle,float distance)[] DetailViews = {
+        ("stands",new Vector3(58,13,151),-22f,9f,91f),
+        ("screen",new Vector3(-82,7.7f,28),161f,10f,35f),
+        ("line",new Vector3(85,4,135),37f,7f,42f),
+        ("garden",new Vector3(-81,1.5f,31),144f,12f,13f)
+    };
 
     public void Initialize()
     {
@@ -64,7 +72,13 @@ public sealed partial class CourseScene : MonoBehaviour
         int index = Array.IndexOf(args,"-course");
         if (panelTest || index >= 0) panel.Show();
         int liveTest = Array.IndexOf(args, "-live-test");
-        if (args.Contains("-language-test"))
+        if (args.Contains("-sapporo-check"))
+        {
+            testing = true;
+            Debug.unityLogger.logEnabled = true;
+            StartCoroutine(CheckSapporo());
+        }
+        else if (args.Contains("-language-test"))
         {
             Debug.unityLogger.logEnabled = true;
             StartCoroutine(CheckLanguages());
@@ -93,6 +107,7 @@ public sealed partial class CourseScene : MonoBehaviour
         else if (panelTest) StartCoroutine(CheckPanel());
         else if (testing) StartCoroutine(CheckViews());
         else if (index>=0 && index+1<args.Length) Select(args[index+1]);
+        else if (args.Contains("-sapporo-preview")) { SwitchTo("10001",0); DetailView(0); }
         else if (args.Contains("-sapporo")) Open();
     }
 
@@ -240,6 +255,11 @@ public sealed partial class CourseScene : MonoBehaviour
                 }
             }
             ApplyGate();
+            if (selected=="10001")
+            {
+                details = SapporoDetail.Create(course.transform,weather,recipe.haze);
+                if (details) details.gameObject.SetActive(detailed);
+            }
             orbit = CameraOrbit.instance;
             cam = Camera.main;
             previousShadow = Shader.GetGlobalColor(ShadowId);
@@ -301,6 +321,21 @@ public sealed partial class CourseScene : MonoBehaviour
         }
     }
 
+    void DetailView(int i)
+    {
+        if (!details) return;
+        var view = DetailViews[i];
+        (focus,yaw,pitch,radius) = (view.point,view.heading,view.angle,view.distance);
+        Place();
+    }
+
+    void ToggleDetails()
+    {
+        detailed = !detailed;
+        details.gameObject.SetActive(detailed);
+        panel.Refresh();
+    }
+
     void LateUpdate()
     {
         if (testing || Gallop.Live.Director.instance) return;
@@ -320,6 +355,12 @@ public sealed partial class CourseScene : MonoBehaviour
         if (Input.GetKeyDown(KeyCode.Alpha1)) Overview();
         if (Input.GetKeyDown(KeyCode.Alpha2)) Finish();
         if (Input.GetKeyDown(KeyCode.Alpha3)) { Overview(); pitch = 89; }
+        if (details)
+        {
+            if (Input.GetKeyDown(KeyCode.F8)) ToggleDetails();
+            for(int i=0;i<DetailViews.Length;i++)
+                if(Input.GetKeyDown(KeyCode.Alpha4+i)) DetailView(i);
+        }
         bool overUI = EventSystem.current && EventSystem.current.IsPointerOverGameObject();
         if (Input.GetMouseButtonDown(0)) dragging = !overUI;
         if (Input.GetMouseButtonDown(2)) panning = !overUI;
@@ -363,6 +404,7 @@ public sealed partial class CourseScene : MonoBehaviour
         }
         if (course) {course.SetActive(false); Destroy(course);}
         course = null;
+        details = null;
         startObject = gateObject = precipitation = null;
         startEntry = null;
         gateEntry = null;
@@ -372,6 +414,57 @@ public sealed partial class CourseScene : MonoBehaviour
         copies.Clear();
         foreach (var entry in acquired) UmaAssetManager.UnloadAssetBundle(entry,true);
         acquired.Clear();
+    }
+
+    IEnumerator CheckSapporo()
+    {
+        panel.Show();
+        SwitchTo("10001",0);
+        if (!details) {Application.Quit(2); yield break;}
+        yield return new WaitForSecondsRealtime(.6f);
+        panel.Click("Grandstand");
+        yield return CapturePanel("sapporo-detail");
+        int failed = 0;
+        var position=cam.transform.position;
+        panel.Click("DetailToggle");
+        if(details.gameObject.activeSelf || cam.transform.position!=position) failed++;
+        yield return null;
+        panel.Click("DetailToggle");
+        if(!details.gameObject.activeSelf || cam.transform.position!=position) failed++;
+        yield return null;
+        panel.Click("Screen");
+        if(cam.transform.position==position) failed++;
+        failed+=panel.Misses;
+        foreach (var canvas in FindObjectsOfType<Canvas>()) canvas.enabled = false;
+        var dir = Path.GetFullPath(Path.Combine(Application.dataPath,"../Views/Sapporo"));
+        Directory.CreateDirectory(dir);
+        for(int i=0;i<DetailViews.Length;i++)
+        foreach(bool enhanced in new[]{false,true})
+        {
+            DetailView(i);
+            if (detailed != enhanced) ToggleDetails();
+            string label=DetailViews[i].name+(enhanced?"-new":"-old");
+            for (int frameIndex=0;frameIndex<5;frameIndex++) yield return null;
+            yield return new WaitForEndOfFrame();
+            var frame = ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(Path.Combine(dir,label+".png"),frame.EncodeToPNG());
+            Destroy(frame);
+        }
+        for(int w=1;w<=3;w++)
+        {
+            SwitchTo("10001",w);
+            yield return null;
+            if (!details || !details.gameObject.activeInHierarchy) failed++;
+        }
+        SwitchTo("10009",0);
+        yield return null;
+        if (!course || details || FindObjectsOfType<SapporoDetail>(true).Length!=0) failed++;
+        SwitchTo("10001",0);
+        yield return null;
+        if (!details || FindObjectsOfType<SapporoDetail>(true).Length!=1) failed++;
+        Close();
+        Debug.Log("[SapporoCheck] failed="+failed);
+        Application.Quit(failed==0?0:3);
     }
 
     IEnumerator CheckViews()

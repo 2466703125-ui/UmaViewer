@@ -140,6 +140,7 @@ public sealed partial class CourseScene
                 Destroy(child.gameObject);
             }
             int height = folded ? 50 : page == Page.Main ? 505 : 532;
+            if (!folded && page==Page.Main && scene.details) height+=49;
             if (!folded && page==Page.Gates && scene.Choices.Length<=PerPage)
                 height = 121 + 45*scene.Choices.Length;
             if (!folded && page==Page.Routes)
@@ -202,6 +203,13 @@ public sealed partial class CourseScene
             Button("Wide",scene.course?"全景":"加载赛道",14,447,98,44,()=>scene.View(0),pale,20);
             Button("Goal","终点",118,447,96,44,()=>scene.View(1),pale,20);
             Button("Top","俯视",220,447,98,44,()=>scene.View(2),pale,20);
+            if (scene.details)
+            {
+                string mode=UiLocale.Chinese ? (scene.detailed?"精细":"原版") : (scene.detailed?"Detail":"Stock");
+                Button("DetailToggle",mode+" F8",14,499,104,40,scene.ToggleDetails,scene.detailed?chosen:pale,18);
+                Button("Grandstand",UiLocale.Chinese?"看台":"Stand",124,499,92,40,()=>scene.DetailView(0),pale,19);
+                Button("Screen",UiLocale.Chinese?"内场":"Infield",222,499,96,40,()=>scene.DetailView(1),pale,19);
+            }
         }
 
         void ShowRoutes()
