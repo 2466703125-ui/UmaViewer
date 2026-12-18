@@ -36,9 +36,11 @@
 
 ## 札幌精细化预览
 
-启动时加 `-sapporo-preview` 可直接查看主看台。也可以在场景页选择札幌（10001），用面板下方的按钮或 F8 原地切换原版和精细版。数字键 4、5、6、7 分别查看主看台、内场大屏、终点旁入口和广场。切换到其他赛场时，查看器会卸载新增模型。
+启动时加 `-sapporo-preview` 可直接查看主看台。也可以在场景页选择札幌（10001），用面板下方的按钮或 F8 原地切换原版和实景参考版。数字键 4 至 9 依次查看主看台、内场大屏、终点旁入口、大屏近景、藻岩露台和内场餐座。切换到其他赛场时，查看器会卸载新增模型。
 
-预览版使用自制的看台构件、花坛、绿化和静态山景屏幕。布局以当前模型为基础，保留原赛道和闸门位置。运行 `UmaViewer.exe -resource-server jp -sapporo-check` 可检查切换、天气和卸载，并将同机位截图输出到 `Views/Sapporo`。台服测试将 `jp` 改为 `tw`。
+实景参考版保留游戏里的赛道、闸门和建筑位置。看台外形与配色参考[札幌观光照片](https://www.sapporo.travel/spot/facility/sapporo-racecourse/)和[建筑案例](https://www.biz-lixil.com/case/pdf/hoka_ke_1401.pdf)。藻岩露台及内场餐座参考 [JRA 札幌设施指南](https://www.jra.go.jp/facilities/race/sapporo/rcmap/)。构件尺寸、间距和颜色按游戏模型和照片估算。程序在本地生成新增模型，内场屏幕展示场内固定机位渲染的静态画面。
+
+运行 `UmaViewer.exe -resource-server jp -sapporo-check` 可检查切换、天气和卸载，并将同机位截图输出到 `Views/Sapporo`。台服测试将 `jp` 改为 `tw`。
 
 ## 界面与验证
 

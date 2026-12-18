@@ -8,8 +8,11 @@ using V = UnityEngine.Vector3;
 // prefab, collision, spline, lightmaps or shared materials are needed.
 internal sealed class SapporoDetail : MonoBehaviour
 {
-    const int Iron=0x243d48, Teal=0x176362, Jade=0x288681, Gold=0xeeb865,
-        Ivory=0xfff2d4, Steel=0x91a4a8, Dark=0x142934, Wood=0xad6541;
+    const int Iron=0x343f45, White=0xfffef4, Steel=0x9dadb3, Dark=0x172731, Wood=0xb37246;
+    Camera monitorCamera;
+    bool captured;
+    Material monitor;
+    RenderTexture picture;
     readonly List<Mesh> owned = new List<Mesh>();
     readonly System.Random random = new System.Random(10001);
     readonly List<V> vertices = new List<V>();
@@ -49,12 +52,14 @@ internal sealed class SapporoDetail : MonoBehaviour
         shade.SetFloat("_Depth",0);
         Grandstand();
         Flush("Grandstand",solid);
-        Forecourt();
-        Flush("Winner's court",solid);
+        Entry();
+        Flush("Entrance",solid);
         Board();
         Flush("Infield screen",solid);
-        Garden();
-        Flush("Infield garden",solid);
+        Moiwa();
+        Flush("Moiwa terrace",solid);
+        Tables();
+        Flush("Terrace tables",solid);
         foreach (var s in shadows)
         {
             var center=At(s.x,.055f,s.z);
@@ -91,6 +96,9 @@ internal sealed class SapporoDetail : MonoBehaviour
     void OnDestroy()
     {
         foreach (var mesh in owned) Destroy(mesh);
+        if (monitorCamera) monitorCamera.targetTexture = null;
+        if (picture) Destroy(picture);
+        if (monitor) Destroy(monitor);
         if (solid) Destroy(solid);
         if (shade) Destroy(shade);
     }
@@ -127,171 +135,6 @@ internal sealed class SapporoDetail : MonoBehaviour
         Face(x,z,y); Face(-x,z,y); Face(z,x,y); Face(-z,x,y); Face(y,x,z); Face(-y,x,z);
     }
 
-    void Disk(V center,float radius,int rgb,int count=48)
-    {
-        int n=vertices.Count;
-        Add(center,Tint(rgb));
-        for (int j=0;j<count;j++)
-        {
-            float t=j*2*PI/count;
-            Add(center+At(Cos(t),Sin(t),0)*radius,Tint(rgb));
-            Tri(n,n+j+1,n+1+(j+1)%count);
-        }
-    }
-
-    // Round, raised sans lettering. Reverse X for the screen facing the stands.
-    void Letters(V center,float h,int color,int sign)
-    {
-        const string word="SAPPORO";
-        for(int i=0;i<word.Length;i++)
-        {
-            V P(float x,float y) => center + At((i-3+x-.36f)*sign,y-.5f,0)*h;
-            void Stroke(float x1,float y1,float x2,float y2)
-            {
-                V a=P(x1,y1), b=P(x2,y2), dir=(b-a).normalized;
-                Beam(a-dir*.018f*h,b+dir*.018f*h,.126f*h,color);
-            }
-            void Arc(float x,float y,float r,float start,float angle)
-            {
-                for(int j=0;j<12;j++)
-                {
-                    float a=start+angle*j/12,b=start+angle*(j+1)/12;
-                    Stroke(x+r*Cos(a),y+r*Sin(a),x+r*Cos(b),y+r*Sin(b));
-                }
-            }
-            switch(word[i])
-            {
-                case 'S':
-                    Arc(.25f,.75f,.25f,PI/2,PI); Arc(.47f,.25f,.25f,-PI/2,PI);
-                    Stroke(.25f,1,.67f,1); Stroke(.25f,.5f,.47f,.5f); Stroke(.05f,0,.47f,0); break;
-                case 'A':
-                    Stroke(0,0,.34f,1); Stroke(.38f,1,.72f,0); Stroke(.14f,.33f,.58f,.33f); break;
-                case 'P': case 'R':
-                    Stroke(0,0,0,1); Stroke(0,1,.43f,1); Stroke(0,.46f,.43f,.46f);
-                    Arc(.43f,.73f,.27f,-PI/2,PI);
-                    if (word[i]=='R') Stroke(.37f,.46f,.72f,0);
-                    break;
-                case 'O':
-                    Arc(.36f,.64f,.36f,0,PI); Arc(.36f,.36f,.36f,PI,PI);
-                    Stroke(0,.36f,0,.64f); Stroke(.72f,.36f,.72f,.64f); break;
-            }
-        }
-    }
-
-    void Grandstand()
-    {
-        // Fourteen 11.17 m bays line up with the concrete columns of base04.
-        for(int j=0;j<=14;j++)
-        {
-            float x=107.57f-11.17f*j;
-            Beam(At(x,27.35f,145),At(x,24.85f,155.5f),.28f,Steel);
-            Beam(At(x,27.35f,145),At(x,23.46f,156.5f),.24f,Iron);
-            for(int i=1;i<6;i++)
-            {
-                float z=145+i*1.8f;
-                Beam(At(x,27.34f-.6f*i,z),At(x,26.88f-.43f*i,z+1.8f),.12f,Steel);
-            }
-            Box(x,27.86f,144.36f,.45f,1.07f,.62f,Steel);
-            if(j==14) break;
-            for(int k=0;k<4;k++)
-            {
-                float px=x-4.4f-k*.8f;
-                Box(px,26.92f,145.22f,.79f,.63f,.53f,Iron);
-                Box(px,26.92f,144.92f,.61f,.39f,.08f,0xffebae);
-            }
-            // Each panel follows the slope of the existing parapet.
-            for(int k=0;k<5;k++)
-            {
-                float u=x-k*2.234f;
-                var a=At(u,20.46f,156.58f);
-                var b=At(u,22.02f,155.56f);
-                var width=V.left*2.234f;
-                Quad(a,a+width,b+width,b,Tint(0x142933),Tint(k%2==0?0x557383:0x496878));
-                Beam(a,b,.106f,Steel);
-            }
-        }
-        Box(29.38f,27.89f,144.56f,157,1.08f,.72f,Teal);
-        Box(29.38f,28.52f,144.43f,157,.16f,.99f,Ivory);
-        Box(29.38f,27.37f,144.13f,157,.12f,.14f,Gold);
-        Box(29.38f,21.95f,155.64f,156,.21f,.56f,Steel);
-        Box(29.38f,20.46f,156.71f,156,.18f,.59f,Teal);
-        foreach(var ledge in new[]{(y:9.35f,z:156.54f),(y:15.48f,z:158.78f)})
-        {
-            float y=ledge.y,z=ledge.z;
-            Box(29.38f,y,z,156,.66f,.62f,Teal);
-            Box(29.38f,y-.35f,z,156,.10f,.73f,Gold);
-            Box(29.38f,y+.34f,z,156,.11f,.76f,Steel);
-            Box(29.38f,y+1.12f,z,156,.084f,.094f,Ivory);
-            Box(29.38f,y+.71f,z,156,.035f,.055f,Steel);
-            for(int i=0;i<=84;i++)
-                Box(107.38f-i*156f/84,y+.7f,z,.061f,.88f,.09f,Steel);
-        }
-        Box(56,28.64f,144.2f,30,4.4f,.79f,Iron);
-        Box(56,28.64f,143.73f,29.55f,3.92f,.19f,Teal);
-        Letters(At(56,28.64f,143.32f),2.5f,Ivory,1);
-        foreach(int side in new[]{-1,1})
-        {
-            for(int j=0;j<3;j++) Box(56+side*(11.7f-.32f*j),28.64f+.42f*(j-1),143.55f,3.18f-j*.54f,.116f,.18f,Gold);
-            for(int j=0;j<3;j++) Flag(56+side*(19+6*j),28.44f,146.18f,side*(j+1));
-        }
-        // Gallery over the winner's enclosure.
-        Box(96.65f,2.46f,149.18f,23,.86f,.5f,Teal);
-        Box(96.65f,2.89f,149.16f,23,.11f,.61f,Gold);
-        for(int j=0;j<=4;j++)
-        {
-            float x=85.34f+j*5.64f;
-            Box(x,1.24f,149.72f,.2f,2.48f,.22f,Steel);
-            Box(x,.32f,149.72f,.38f,.64f,.38f,Iron);
-            Beam(At(x,1.5f,149.72f),At(x,2,149.15f),.12f,Steel);
-        }
-        for(int j=0;j<22;j++)
-            Box(85.75f+j,2.5f,148.89f,.75f,.054f,.06f,Gold);
-        Clock(79,6.8f,149.8f);
-    }
-
-    void Flag(float x,float y,float z,int index)
-    {
-        Box(x,y+2.6f,z,.09f,5.2f,.09f,Steel);
-        Box(x,y+5.25f,z,.18f,.18f,.18f,Gold);
-        V P(float t,float h) => At(x+3.15f*t,y+4.96f-.45f*t+.14f*Sin(6*t)+h,
-            z+.36f*Sin(7*t+index)*t);
-        for(int i=0;i<12;i++)
-        {
-            float t=i/12f,b=(i+1)/12f;
-            var c=Tint(Abs(index)%2==0 ? 0x1c9990 : 0xbd4352,.92f+.16f*Cos(7*t+index));
-            Quad(P(t,-1.59f),P(b,-1.59f),P(b,0),P(t,0),c,c);
-            Quad(P(t,-1.72f),P(b,-1.72f),P(b,-1.59f),P(t,-1.59f),Tint(Gold),Tint(Ivory));
-        }
-    }
-
-    void Clock(float x,float y,float z)
-    {
-        Box(x,(y-1.91f)/2,z+.33f,.63f,y-1.91f,.63f,Teal);
-        Box(x,1,z+.22f,.95f,2,.96f,Iron);
-        Box(x,2,z+.22f,1.06f,.19f,1.06f,Gold);
-        V center=At(x,y,z);
-        for(int i=0;i<48;i++)
-        {
-            V P(int n) => center+At(Sin(n*PI/24),Cos(n*PI/24),0)*2.06f;
-            Quad(P(i),P(i+1),P(i+1)+V.forward*.55f,P(i)+V.forward*.55f,Tint(Iron),Tint(Teal));
-        }
-        Disk(center+V.forward*.55f,2.06f,Teal);
-        Disk(center,2.06f,Gold); Disk(center-V.forward*.026f,1.93f,Iron);
-        Disk(center-V.forward*.05f,1.79f,Ivory);
-        for(int i=0;i<60;i++)
-        {
-            float a=i*PI/30;
-            V r=At(Sin(a),Cos(a),0), o=center-V.forward*.08f;
-            Beam(o+r*1.68f,o+r*(i%5==0?1.39f:1.59f),i%5==0?.093f:.028f,Iron);
-        }
-        center.z-=.18f;
-        Beam(center,center+At(-.88f,.56f,0),.16f,Iron);
-        Beam(center,center+At(1.18f,.74f,0),.11f,Iron);
-        Disk(center-V.forward*.12f,.148f,Wood);
-    }
-
-    // Start from an irregular ring mesh, shading the underside and light-facing
-    // tips separately. Reuse ring vertices between adjacent faces.
     void Crown(V p,V size,int rgb,int sides=9,int rings=5)
     {
         int start = vertices.Count;
@@ -313,222 +156,277 @@ internal sealed class SapporoDetail : MonoBehaviour
         }
     }
 
-    void Tree(float x,float z,float h)
+    // The front lip of each balcony is sloped. Keep the new skin parallel
+    // to the stock edge and leave gaps for the original crowd and aisles.
+    void Balcony(float y,float z,float height,float overhang)
     {
-        shadows.Add((x-.13f*h,z-.06f*h,.49f*h,.36f*h));
-        shadows.Add((x,z,1,.76f));
-        Beam(At(x,0,z),At(x+.14f,.68f*h,z),.048f*h,0x604837);
-        int leaf=R(0,1)>.48f?0x467b3b:0x326e51;
-        for (int i=0;i<9;i++)
+        const float span=11.17f;
+        for(int i=0;i<14;i++)
         {
-            float a=2.4f*i,r=.17f*h*(1-i*.076f);
-            V point=At(x+Cos(a)*r,h*(.47f+i*.049f),z+Sin(a)*r);
-            Beam(At(x+.08f,point.y-.21f*h,z),point,.024f*h,0x69503c);
-            Crown(point,At(.17f,.205f,.16f)*h,leaf);
-            for(int j=0;j<9;j++)
-                Crown(point+At(R(-.18f,.18f),R(-.105f,.16f),R(-.18f,.18f))*h,
-                    V.one*R(.05f,.106f)*h, i>4?0x689445:leaf,7,4);
+            float x=-48.81f+(i+.5f)*span;
+            Beam(At(x,y,z-.1f),At(x,y+height,z-overhang-.1f),span-.035f,White,.14f);
+            Box(x,y-.025f,z-.11f,span,.1f,.21f,Steel);
+            Box(x,y+height,z-overhang-.12f,span,.13f,.28f,White);
+            Box(x,y+height+.12f,z-overhang,span,.13f,.13f,Iron);
+            for(int j=0;j<8;j++)
+                Box(x+(j-4)*span/8,y+height+.35f,z-overhang,.046f,.55f,.055f,Steel);
+            Box(x,y+height+.59f,z-overhang,span,.056f,.076f,White);
+            Box(x,y+height+.33f,z-overhang,span,.034f,.044f,Steel);
         }
     }
 
-    void Bed(float x,float z,float w,int flowers)
+    void Grandstand()
     {
-        shadows.Add((x,z,w*.77f,1.24f));
-        Box(x,.23f,z,w,.46f,1.18f,Iron);
-        Box(x,.47f,z,w+.1f,.12f,1.28f,0xdfc798);
-        Box(x,.54f,z,w-.11f,.06f,1.07f,0x40382a);
-        for(float dx=-w/2+.26f;dx<w/2;dx+=.45f)
+        Balcony(8.28f,157.64f,1.74f,.97f);
+        Balcony(14.73f,159.81f,1.41f,.91f);
+        Balcony(20.44f,156.86f,1.58f,1.08f);
+        // The two projecting booths interrupt the top balcony.
+        foreach (var booth in new[]{(x:67.08f,w:8.38f),(x:88.675f,w:6.89f)})
         {
-            Crown(At(x+dx,.67f,z),At(.44f,R(.26f,.42f),.56f),0x54863d,7,4);
+            Beam(At(booth.x,20.44f,154.31f),At(booth.x,22.02f,153.23f),booth.w,White,.16f);
+            Box(booth.x,20.42f,155.46f,booth.w,.095f,2.38f,Steel);
+            Box(booth.x,22.045f,153.75f,booth.w,.1f,1.27f,White);
+        }
+        Windows(85.23f,22.1f,154.32f,5,1.378f,1.3f);
+        Box(29.38f,28.33f,144.56f,157.44f,.64f,.43f,White);
+        Box(29.38f,27.97f,144.62f,157.44f,.08f,.44f,Steel);
+        for(int i=0;i<14;i++)
+        {
+            float x=-48.81f+(i+.5f)*11.17f;
+            Beam(At(x,27.99f,144.57f),At(x,27.26f,145.6f),11.135f,White,.13f);
+            Beam(At(x,27.25f,145.6f),At(x,25.58f,153),11.135f,0xd6d6cd,.13f);
+            Box(x,26.12f,149.81f,.82f,.15f,.62f,Iron);
+            Box(x,26.03f,149.81f,.7f,.055f,.52f,0xfff9da);
+            if(i%4==0)
+            {
+                Box(x,28.81f,145.94f,3.6f,.45f,.74f,Steel);
+                for(int k=-2;k<=2;k++)
+                {
+                    Box(x+k*.69f,29.19f,145.92f,.6f,.58f,.55f,Iron);
+                    Box(x+k*.69f,29.19f,145.63f,.53f,.43f,.05f,White);
+                }
+            }
+        }
+        foreach(float x in new[]{-49.39f,108.15f})
+        {
+            // Stepped curtain wall with the same rake as the two end walls.
+            const float start=156.67f;
+            float Edge(float y) => start-(y-9.35f)*.3f;
+            Beam(At(x,9.35f,start),At(x,28.59f,150.89f),.21f,White);
+            for(int j=0;j<=10;j++)
+            {
+                float z=165.25f-j*1.425f;
+                float bottom=Max(9.35f,9.35f+(start-z)/.3f);
+                Box(x,(28.59f+bottom)/2,z,.12f,28.59f-bottom,.09f,White);
+            }
+            for(int k=0;k<=6;k++)
+            {
+                float y=9.35f+k*3.19f;
+                Box(x,y,(Edge(y)+165.25f)/2,.15f,k%2==0?.19f:.08f,165.25f-Edge(y),White);
+            }
+        }
+    }
+
+    void Windows(float x,float y,float z,int count,float pitch,float h)
+    {
+        // Sky and turf tones in the glass, inset behind the metal frames.
+        for(int i=0;i<count;i++)
+        {
+            float a=x+i*pitch, b=a+pitch;
+            float k=R(.88f,1.08f);
+            Quad(At(a,y,z),At(b,y,z),At(b,y+h,z),At(a,y+h,z),Tint(0x172830,k),Tint(0x6d879b,k));
+            Box(a,y+h/2,z-.036f,.066f,h,.11f,Iron);
+            Box(a+.036f,y+h/2,z-.09f,.02f,h,.027f,Steel);
+        }
+        Box(x+pitch*count,y+h/2,z-.036f,.066f,h,.11f,Iron);
+        Box(x+pitch*count/2,y+h*.8f,z-.035f,pitch*count,.05f,.09f,Iron);
+        Box(x+pitch*count/2,y,z-.055f,pitch*count,.09f,.14f,Steel);
+    }
+
+    void Entry()
+    {
+        for(int i=0;i<8;i++)
+        {
+            float x=95.77f+i*1.247f;
+            Box(x,1.39f,144.9f,.38f,.065f,3.18f,Steel);
+            Box(x,.7f,143.32f,.37f,1.38f,.052f,Iron);
+            for(int j=0;j<7;j++)
+                Box(x,.13f+j*.177f,143.28f,.3f,.15f,.043f,0x87634f);
+        }
+        Box(96.65f,2.84f,149.22f,22.84f,.8f,.49f,White);
+        Box(96.65f,2.41f,149.35f,22.84f,.12f,.58f,Iron);
+        for(int i=0;i<3;i++)
+        {
+            Windows(86.22f+i*7.18f,.09f,150.01f,5,1.2f,2.18f);
+            Windows(86.22f+i*7.18f,3.33f,159.77f,5,1.2f,2.44f);
+        }
+        for(int i=0;i<4;i++)
+        {
+            float x=85.58f+7.36f*i;
+            Box(x,1.23f,149.84f,.27f,2.46f,.32f,0x9b705f);
+            Box(x,.22f,149.84f,.35f,.44f,.4f,Steel);
+            shadows.Add((x,149.84f,.78f,.53f));
+        }
+    }
+
+    void Planter(float x,float y,float z,float width,int paint)
+    {
+        Box(x,y+.23f,z,width,.46f,.46f,paint);
+        Box(x,y+.46f,z,width+.035f,.06f,.5f,paint);
+        Box(x,y+.49f,z,width-.05f,.035f,.42f,0x413530);
+        Flowers(x,y+.49f,z,width);
+    }
+
+    void Flowers(float x,float y,float z,float width)
+    {
+        for(float u=x-width/2+.12f;u<x+width/2;u+=.21f)
+        {
+            Crown(At(u,y+.05f,z),At(.16f,.115f,.224f),0x628f37,6,4);
+            for(int j=0;j<3;j++)
+                Crown(At(u+R(-.095f,.095f),y+R(.13f,.22f),z+R(-.14f,.14f)),
+                    At(.063f,.051f,.068f),j==0?White:j==1?0xffc538:0xe55a38,5,3);
+        }
+    }
+
+    // Ten stepped deck bays with open cross aisles on the stock roof.
+    void Moiwa()
+    {
+        Box(-103.24f,4.22f,154.21f,95,.86f,.35f,White);
+        Box(-103.24f,3.69f,154.29f,95,.2f,.42f,Steel);
+        Windows(-150.31f,.78f,154.61f,64,1.47f,2.78f);
+        Box(-103.27f,.39f,154.58f,94.2f,.78f,.21f,0xc4947e);
+        for(int i=0;i<=64;i++)
+            Box(-150.31f+i*1.47f,.39f,154.46f,.024f,.78f,.025f,0x956757);
+        for(int i=0;i<10;i++)
+        {
+            float x=-165.82f+i*11.692f;
+            for(int j=0;j<14;j++)
+                Box(x,4.527f,161.09f+j*.162f,10.2f,.03f,.156f,
+                    j%3==0?0xa77d63:0xaf886d);
+            for(int tier=0;tier<2;tier++)
+            {
+                float y=4.92f+tier*.4f, z=163.3f+tier*1.28f;
+                Box(x,y-.19f,z-.015f,10.2f,.405f,.05f,0xad7758);
+                for(int j=0;j<8;j++)
+                    Box(x,y+.024f,z+.08f+.16f*j,10.2f,.042f,.153f,
+                        j%3==0?0xe4b78a:0xdaad86);
+                for(int j=0;j<3;j++)
+                    Box(x-3.4f+j*3.4f,y-.19f,z-.047f,.027f,.39f,.02f,0x79513e);
+            }
+            for(int j=0;j<=8;j++)
+                Box(x-5.07f+j*1.2675f,5.13f,163.24f,.045f,1.22f,.046f,Iron);
+            Box(x,5.74f,163.24f,10.18f,.07f,.105f,Iron);
+            Box(x,5.47f,163.24f,10.18f,.03f,.046f,Iron);
+            Box(x,5.371f,165.49f,1.35f,.012f,.55f,0x735342);
+            Planter(x,5.375f,165.49f,1.25f,Iron);
+        }
+        Box(-113.61f,9.22f,173.83f,50.6f,.42f,.42f,White);
+        Box(-113.61f,8.87f,173.97f,50.6f,.29f,.26f,Steel);
+        for(int i=0;i<=12;i++)
+        {
+            float x=-138.7f+4.18f*i;
+            Box(x,7.2f,174.64f,.14f,3,.14f,Iron);
+            Box(x,5.84f,174.64f,.27f,.3f,.27f,Steel);
+        }
+    }
+
+    void Tables()
+    {
+        // Keep the original dining furniture, entrances and round pedestals.
+        const float mid=-34.45f;
+        for(int side=-1;side<=1;side+=2)
+        {
+            float eave=35+side*3.61f;
+            Box(mid,2.76f,eave,24.58f,.34f,.16f,0x13584c);
+            Box(mid,2.93f,eave,24.58f,.1f,.23f,White);
+            Beam(At(mid,3.96f,35),At(mid,2.98f,eave),24.58f,0xf2f1df,.072f);
+            for(int i=0;i<=32;i++)
+            {
+                float x=mid-12.27f+i*.767f;
+                Beam(At(x,4.02f,35),At(x,3.04f,eave),.038f,Steel,.053f);
+            }
+            for(int i=0;i<4;i++)
+            {
+                float x=mid+(i-1.5f)*5.233f, z=35+side*3.1f;
+                Box(x,2.05f,z,.34f,1.54f,.34f,Wood);
+                Box(x,1.29f,z,.44f,.1f,.44f,0xa89c8f);
+                Beam(At(x,3.52f,35),At(x,2.55f,eave),.19f,Wood,.18f);
+                Beam(At(x,2.27f,z),At(x,2.63f,z-side*1.24f),.11f,Wood);
+                Box(x,2.43f,z-side*.87f,.23f,.16f,.26f,Iron);
+            }
             for(int i=0;i<7;i++)
             {
-                float dz=R(-.52f,.52f);
-                Crown(At(x+dx+R(-.21f,.21f),1.02f-.36f*Abs(dz)+R(0,.135f),z+dz),
-                    At(.122f,.118f,.122f),i==0?Ivory:flowers,5,3);
+                float x=mid+(i-3)*3.5f;
+                // Thin slats accent the existing chair backs.
+                for(int j=-1;j<=1;j++)
+                    Box(x,1.03f,35+side*.9f+j*.103f,1.11f,.105f,.067f,Wood);
             }
+            if(side<0)
+                for(int i=-1;i<=1;i+=2)
+                    Planter(mid+i*5.24f,.5f,35+side*3.28f,3.62f,Wood);
         }
-    }
-
-    void Bench(float x,float z,int sign)
-    {
-        shadows.Add((x,z,1.9f,.81f));
-        foreach(int side in new[]{-1,1})
-        {
-            Box(x+side*.89f,.24f,z,.09f,.48f,.57f,Iron);
-            Beam(At(x+side*.89f,.39f,z),At(x+side*.89f,1,z-sign*.42f),.07f,Iron);
-        }
-        for(int i=0;i<4;i++)
-            Box(x,.49f,z-.21f+.14f*i,2.35f,.085f,.125f,Wood);
-        for(int i=0;i<3;i++)
-            Box(x,.68f+i*.14f,z-sign*(.27f+i*.067f),2.35f,.118f,.08f,Wood);
-    }
-
-    void Lamp(float x,float z)
-    {
-        shadows.Add((x,z,.62f,.56f));
-        Box(x,.44f,z,.39f,.88f,.39f,Iron);
-        Box(x,2.5f,z,.14f,5,.14f,Iron);
-        Box(x,4.12f,z,1.61f,.105f,.15f,Teal);
-        Box(x,4.98f,z,.24f,.22f,.24f,Gold);
-        foreach(int s in new[]{-1,1})
-        {
-            float u=x+s*.7f;
-            Beam(At(x,3.51f,z),At(u,4.1f,z),.07f,Iron);
-            Box(u,4.53f,z,.36f,.69f,.36f,Ivory);
-            Box(u,4.91f,z,.57f,.12f,.57f,Iron);
-            Box(u,5.05f,z,.27f,.16f,.27f,Teal);
-            for(int i=0;i<4;i++)
-                Box(u+(i<2?-.18f:.18f),4.53f,z+(i%2==0?-.18f:.18f),.042f,.73f,.042f,Iron);
-        }
-    }
-
-    void Forecourt()
-    {
-        // Keep the original painted emblem and the entry to the turf open.
-        for(int i=0;i<6;i++)
-        {
-            float x=86+7.4f*i;
-            Tree(x,132,7.6f+.84f*(i%3));
-            Bed(x,130.68f,5.66f,i%2==0?0xe95369:0xffbd42);
-            Bench(x,133.24f,1);
-            if(i%2==0) Lamp(x-3.48f,131);
-        }
-        for(int i=0;i<3;i++)
-        {
-            float x=89+5.3f*i;
-            Bed(x,122.9f,5.19f,0xdf4564);
-            Flag(x,0,124,i+1);
-            Bed(x,125.1f,5.18f,0xffae46);
-        }
-        Bed(79,148.62f,6.28f,0xffb335);
-        Lamp(72,134); Lamp(82,134);
-        Bed(71.94f,132.9f,4.14f,0xda4263);
-        for(int i=0;i<4;i++)
-        {
-            float x=137+i*8.1f;
-            Tree(x,137.4f,R(7,10));
-            Bed(x,136,6.6f,0xffb852);
-        }
-        // The top storey steps back from z=143.26 to z=155.71.
-        Box(126.08f,12.65f,143.19f,12.64f,.24f,.64f,Teal);
-        Box(125.46f,22.72f,155.67f,13.87f,.25f,.78f,Teal);
-        Box(126.08f,3.48f,140.51f,12.56f,.26f,.46f,Teal);
-        for(int i=0;i<5;i++)
-            Box(120.08f+i*3,1.23f,140.75f,.19f,2.46f,.22f,Steel);
-        for(int j=0;j<3;j++)
-        {
-            float y=j==0?0:j==1?5.84f:11.77f;
-            Box(154.14f,y+.22f,142.75f,24.9f,.24f,.68f,Steel);
-            // Keep the windows above the ground-floor canopy.
-            if(j==0) continue;
-            float z=j==1?143.26f:155.71f;
-            if(j==2) y=14.7f;
-            Box(126.08f,y+.3f,z-.11f,12.55f,.29f,.52f,Steel);
-            for(int i=0;i<6;i++)
-            {
-                float x=120.95f+2.06f*i;
-                Box(x,y+2.98f,z-.08f,1.87f,2.76f,.26f,0x355164);
-                Box(x,y+2.98f,z-.25f,.075f,2.76f,.16f,Steel);
-                Box(x,y+3.58f,z-.26f,1.89f,.071f,.16f,Steel);
-                Box(x,y+1.6f,z-.28f,2,.13f,.48f,Ivory);
-                Box(x,y+4.42f,z-.33f,2,.16f,.65f,Steel);
-            }
-        }
+        // The long sides (1.30 m) border the boxes. Leave both stairs open.
+        foreach(float x in new[]{-46.45f,-44.15f,-41.85f,-38.05f,-35.65f,-33.25f,-30.85f,-27.05f,-24.75f,-22.45f})
+            Flowers(x,1.18f,40.5f,1.17f);
+        foreach(float x in new[]{-40.23f,-28.67f})
+            for(int i=0;i<3;i++)
+                Box(x,.135f+i*.13f,41.69f-.32f*i,2.04f,.037f,.324f,0xddd1bc);
+        Box(mid,4.03f,35,24.62f,.105f,.21f,White);
     }
 
     void Board()
     {
-        // The stock monitor is an empty black rectangle. Draw a decorative
-        // mountain panorama over it without replacing its renderer.
-        V P(float x,float y,float offset) => At(-86.02f-x,y,27.63f+offset);
-        Quad(P(-10.91f,2.45f,0),P(10.91f,2.45f,0),P(10.91f,14.75f,0),P(-10.91f,14.75f,0),
-            Tint(0x98e1ba),Tint(0x064268));
-        Disk(P(5.65f,6.32f,.03f),2.35f,0xffcd75,64);
-        for(int j=0;j<3;j++)
+        // A preview still of this very course, not a second continuous render.
+        var shader=Resources.Load<Shader>("SapporoScreen");
+        if (shader && shader.isSupported)
         {
-            float depth=.06f+.038f*j;
-            int color=j==0?0x386987:j==1?0x137071:0x123c50;
-            V last=V.zero;
-            for(int i=0;i<=60;i++)
-            {
-                float x=10.91f*(i/30f-1);
-                float y=6.4f-j*1.17f+1.04f*Sin(.37f*x+j*2)+.35f*Cos(x*1.15f)+R(-.26f,.26f);
-                V peak=P(x,y,depth);
-                if(i>0) Quad(At(last.x,2.45f,last.z),P(x,2.45f,depth),peak,last,Tint(color,.66f),Tint(color));
-                last=peak;
-            }
+            picture=new RenderTexture(960,540,24,RenderTextureFormat.ARGB32);
+            monitor=new Material(shader) { mainTexture=picture };
+            Quad(At(-75.11f,2.45f,27.63f),At(-96.93f,2.45f,27.63f),
+                 At(-96.93f,14.75f,27.63f),At(-75.11f,14.75f,27.63f),Tint(White),Tint(White));
+            Flush("Trackside still",monitor);
+            var go=new GameObject("Trackside view");
+            go.transform.SetParent(transform,false);
+            go.transform.localPosition=At(118,5,65);
+            go.transform.localRotation=Quaternion.LookRotation(At(45,11,149)-go.transform.localPosition);
+            monitorCamera=go.AddComponent<Camera>();
+            monitorCamera.targetTexture=picture;
+            monitorCamera.clearFlags=CameraClearFlags.SolidColor;
+            monitorCamera.backgroundColor=solid.GetColor("_Haze");
+            monitorCamera.fieldOfView=28;
+            monitorCamera.farClipPlane=5000;
+            monitorCamera.cullingMask=~(1<<5);
+            monitorCamera.depth=-100;
+            monitorCamera.allowHDR=false;
+            monitorCamera.allowMSAA=false;
+            monitorCamera.enabled=false;
         }
-        Letters(P(0,11.28f,.225f),2.22f,Ivory,-1);
-        for(int j=0;j<3;j++) Box(-86,9.39f-.195f*j,27.82f,14-j*2.36f,.072f,.065f,Gold);
-        foreach(float x in new[]{-98.61f,-97.16f,-74.89f,-65.67f})
-            Box(x,8.7f,27.74f,.33f,13.2f,.45f,Iron);
-        Box(-82.12f,15.31f,26.47f,33.72f,.41f,3.6f,Teal);
-        Box(-82.12f,15.5f,28.29f,33.82f,.12f,.14f,Gold);
-        Box(-82.12f,2.23f,27.72f,33.14f,.38f,.43f,Iron);
-        for(int i=0;i<=8;i++)
+        Box(-82.14f,15.23f,27.49f,33.22f,.19f,.66f,White);
+        Box(-82.14f,14.78f,27.67f,33.12f,.115f,.28f,Iron);
+        Box(-82.14f,2.4f,27.72f,33.12f,.12f,.38f,Iron);
+        foreach(float x in new[]{-98.62f,-97f,-75.05f,-73.94f,-65.66f})
+            Box(x,8.59f,27.69f,.106f,12.29f,.19f,Iron);
+        for(int i=0;i<44;i++)
         {
-            float x=-98.4f+i*4.07f;
-            Box(x,7.56f,24.96f,.26f,15.22f,.58f,Steel);
-            Box(x,15.77f,27.84f,1.81f,.57f,.56f,Iron);
-            for(int j=0;j<3;j++)
-                Box(x-.55f+.55f*j,15.77f,28.14f,.46f,.37f,.09f,Ivory);
-            if(i==8) break;
-            for(int j=0;j<3;j++)
-            {
-                Beam(At(x,1.3f+4.44f*j,24.81f),At(x+4.07f,5.74f+4.44f*j,24.81f),.15f,Steel);
-                Beam(At(x,5.74f+4.44f*j,24.81f),At(x+4.07f,1.3f+4.44f*j,24.81f),.13f,Steel);
-            }
+            float x=-98.28f+.75f*i;
+            Box(x,1.18f,27.65f,.735f,2.34f,.15f,0xc2c6c2);
+            for(int j=0;j<5;j++)
+                Box(x,.24f+j*.073f,27.74f,.59f,.047f,.04f,Iron);
         }
-        for(int i=0;i<3;i++) Flag(-90+i*4,15.42f,26,i+1);
+        shadows.Add((-82,27.6f,21,1.84f));
     }
 
-    void Garden()
+    internal bool ScreenReady => captured && picture && picture.IsCreated() && !monitorCamera.enabled;
+
+    void LateUpdate()
     {
-        // Paving stays within the hardstanding in front of the display.
-        for(int i=0;i<36;i++)
-        for(int j=0;j<11;j++)
+        if (!monitorCamera) return;
+        // Binding a target can allocate it before the camera renders a frame.
+        if (monitorCamera.enabled)
         {
-            float x=-100.25f+i,z=28.4f+j;
-            int tile=j==4 || j==10 || i%9==0 ? 0x887669 : 0xb1a490;
-            var c=Tint(tile,R(.81f,.9f));
-            Quad(At(x-.49f,.026f,z-.49f),At(x+.49f,.026f,z-.49f),
-                At(x+.49f,.026f,z+.49f),At(x-.49f,.026f,z+.49f),c,c);
+            monitorCamera.enabled=false;
+            captured=picture.IsCreated();
         }
-        for(int i=0;i<6;i++)
-        {
-            float x=-98.8f+i*6.3f;
-            for(int j=0;j<6;j++)
-            {
-                float a=j*PI/3;
-                V o=At(x,.038f,35.4f), dir=At(Cos(a),0,Sin(a)), width=At(-dir.z,0,dir.x)*.29f;
-                Quad(o,o+dir*.64f+width,o+dir*1.47f,o+dir*.64f-width,Tint(0x7b6455),Tint(0xae8054));
-            }
-        }
-        for(int i=0;i<6;i++)
-        {
-            float x=-96.1f+5.57f*i;
-            Bed(x,28.91f,5.42f,i%2==0?0xf04b67:0xffb632);
-            if(i%2==0) Bench(x,30.41f,1);
-            else Lamp(x,30.36f);
-        }
-        for(int i=0;i<4;i++)
-        {
-            Tree(-105.5f+14.4f*i,18.4f,8+i%3);
-            Tree(-119-i*9.6f,29.4f,7+i%2);
-            Lamp(-115-i*9.6f,29.4f);
-        }
-        foreach(var plot in new[] {(-98f,35f),(-67.4f,36.4f)})
-        {
-            Tree(plot.Item1,plot.Item2,6.48f);
-            Bed(plot.Item1,plot.Item2+1.27f,4.5f,0xee608c);
-            Bench(plot.Item1,plot.Item2-1,-1);
-        }
-        for(int i=0;i<5;i++)
-        {
-            float x=-37+7.1f*i;
-            Tree(x,22.45f,R(6.8f,8.75f));
-            Bench(x,23.82f,1);
-            Lamp(x-3.4f,22.51f);
-        }
+        else if (!captured || !picture.IsCreated()) monitorCamera.enabled=true;
     }
 }

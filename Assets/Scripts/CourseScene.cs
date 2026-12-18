@@ -56,7 +56,9 @@ public sealed partial class CourseScene : MonoBehaviour
         ("stands",new Vector3(58,13,151),-22f,9f,91f),
         ("screen",new Vector3(-82,7.7f,28),161f,10f,35f),
         ("line",new Vector3(85,4,135),37f,7f,42f),
-        ("garden",new Vector3(-81,1.5f,31),144f,12f,13f)
+        ("garden",new Vector3(-81,1.5f,31),144f,12f,13f),
+        ("moiwa",new Vector3(-105,5.7f,164),54f,24f,12f),
+        ("tables",new Vector3(-34,1.8f,35),156f,8f,17f)
     };
 
     public void Initialize()
@@ -444,6 +446,7 @@ public sealed partial class CourseScene : MonoBehaviour
             string label=DetailViews[i].name+(enhanced?"-new":"-old");
             for (int frameIndex=0;frameIndex<5;frameIndex++) yield return null;
             yield return new WaitForEndOfFrame();
+            if(enhanced && !details.ScreenReady) failed++;
             var frame = ScreenCapture.CaptureScreenshotAsTexture();
             File.WriteAllBytes(Path.Combine(dir,label+".png"),frame.EncodeToPNG());
             Destroy(frame);
