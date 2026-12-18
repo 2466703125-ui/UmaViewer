@@ -24,8 +24,14 @@ Shader "Course/SapporoDetail"
             Output vert(Vertex v)
             {
                 Output o;
-                o.pos = UnityObjectToClipPos(v.pos);
                 float depth = -UnityObjectToViewPos(v.pos).z;
+                // Retreat the tips of subpixel grass blades into the lawn.
+                if (_Depth > .5 && abs(v.color.a - 250.0/255) < .001)
+                {
+                    v.pos.y = lerp(v.pos.y,-.012,smoothstep(9,30,depth));
+                    v.color.a = 1;
+                }
+                o.pos = UnityObjectToClipPos(v.pos);
                 o.color = v.color;
                 o.surface = float4(v.pos.xyz, depth);
                 o.color.rgb = lerp(v.color.rgb * _Weather.rgb, _Haze.rgb, saturate((depth-80) / 1200) * 0.27);

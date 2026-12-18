@@ -44,6 +44,10 @@
 
 护栏和绿篱沿札幌资源里的网格分段生成，保留原有出入口。树木沿用原模型的位置和宽高比例。护栏配色及植被轮廓参考 [JRA 场边照片](https://www.jra.go.jp/facilities/race/sapporo/rcmap/img/pic_outer_turfside-sheet.jpg)和[札幌第二弯道照片](https://www.nikkansports.com/keiba/photonews/photonews_nsInc_202508150000735-3.html)。具体接头、枝叶和树形由程序生成。识别规则只适用于当前札幌模型的纹理坐标和网格命名。
 
+启动时加 `-sapporo-infield` 或进入札幌后按 Shift + 9 可查看内场全景。Ctrl + 4 至 9 依次查看凉亭、长楼、圆顶、草地步道、双楼和园区小屋。F8 可在当前视角对比原版。
+
+内场的十座凉亭、两座圆形建筑和长楼沿用原模型的位置。木柱、檐边和花槽配色参考 [JRA 的内场餐座和舞台照片](https://www.jra.go.jp/facilities/race/sapporo/rcmap/)。屋顶构造、家具和门窗按游戏模型补绘。草坪沿用原有阴影，叠加修剪条纹、细纹和立体草叶，步道边石按原始地面网格生成。
+
 运行 `UmaViewer.exe -resource-server jp -sapporo-check` 可检查切换、天气、绿化覆盖和卸载，并将同机位截图输出到 `Views/Sapporo`。台服测试将 `jp` 改为 `tw`。
 
 ## 界面与验证

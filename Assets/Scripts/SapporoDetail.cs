@@ -61,6 +61,7 @@ internal sealed partial class SapporoDetail : MonoBehaviour
         Tables();
         Flush("Terrace tables",solid);
         Landscape();
+        Infield();
         foreach (var s in shadows)
         {
             var center=At(s.x,.055f,s.z);
@@ -102,6 +103,7 @@ internal sealed partial class SapporoDetail : MonoBehaviour
         if (monitor) Destroy(monitor);
         if (solid) Destroy(solid);
         if (shade) Destroy(shade);
+        if (lawn) Destroy(lawn);
     }
 
     void Add(V p,Color32 c) {vertices.Add(p); colors.Add(c);}
