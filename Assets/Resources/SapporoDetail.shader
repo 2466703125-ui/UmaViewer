@@ -37,14 +37,32 @@ Shader "Course/SapporoDetail"
                 p += dot(p, p.yzx + 33.33);
                 return frac((p.x + p.y) * p.z) - .5;
             }
+            // World-anchored, overlapping angled leaf marks.
+            float leaves(float2 uv)
+            {
+                float2 cell = floor(uv);
+                float v = grain(float3(cell,1.37));
+                float2 q = frac(uv) - .5;
+                q.y += v * q.x * 1.35;
+                float d = dot(q*q,float2(3.6,10.5));
+                return (1-smoothstep(.62,1,d)) * (v+.08+q.y*.4);
+            }
             half4 frag(Output i) : SV_Target
             {
                 half4 color = i.color;
                 if (_Depth > .5 && color.a < .998)
                 {
                     float3 p = i.surface.xyz;
-                    float leaves = .38*grain(p*10) + .23*grain(p*23) + .27*grain(p*4.5);
-                    color.rgb *= 1 + leaves * saturate(1 - i.surface.w/185);
+                    // Project along the dominant face axis so side views of
+                    // the hedge never stretch the leaf pattern into stripes.
+                    float3 n = abs(cross(ddx(p), ddy(p)));
+                    float2 plane = n.y > max(n.x,n.z) ? p.xz : (n.x > n.z ? p.zy : p.xy);
+                    float2 uv = float2(.87*plane.x+.49*plane.y,.87*plane.y-.49*plane.x);
+                    float marks = .50*leaves(uv*8) + .46*leaves(float2(uv.y,-uv.x)*13.5+.31)
+                        + .23*leaves(uv*23);
+                    float shade = .27*leaves(uv*3.7) + .13*grain(p*4.6);
+                    color.rgb *= 1 + shade * saturate(1-i.surface.w/170)
+                        + marks * saturate(1-i.surface.w/55);
                     color.a = 1;
                 }
                 return color;

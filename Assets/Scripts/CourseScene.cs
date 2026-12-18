@@ -58,7 +58,12 @@ public sealed partial class CourseScene : MonoBehaviour
         ("line",new Vector3(85,4,135),37f,7f,42f),
         ("garden",new Vector3(-81,1.5f,31),144f,12f,13f),
         ("moiwa",new Vector3(-105,5.7f,164),54f,24f,12f),
-        ("tables",new Vector3(-34,1.8f,35),156f,8f,17f)
+        ("tables",new Vector3(-34,1.8f,35),156f,8f,17f),
+        ("rails",new Vector3(34,.61f,89.74f),65f,8f,4.2f),
+        ("grove",new Vector3(-107,7,-284),-128f,5f,43f),
+        ("hedge",new Vector3(-16,1,53),-128f,15f,7f),
+        ("park",new Vector3(-75,1,-14),-90f,22f,126f),
+        ("shrubs",new Vector3(78,1,23),-25f,12f,9f)
     };
 
     public void Initialize()
@@ -114,6 +119,7 @@ public sealed partial class CourseScene : MonoBehaviour
         else if (panelTest) StartCoroutine(CheckPanel());
         else if (testing) StartCoroutine(CheckViews());
         else if (index>=0 && index+1<args.Length) Select(args[index+1]);
+        else if (args.Contains("-sapporo-landscape")) { SwitchTo("10001",0); DetailView(7); }
         else if (args.Contains("-sapporo-preview")) { SwitchTo("10001",0); DetailView(0); }
         else if (args.Contains("-sapporo")) Open();
     }
@@ -370,8 +376,9 @@ public sealed partial class CourseScene : MonoBehaviour
         if (details)
         {
             if (Input.GetKeyDown(KeyCode.F8)) ToggleDetails();
-            for(int i=0;i<DetailViews.Length;i++)
-                if(Input.GetKeyDown(KeyCode.Alpha4+i)) DetailView(i);
+            int start=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? 6 : 0;
+            for(int i=0;i<6 && start+i<DetailViews.Length;i++)
+                if(Input.GetKeyDown(KeyCode.Alpha4+i)) DetailView(start+i);
         }
         NavigateCourse();
         Place();
@@ -446,7 +453,8 @@ public sealed partial class CourseScene : MonoBehaviour
             string label=DetailViews[i].name+(enhanced?"-new":"-old");
             for (int frameIndex=0;frameIndex<5;frameIndex++) yield return null;
             yield return new WaitForEndOfFrame();
-            if(enhanced && !details.ScreenReady) failed++;
+            if(enhanced && (!details.ScreenReady || !details.LandscapeReady)) failed++;
+            if(!details.TreesMatchMode(enhanced)) failed++;
             var frame = ScreenCapture.CaptureScreenshotAsTexture();
             File.WriteAllBytes(Path.Combine(dir,label+".png"),frame.EncodeToPNG());
             Destroy(frame);
@@ -455,7 +463,7 @@ public sealed partial class CourseScene : MonoBehaviour
         {
             SwitchTo("10001",w);
             yield return null;
-            if (!details || !details.gameObject.activeInHierarchy) failed++;
+            if (!details || !details.gameObject.activeInHierarchy || !details.LandscapeReady) failed++;
         }
         SwitchTo("10009",0);
         yield return null;

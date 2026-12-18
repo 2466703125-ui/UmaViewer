@@ -40,7 +40,11 @@
 
 实景参考版保留游戏里的赛道、闸门和建筑位置。看台外形与配色参考[札幌观光照片](https://www.sapporo.travel/spot/facility/sapporo-racecourse/)和[建筑案例](https://www.biz-lixil.com/case/pdf/hoka_ke_1401.pdf)。藻岩露台及内场餐座参考 [JRA 札幌设施指南](https://www.jra.go.jp/facilities/race/sapporo/rcmap/)。构件尺寸、间距和颜色按游戏模型和照片估算。程序在本地生成新增模型，内场屏幕展示场内固定机位渲染的静态画面。
 
-运行 `UmaViewer.exe -resource-server jp -sapporo-check` 可检查切换、天气和卸载，并将同机位截图输出到 `Views/Sapporo`。台服测试将 `jp` 改为 `tw`。
+启动时加 `-sapporo-landscape` 可直接查看外圈树列。按住 Shift 再按主键盘上的 4 至 8，依次查看护栏、树列、绿篱、内场和圆灌木。F8 可在同一机位恢复原模型，包括原来的平面树木。
+
+护栏和绿篱沿札幌资源里的网格分段生成，保留原有出入口。树木沿用原模型的位置和宽高比例。护栏配色及植被轮廓参考 [JRA 场边照片](https://www.jra.go.jp/facilities/race/sapporo/rcmap/img/pic_outer_turfside-sheet.jpg)和[札幌第二弯道照片](https://www.nikkansports.com/keiba/photonews/photonews_nsInc_202508150000735-3.html)。具体接头、枝叶和树形由程序生成。识别规则只适用于当前札幌模型的纹理坐标和网格命名。
+
+运行 `UmaViewer.exe -resource-server jp -sapporo-check` 可检查切换、天气、绿化覆盖和卸载，并将同机位截图输出到 `Views/Sapporo`。台服测试将 `jp` 改为 `tw`。
 
 ## 界面与验证
 

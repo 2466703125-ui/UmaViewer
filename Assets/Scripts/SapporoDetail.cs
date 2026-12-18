@@ -6,7 +6,7 @@ using V = UnityEngine.Vector3;
 
 // All dimensions are in the local space of the 10001 course. No changes to its
 // prefab, collision, spline, lightmaps or shared materials are needed.
-internal sealed class SapporoDetail : MonoBehaviour
+internal sealed partial class SapporoDetail : MonoBehaviour
 {
     const int Iron=0x343f45, White=0xfffef4, Steel=0x9dadb3, Dark=0x172731, Wood=0xb37246;
     Camera monitorCamera;
@@ -60,6 +60,7 @@ internal sealed class SapporoDetail : MonoBehaviour
         Flush("Moiwa terrace",solid);
         Tables();
         Flush("Terrace tables",solid);
+        Landscape();
         foreach (var s in shadows)
         {
             var center=At(s.x,.055f,s.z);
