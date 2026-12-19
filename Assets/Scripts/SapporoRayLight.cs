@@ -158,6 +158,10 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             cmd.SetRayTracingVectorParam(rays,"_WindowMax",panes.max);
             cmd.SetRayTracingIntParam(rays,"_Moving",moving?1:0);
             cmd.SetRayTracingIntParam(rays,"_Frame",samples);
+            // SetTextureFromGlobal reads the submitted state immediately. The
+            // first frame and manual Camera.Render calls have no previous
+            // binding, so submit URP's depth copy before resolving the texture.
+            if(camera.targetTexture || samples==0) context.Submit();
             rays.SetTextureFromGlobal("_Depth","_CameraDepthTexture");
             cmd.SetRayTracingTextureParam(rays,"_History",lighting[index]);
             cmd.SetRayTracingTextureParam(rays,"_Rays",lighting[1-index]);

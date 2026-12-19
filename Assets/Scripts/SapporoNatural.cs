@@ -28,6 +28,7 @@ public sealed partial class CourseScene
         studyMode=details.StudyActive;
         summerRequested=true;
         Place();
+        panel.Refresh();
         modeExpires=Time.unscaledTime+3;
     }
 
@@ -103,6 +104,7 @@ public sealed partial class CourseScene
         }
         Check(details && gateObject && details.AudienceMatches(true),"first load");
         var args=Environment.GetCommandLineArgs();
+        using var frames=new CheckFrames(cam,Array.IndexOf(args,"-offscreen-check")>=0);
         if(Array.IndexOf(args,"-force-d3d12")>=0) Check(dxr,"DXR requested but unavailable");
         if(Array.IndexOf(args,"-force-d3d11")>=0) Check(!dxr,"DX11 fallback");
 
@@ -114,18 +116,18 @@ public sealed partial class CourseScene
             for(int i=0;i<SummerViews.Length;i++)
             {
                 SummerView(i);
-                for(int j=0;j<12;j++) yield return null;
+                for(int j=0;j<12;j++) {yield return null; frames.Draw();}
                 bool active=dxr && trace;
                 string label=SummerViews[i].name+(mode==0?"-old":mode==1?"-material":"-new");
                 Check(details && details.StudyActive && details.AudienceMatches(true) &&
                     details.SummerActive && details.RayActive==active,label+" preview state");
                 double t=Time.realtimeSinceStartupAsDouble;
                 int count=0;
-                do{count++;yield return null;}while(Time.realtimeSinceStartupAsDouble-t<.47 || count<26);
+                do{count++;yield return null;frames.Draw();}while(Time.realtimeSinceStartupAsDouble-t<.47 || count<26);
                 Debug.Log($"[Natural] {label} fps={count/(Time.realtimeSinceStartupAsDouble-t):F1}");
                 yield return new WaitForEndOfFrame();
                 if(active) Check(details.RayActive && CheckLightBuffer(details.LightPass,label),label+" GPU readback");
-                var shot=ScreenCapture.CaptureScreenshotAsTexture();
+                var shot=frames.Capture();
                 File.WriteAllBytes(Path.Combine(dir,label+".png"),shot.EncodeToPNG());
                 Destroy(shot);
             }
@@ -140,12 +142,14 @@ public sealed partial class CourseScene
         natural=trace=true;
         Place();
         yield return null;
+        frames.Draw();
         yield return new WaitForEndOfFrame();
         Check(details.RayActive==dxr,"DXR restored");
         ToggleDetails(); Place();
         Check(Clear() && details.StudyLayoutOK && details.AudienceMatches(false),"original model");
         ToggleDetails(); Place();
         yield return null;
+        frames.Draw();
         yield return new WaitForEndOfFrame();
         Check(details.SummerActive && details.AudienceMatches(true) && details.RayActive==dxr,"preview restored");
         var pass=details.LightPass;
@@ -157,11 +161,11 @@ public sealed partial class CourseScene
             Directory.CreateDirectory(folder);
             IEnumerator Inspect(string name)
             {
-                for(int j=0;j<40;j++) yield return null;
+                for(int j=0;j<40;j++) {yield return null; frames.Draw();}
                 yield return new WaitForEndOfFrame();
                 Check(details.SummerActive && details.LightPass==pass && details.RayActive==dxr,name);
                 if(dxr) Check(details.RayActive && CheckLightBuffer(pass,name),name+" GPU readback");
-                var image=ScreenCapture.CaptureScreenshotAsTexture();
+                var image=frames.Capture();
                 File.WriteAllBytes(Path.Combine(folder,name+".png"),image.EncodeToPNG());
                 Destroy(image);
             }
@@ -181,6 +185,7 @@ public sealed partial class CourseScene
                 yield return null;
                 Turn(new Vector2(.36f,.065f),false);
                 Place();
+                frames.Draw();
                 yield return new WaitForEndOfFrame();
             }
             Check(details.LightPass==pass && details.SummerActive,"continuous orbit");
@@ -189,7 +194,7 @@ public sealed partial class CourseScene
         IEnumerator CheckView(string label)
         {
             Place();
-            for(int frame=0;frame<(capture?32:2);frame++) yield return null;
+            for(int frame=0;frame<(capture?32:2);frame++) {yield return null; frames.Draw();}
             yield return new WaitForEndOfFrame();
             bool same=details.LightPass==pass;
             Debug.Log($"[Movement] {label} eye={cam.transform.position} preview={details.SummerActive} samePass={same}");
@@ -198,7 +203,7 @@ public sealed partial class CourseScene
             if(!capture) yield break;
             string folder=Path.Combine(dir,"Movement");
             Directory.CreateDirectory(folder);
-            var image=ScreenCapture.CaptureScreenshotAsTexture();
+            var image=frames.Capture();
             File.WriteAllBytes(Path.Combine(folder,label+".png"),image.EncodeToPNG());
             Destroy(image);
         }
@@ -228,7 +233,7 @@ public sealed partial class CourseScene
         summerRequested=true;
         Place();
         SwitchTo("10001",2);
-        Check(details && Clear(),"rain");
+        Check(details && details.ClimateActive && DisplayWeather==2 && !precipitation,"rain");
         SwitchTo("10009",0);
         yield return null;
         Check(course && FindObjectsOfType<SapporoStudy>(true).Length==0,"change course");
@@ -238,14 +243,27 @@ public sealed partial class CourseScene
         Application.Quit(failed==0?0:3);
     }
 
+    GUIStyle courseStatus;
     void OnGUI()
     {
         if(!details || testing || Time.unscaledTime>=modeExpires) return;
-        string text=weather!=0 ? "Sapporo   /   Sunny weather required" :
-            !details.SummerActive ? "Sapporo   /   Preview off" : !natural ? "Sapporo   /   Summer" :
-            !trace ? "Natural   /   DXR off" : details.RayActive ? "Natural   /   DXR on" :
-            "Natural   /   DXR unavailable";
-        GUI.Box(new Rect(Screen.width*.5f-127,Screen.height-62,254,31),text);
+        if(courseStatus==null) courseStatus=new GUIStyle(GUI.skin.box) {
+            font=UiLocale.FontFor(LabelWeight.Medium),fontSize=15,alignment=TextAnchor.MiddleCenter
+        };
+        string text;
+        if(UiLocale.Chinese)
+        {
+            string status=!trace?"关":details.RayActive?"开":"不可用";
+            text=!details.SummerActive ? "札幌   /   写实预览已关闭" : !natural ? "札幌   /   盛夏" :
+                $"{WeatherNames[DisplayWeather]}    /    0   切换天气    /    F4   光追{status}";
+        }
+        else
+        {
+            string status=!trace?"off":details.RayActive?"on":"unavailable";
+            text=!details.SummerActive ? "Sapporo   /   Preview off" : !natural ? "Sapporo   /   Summer" :
+                $"{ForecastNames[DisplayWeather]}    /    0   Weather    /    F4   DXR {status}";
+        }
+        GUI.Box(new Rect(Screen.width*.5f-179,Screen.height-67,358,35),text,courseStatus);
     }
 }
 
@@ -283,7 +301,7 @@ internal sealed partial class SapporoStudy
                 photo=new RenderTexture(panorama.descriptor)
                     {name="Kloofendal daylight",wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
                 owned.Add(photo);
-                if(photo.Create()) Graphics.Blit(hdri,photo,tone);
+                if(photo.Create()) DrawSky(hdri,photo,tone);
                 else photo=null;
             }
         }

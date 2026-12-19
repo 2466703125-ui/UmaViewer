@@ -167,11 +167,13 @@ public sealed partial class CourseScene
             },Color.white,23,false,true,trackDirections[scene.selected]);
             Label("›",272,92,44,48,32,muted);
             Label("天气",16,150,100,32,19,muted,true,true);
+            if (scene.NaturalPreview)
+                Label(UiLocale.Chinese?"按 0 切换天气":"0  /  Cycle weather",134,150,182,32,16,muted);
             for (int i=0;i<4;i++)
             {
                 int n=i;
                 Button("Weather"+n,WeatherNames[n],14+78*n,187,70,43,()=>scene.SwitchTo(scene.selected,n),
-                    scene.weather==n ? chosen : pale);
+                    scene.DisplayWeather==n ? chosen : pale);
             }
             Label("终点门",16,242,120,40,19,muted,true,true);
             bool on = scene.gateVisible;

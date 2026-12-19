@@ -1,4 +1,4 @@
-"""Build a local gallery from -venue-check, -summer-check or -natural-check captures."""
+"""Build a local gallery from the Sapporo viewer's fixed-camera captures."""
 from argparse import ArgumentParser
 from pathlib import Path
 import json
@@ -84,6 +84,30 @@ CIRCUIT = {
     "NOTE": "两版均开启 DX12 光追，使用相同天气、机位和风动相位。切换到「近景细节」查看窗中倒影、阶梯座椅与草叶。",
 }
 
+WEATHER_VIEWS = [
+    ("panorama", "看台全景", "从弯道上空看主看台、城市与山脊"),
+    ("valley", "远山", "隔着外圈树带看山体和云层"),
+    ("avenue", "街区", "从看台后侧看近郊街道和住宅"),
+    ("finish", "终点直道", "对比草坪、护栏和终点直道的光照"),
+    ("canopy", "顶棚", "从上方看屋盖和旗杆的连接处"),
+    ("arcade", "看台背面", "对比入口雨棚、背墙和屋顶"),
+    ("annex", "东侧配楼", "观察侧墙、窗带和屋顶"),
+    ("terrace", "入口树列", "树冠、铺地和入口花坛"),
+    ("rail", "护栏近景", "沿着跑道看草叶和雨雪"),
+]
+
+WEATHER = {
+    **VENUE,
+    "MODE": "weather",
+    "TITLE": "札幌竞马场 · 四种天气实机对照",
+    "HEADING": "札幌 · 城市与天气",
+    "NAV": '<nav id="weather" aria-label="天气">'
+           '<button>晴天</button><button>阴天</button><button>雨天</button><button>雪天</button></nav>',
+    "OLD": "雪天",
+    "NEW": "晴天",
+    "NOTE": "独立预览版中按 0 轮换天气，按 Ctrl + Alt + 1 至 9 前往对应机位。远处的楼群和山脊为简化示意。",
+}
+
 HTML = """<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -124,6 +148,11 @@ a{color:#bce795}
 .natural #left{background:#161d18e6}.natural #shot:focus-within{outline-color:#e9d1a1}
 .natural #help{display:none}.natural footer{margin:9px 0}
 #sources{display:flex;gap:14px;font-size:13px}
+.weather{background:linear-gradient(150deg,#182839,#0a141d 70%);min-height:100vh;color:#f1f6fa}
+.weather button{background:#263c50;color:#e6f0fa}.weather button:hover{background:#35536a}
+.weather button[aria-pressed=true],.weather #right{background:#abe6ff;color:#10273a}
+.weather #weather button{min-width:70px}.weather a,.weather small{color:#a9d8ef}.weather p{color:#b2c6d1}
+.weather #singleLeft,.weather #singleRight{display:none}
 @media(max-width:720px){body{font-size:13px}h1{font-size:21px}#tabs button{flex-basis:18%;font-size:13px}button{padding:6px 8px}}
 @media(max-width:720px){.summer #tabs button{flex-basis:30%}.summer footer nav{width:100%}.summer footer button{flex:1}
  .summer header>small{display:none}span{font-size:11px;top:6px;left:6px;padding:4px 6px}#right{right:6px}}
@@ -148,6 +177,16 @@ __LINKS__</footer>
 const shots=__SHOTS__, $=id=>document.getElementById(id), range=$('split')
 const firstKey=__FIRST__, groupSize=10-firstKey, grouped=shots.length>groupSize
 let active=0, pairing=0
+const weather=$('weather')
+function forecast(i){
+ pairing=i
+ const buttons=weather.children
+ for(let b=0;b<4;b++) buttons[b].setAttribute('aria-pressed',b===i)
+ $('old').alt=$('left').textContent=buttons[i?0:3].textContent
+ $('fresh').alt=$('right').textContent=buttons[i].textContent
+ view(active)
+ cut(0)
+}
 function compare(index){
  pairing=index
  for(let j=0;j<3;j++) $('pairs').children[j].setAttribute('aria-pressed',index===j)
@@ -164,15 +203,18 @@ function cut(v){
  const limit=range.offsetWidth<500?32:16
  $('left').hidden=v<limit
  $('right').hidden=v>100-limit
+ if(weather) $('half').textContent=v>0?'查看整幅':'与'+$('left').textContent+'对比'
 }
 function view(i){
  active=(i+shots.length)%shots.length
  const offset=active-active%groupSize
  const [name,desc,a,b,large,material]=shots[active]
- const left=pairing===2?material:a, right=pairing===1?material:b
+ const left=weather?shots[active][pairing?2:5]:pairing===2?material:a
+ const right=weather?shots[active][2+pairing]:pairing===1?material:b
  $('old').src=left
  $('fresh').src=right
- if(material){
+ if(weather) $('original').href=right
+ else if(material){
   $('sourceLeft').href=left
   $('sourceRight').href=right
  }else $('original').href=large
@@ -208,19 +250,25 @@ range.onpointerdown=e=>{
 range.onpointermove=e=>{if(range.hasPointerCapture(e.pointerId))drag(e)}
 window.onkeydown=e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
+ if(weather&&e.key==='0')forecast((pairing+1)%4)
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();view(active+(e.key==='ArrowLeft'?-1:1))}
  if(/^[1-9]$/.test(e.key)&&Number(e.key)>=firstKey)view(active-active%groupSize+Number(e.key)-firstKey)
 }
-if(shots[0][5]){compare(0);cut(50)}
+if(weather){
+ Array.from(weather.children).forEach((b,i)=>b.onclick=()=>forecast(i))
+ forecast(0)
+}else if(shots[0][5]){compare(0);cut(50)}
 else{view(grouped?groupSize:0);cut(34)}
 </script></body></html>"""
 
 
-def build(folder, output, summer=False, natural=False, circuit=None):
+def build(folder, output, summer=False, natural=False, circuit=None, weather=False):
     shots = []
     modes = ("old", "new", "material") if natural else ("old", "new")
     settings = NATURAL if natural else SUMMER if summer else VENUE
     views = SUMMER_VIEWS if summer or natural else VIEWS
+    if weather:
+        settings, views, modes = WEATHER, WEATHER_VIEWS, ("clear", "overcast", "rain", "snow")
     if circuit:
         settings = CIRCUIT
         views = [("glass", "窗边席", "窗框、看台倒影与座椅"),
@@ -238,13 +286,18 @@ def build(folder, output, summer=False, natural=False, circuit=None):
         shapes = [struct.unpack(">II", image[16:24]) for image in data]
         if len(set(shapes)) != 1 or len(set(data)) != len(data):
             raise ValueError(f"Invalid comparison for {key}")
-        large = folder.parent / "QHD" / images[1].name
-        images.insert(2, large if not natural and not circuit and large.exists() else images[1])
+        if not weather:
+            large = folder.parent / "QHD" / images[1].name
+            images.insert(2, large if not natural and not circuit and large.exists() else images[1])
         shots.append([label, desc, *(Path(os.path.relpath(p, output.parent)).as_posix() for p in images)])
     encoded = json.dumps(shots, ensure_ascii=False).replace("<", r"\u003c")
     links = ('<div id="sources"><a id="sourceLeft" target="_blank" rel="noopener">左侧原图</a>'
              '<a id="sourceRight" target="_blank" rel="noopener">右侧原图</a></div>')
     page = HTML.replace("__LINKS__", links if natural else "")
+    if weather:
+        page = page.replace('onclick="cut(50)"', 'id="half" onclick="cut(range.value>0?0:50)"')
+        page = page.replace("左右拖动分隔线比较两版。", "点选天气，或按 0 轮换。左右拖动图片对比。")
+        page = page.replace("查看__NEW__原图", "查看当前原图")
     if circuit:
         page = page.replace("cut(34)", "cut(50)").replace("按 __FIRST__ 至 9 直接选择", "按 1 至 9 选择本页机位")
     for key, value in settings.items():
@@ -258,7 +311,8 @@ if __name__ == "__main__":
     mode.add_argument("--summer", action="store_true", help="compare six -summer-check views")
     mode.add_argument("--natural", action="store_true", help="compare six -natural-check triplets")
     mode.add_argument("--circuit", type=Path, metavar="BEFORE", help="compare two -natural-check -circuit-shots runs")
+    mode.add_argument("--weather", action="store_true", help="compare -weather-check -weather-shots forecasts")
     parser.add_argument("captures", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    build(args.captures, args.output, args.summer, args.natural, args.circuit)
+    build(args.captures, args.output, args.summer, args.natural, args.circuit, args.weather)

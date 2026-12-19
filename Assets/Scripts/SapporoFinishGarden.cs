@@ -121,8 +121,151 @@ internal sealed partial class SapporoStudy
             }
         }
         Flush(summer,"Club • summer pennants",FinishPaint(1));
+        CloseClubExterior();
         ClubStructure(left,bay);
         ClubSeating(left,bay);
+    }
+
+    // base04 only models the race-facing elevations of several buildings.
+    // Back the original faces from inside, leaving the logo and entrances in place.
+    void CloseClubExterior()
+    {
+        const int wall=0xb7b5ad, roof=0xaeb8b9, edge=0xe0dfd7, rim=0x67757b, pane=0x456274;
+        const float mid=29.38f, pitch=11.17f;
+        void Block(float x0,float x1,float z0,float z1,float low,float high,int tint)
+        {
+            Slab((x0+x1)*.5f,(low+high)*.5f,(z0+z1)*.5f,x1-x0,high-low,z1-z0,tint);
+        }
+
+        // The leading fascia ends at z=144.775. Overlap both it and the older
+        // plant deck starting at z=175.50. The lower soffit stays open to the track.
+        Block(-49.32f,108.08f,144.65f,175.76f,28.35f,28.606f,roof);
+        Block(107.45f,108.08f,175.47f,194.5f,28.16f,28.78f,roof);
+        Block(-49.28f,108.04f,165.28f,166.68f,-3.66f,-.086f,0x918e85);
+        Block(-49.21f,107.97f,165.32f,189.72f,-.15f,28.41f,wall);
+        Block(-49.21f,107.97f,156.96f,165.44f,23.25f,28.4f,0x78878b);
+        for(int sign=-1;sign<=1;sign+=2)
+        {
+            float x=mid+78.65f*sign;
+            // Close the triangular cheek between the raked soffit and flat roof.
+            int k=points.Count;
+            foreach(var yz in new[]{new Vector2(28.48f,144.73f),new Vector2(27.23f,145.56f),
+                new Vector2(25.47f,153),new Vector2(25.47f,157.18f),new Vector2(28.48f,157.18f)})
+                Push(new V(x,yz.x,yz.y),sign*V.right,RGB(0xc5c9c6));
+            Tri(k,k+1,k+2); Tri(k,k+2,k+3); Tri(k,k+3,k+4);
+            Slab(x,28.686f,169.4f,.23f,.32f,49.43f,edge);
+            Slab(x,28.861f,169.4f,.31f,.079f,49.49f,rim);
+        }
+        // The four rear window strips step out at different depths. The
+        // infill is set back from their existing glass and metal trim.
+        for(int i=0;i<4;i++)
+        {
+            float y=5.08f+i*6.08f, z=189.93f+i*1.37f;
+            Block(-49.18f,107.94f,189.64f,z+.319f,y-.19f,Min(28.45f,y+5.91f),0xa8a59e);
+            Slab(mid,y+4.01f,z+.4f,157.25f,.19f,.462f,edge);
+            for(int b=0;b<=14;b++)
+                Slab(-48.81f+b*pitch,y+1.94f,z+.464f,.234f,3.89f,.486f,rim);
+        }
+        Slab(mid,28.85f,194.36f,157.42f,.22f,.41f,edge);
+        Slab(mid,28.635f,175.43f,157.3f,.131f,.33f,rim);
+        for(int i=0;i<14;i++)
+        {
+            float x=-48.81f+(i+.5f)*pitch;
+            // Shallow folded sheet joints flank the existing larger roof ribs.
+            for(int j=-2;j<=2;j++)
+                if(j!=0) Slab(x+j*pitch*.2f,28.635f,160.1f,.057f,.068f,30.56f,0x8e999b);
+            if(i%2==0) continue;
+            Slab(x,28.786f,169,6.44f,.378f,2.47f,rim);
+            for(int j=-2;j<=2;j++)
+                Slab(x+1.24f*j,29.014f,169,1.165f,.094f,2.22f,0x748e95);
+        }
+
+        // Stepped east annex. Its lower front, upper tower and rear wing have
+        // three distinct eaves. Avoid covering the street-level entry canopy.
+        Block(109.2f,170.2f,140.23f,192.4f,-3.66f,-.072f,0x918e85);
+        Block(119.95f,132.2f,143.33f,155.84f,-.12f,12.57f,wall);
+        Block(116.36f,132.2f,155.78f,173.81f,-.12f,12.57f,wall);
+        Block(118.72f,132.2f,155.78f,173.68f,12.5f,22.65f,wall);
+        Block(116.29f,118.66f,155.71f,173.68f,12.54f,12.71f,roof);
+        Block(116.36f,132.2f,173.56f,187.37f,-.12f,20.96f,wall);
+        Block(116.29f,132.27f,187.22f,187.49f,-.12f,21.04f,wall);
+        // Second building has a front balcony and an exposed stair on the
+        // west, so the backing stops behind its original facade at z=144.61.
+        Block(141.66f,166.54f,144.68f,158.67f,-.12f,18.29f,0xafada5);
+        Block(141.66f,166.61f,142.94f,159.74f,18.24f,19.77f,wall);
+        Block(141.66f,166.61f,158.53f,158.79f,-.12f,18.3f,wall);
+        // The small utility building in the same mesh also lacked its back.
+        Block(194.9f,205.51f,186.69f,209.7f,-3.66f,-.067f,0x938f84);
+        Block(195.79f,204.63f,187.44f,208.78f,-.12f,6.14f,wall);
+
+        void Cap(float a,float b,float front,float back,float y)
+        {
+            float x=(a+b)*.5f, z=(front+back)*.5f;
+            Slab(x,y,z,b-a+.25f,.2f,back-front+.25f,roof);
+            for(int s=-1;s<=1;s+=2)
+            {
+                Slab(x,y+.19f,z+s*(back-front)*.5f,b-a+.24f,.25f,.18f,edge);
+                Slab(x+s*(b-a)*.5f,y+.19f,z,.18f,.25f,back-front,edge);
+            }
+            Slab(x,y+.326f,z,3.36f,.46f,1.97f,rim);
+            for(int i=-2;i<=2;i++) Slab(x+i*.622f,y+.58f,z,.446f,.064f,1.79f,edge);
+        }
+        Cap(119.88f,132.27f,143.26f,155.71f,12.65f);
+        Cap(118.65f,132.27f,155.71f,173.68f,22.72f);
+        Cap(116.29f,132.27f,173.68f,187.37f,21);
+        Cap(141.66f,166.61f,142.9f,159.78f,19.84f);
+        Cap(195.72f,204.7f,187.37f,208.79f,6.21f);
+
+        void RearWindows(float a,float b,float z,int bays,float y)
+        {
+            float dx=(b-a)/bays;
+            Slab((a+b)*.5f,y-.98f,z+.124f,b-a+.17f,.143f,.26f,edge);
+            for(int i=0;i<bays;i++)
+            {
+                float x=a+(i+.5f)*dx;
+                Slab(x,y,z+.056f,dx-.57f,1.81f,.137f,rim);
+                Slab(x,y,z+.117f,dx-.74f,1.64f,.086f,pane);
+                Slab(x,y,z+.163f,.064f,1.74f,.066f,edge);
+            }
+        }
+        for(int i=0;i<5;i++) RearWindows(116.57f,131.99f,187.49f,4,2.2f+3.95f*i);
+        for(int i=0;i<3;i++)
+        {
+            float y=3.16f+5.92f*i;
+            RearWindows(141.96f,166.31f,158.79f,6,y);
+            // The stair climbs beside the blank end; keep the lower landing free.
+            Slab(141.59f,y+1.94f,151.64f,.19f,.21f,14.03f,edge);
+            for(int j=0;j<4;j++)
+                Slab(141.603f,y,146.38f+j*3.47f,.146f,1.87f,2.49f,pane);
+        }
+        RearWindows(195.95f,204.47f,208.78f,3,2.69f);
+        // Carry a continuous pedestrian apron under the rear doors, over the
+        // original seam between the game terrain and the edge of the city.
+        Block(-49.46f,108.23f,190,207.3f,-.13f,.065f,0xa6a195);
+        Block(-49.46f,108.23f,207.3f,219.3f,-.17f,.012f,0x676c6b);
+        Block(-49.46f,108.23f,207.12f,207.38f,.012f,.126f,0xddddce);
+        for(int i=0;i<14;i++)
+        {
+            float x=-48.81f+(i+.5f)*pitch;
+            Slab(x,.073f,199.1f,.083f,.014f,15.77f,0x817e78);
+            Slab(x,.021f,213.18f,4.89f,.017f,.16f,Ivory);
+            if(i==3 || i==10)
+            {
+                for(int j=0;j<11;j++) Slab(x,.026f,208.16f+j,5.67f,.021f,.48f,0xe7e8d7);
+                continue;
+            }
+            // Street lamps, low planting beds and short seats on the plaza.
+            Slab(x,.26f,203.7f,6.59f,.52f,1.71f,rim);
+            Slab(x,.53f,203.7f,6.68f,.09f,1.8f,edge);
+            Slab(x,.775f,203.7f,6.24f,.4f,1.42f,0x487042);
+            Slab(x,.34f,202.62f,4.92f,.24f,.45f,0x9d643f);
+            if(i%2!=0) continue;
+            float pole=x+4.18f;
+            Slab(pole,2.38f,205.76f,.143f,4.72f,.143f,0x475260);
+            Slab(pole,4.76f,205.76f,1.81f,.14f,.39f,rim);
+            Slab(pole,4.67f,205.76f,1.59f,.08f,.34f,0xffefd9);
+        }
+        Flush(summer,"Club • roof and annex enclosures",Paint(8,0xffffff,.68f));
     }
 
     void ClubStructure(float left,float bay)

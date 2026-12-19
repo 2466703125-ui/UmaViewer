@@ -1,6 +1,6 @@
 Shader "Course/SapporoSummerTrim"
 {
-    Properties { _Sky("Sky",2D)="white"{} _Style ("Style",Float)=0 }
+    Properties { _Sky("Sky",2D)="white"{} _Style ("Style",Float)=0 _CloudNoise("Cloud noise",3D)="white"{} }
     SubShader
     {
         Tags { "Queue"="Geometry+10" }
@@ -15,6 +15,8 @@ Shader "Course/SapporoSummerTrim"
             #include "../../ThirdParty/Sapporo/SimplexNoise2D.hlsl"
             sampler2D _Sky;
             float _Style,_SapporoNatural;
+            #include "WeatherSurface.hlsl"
+            #include "ForecastSky.hlsl"
             struct Data {float4 pos:SV_POSITION;float3 world:TEXCOORD0;float2 uv:TEXCOORD1;float3 n:TEXCOORD2;float canopy:TEXCOORD3;float3 tint:COLOR;};
             Data vert(appdata_full v)
             {
@@ -55,6 +57,22 @@ Shader "Course/SapporoSummerTrim"
                 q+=dot(q,q.yzx+19.19);
                 return frac((q.x+q.y)*q.z)-.5;
             }
+            // The windows face -Z. Keep droplets in facade metres so a wider
+            // pane has more beads, not larger ones. The tail is above the bead.
+            float3 glassDrops(float2 p)
+            {
+                float fade=1-smoothstep(.0018,.009,length(fwidth(p)));
+                float2 q=p*float2(29,6.4);
+                float3 column=dropSeed(float2(floor(q.x),91));
+                q.y+=column.y+_SapporoWeather.w*(.31+1.07*column.x);
+                float3 seed=dropSeed(floor(q));
+                float2 d=frac(q)-.5;
+                d.x-=.61*(seed.x-.5)+.046*sin(p.y*39+column.z*11);
+                float2 bulb=d*float2(1,2.74);
+                float drop=1-smoothstep(.041,.085+.043*seed.y,length(bulb));
+                float trail=(1-smoothstep(.014,.048,abs(d.x)))*saturate(d.y*17)*(1-smoothstep(.1,.48,d.y));
+                return float3(bulb*drop,.29*drop+.16*trail)*fade;
+            }
             float3 structure(Data i,float3 n,float3 v,float3 sun)
             {
                 float3 base=i.tint;
@@ -87,7 +105,22 @@ Shader "Course/SapporoSummerTrim"
                 float3 fill=lerp(float3(.43,.445,.45),float3(.73,.79,.86),n.y*.5+.5);
                 float opening=saturate((166-i.world.z)*.085);
                 float3 lit=fill*lerp(.72,1,opening)+float3(.31,.28,.23)*diffuse;
-                return base*lit+.42*spec*(1-rough);
+                float3 weather=courseWeather();
+                lit=lerp(lit,fill*(1+.11*opening),weather.x*.64);
+                float3 col=base*lit+.42*spec*(1-rough)*(1-.61*weather.x);
+                if(weather.y>0 || weather.z>0)
+                {
+                    float exposure=skyOpening(i.world);
+                    if(weather.y>0)
+                        col=rainFilm(col,n,v,.78*exposure,0,i.world.xz);
+                    if(weather.z>0)
+                    {
+                        float drift=SimplexNoise(plane*2.98);
+                        float cap=smoothstep(.29,.88,n.y+.19*drift);
+                        col=snowLayer(col,.79*cap*exposure,drift,.68+.32*opening);
+                    }
+                }
+                return col;
             }
             float4 frag(Data i):SV_Target
             {
@@ -96,15 +129,22 @@ Shader "Course/SapporoSummerTrim"
                 float3 n=normalize(i.n);
                 if(dot(v,n)<0)n=-n;
                 float3 col=i.tint;
+                float3 weather=courseWeather();
                 if(_Style>=4) return float4(structure(i,n,v,l),1);
                 if(_Style==0)
                 {
+                    float3 drops=0;
                     if(_SapporoNatural>.5)
                     {
                         // Small changes of slope from pane to pane break up the sky reflection.
                         float2 bow=(i.uv-.5)*.031;
                         bow+=float2(.14,-.062)*(i.tint.g-.27);
                         n=normalize(n+float3(bow,0));
+                        if(weather.y>0)
+                        {
+                            drops=glassDrops(i.world.xy)*weather.y*(.47+.53*skyOpening(i.world));
+                            n=normalize(n+float3(drops.xy,0));
+                        }
                     }
                     float3 ray=reflect(-v,n);
                     float2 uv=float2(atan2(ray.x,ray.z)*.15915494+.5+(_SapporoNatural>.5?0:_Time.y*.00028),asin(saturate(ray.y))*.63662);
@@ -112,6 +152,7 @@ Shader "Course/SapporoSummerTrim"
                     float fresnel=1-saturate(dot(n,v));
                     if(_SapporoNatural>.5)
                     {
+                        clouds=forecastSky(ray,clouds);
                         float3 reflected=lerp(float3(.255,.343,.226),clouds,smoothstep(-.09,.065,ray.y));
                         float2 edge=min(i.uv,1-i.uv);
                         float seal=smoothstep(.003,.034,min(edge.x,edge.y));
@@ -125,6 +166,13 @@ Shader "Course/SapporoSummerTrim"
                         inside+=float3(.22,.19,.125)*blind*smoothstep(.203,.34,i.tint.g);
                         col=sqrt(lerp(inside*inside,reflected*reflected,f));
                         col*=lerp(.64,1,seal)*(1-.19*overhang);
+                        col+=drops.z*float3(.55,.64,.69)-drops.y;
+                        if(weather.z>0)
+                        {
+                            float drift=SimplexNoise(i.world.xy*3.2);
+                            float frost=1-smoothstep(.003,.036+.017*drift,i.uv.y);
+                            col=snowLayer(col,frost*.44,drift,.64);
+                        }
                     }
                     else
                     {
@@ -144,7 +192,7 @@ Shader "Course/SapporoSummerTrim"
                     if(_SapporoNatural>.5)
                     {
                         float3 fold=normalize(cross(ddy(i.world),ddx(i.world)));
-                        col*=.69+.34*abs(dot(fold,l));
+                        col*=lerp(.69+.34*abs(dot(fold,l)),.827,weather.x)*(1-.16*weather.y);
                     }
                     else col*=.86+.18*sin(i.world.x*3.4-_Time.y*4.6+i.world.y);
                 }
@@ -157,6 +205,8 @@ Shader "Course/SapporoSummerTrim"
                         float openSky=saturate(.19+.68*smoothstep(3.5,9.5,i.world.y)+.32*i.canopy);
                         float sun=openSky*(.18+.82*saturate(face));
                         float back=pow(saturate(dot(-v,l)),3)*openSky*(.4+.6*saturate(-face));
+                        sun=lerp(sun,.51*openSky,weather.x*.69);
+                        back*=1-.72*weather.x;
                         // Preserve the leaf-local signed width and root-to-tip
                         // coordinates. Fade the vein detail before it aliases.
                         float width=abs(i.uv.x);
@@ -171,6 +221,16 @@ Shader "Course/SapporoSummerTrim"
                         col+=i.tint*float3(.52,.368,.064)*back*thin;
                         col+=float3(.128,.105,.045)*vein*(.4+.6*openSky);
                         col+=.065*sun*pow(saturate(dot(n,normalize(v+l))),16);
+                        if(weather.y>0)
+                            col=rainFilm(col,n,v,.34+.46*openSky,0,i.world.xz);
+                        if(weather.z>0)
+                        {
+                            // Canopy follows each branch before wind deformation.
+                            float cap=smoothstep(.17,.87,normalize(i.n).y+.31*i.canopy);
+                            float cover=cap*(.24+.59*openSky)*(.78+.22*thin);
+                            col*=lerp(1,float3(1.14,.83,.89),weather.z);
+                            col=snowLayer(col,cover,i.canopy,.32+.64*openSky);
+                        }
                     }
                     else
                     {

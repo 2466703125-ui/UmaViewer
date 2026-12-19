@@ -34,6 +34,7 @@ Shader "Course/SapporoStudy"
             sampler2D _Albedo,_Bump,_Rough,_Shade;
             float4 _Paint,_Shade_TexelSize;
             float _Kind,_Sun,_Summer,_SapporoNatural;
+            #include "WeatherSurface.hlsl"
             struct Data {float4 pos:SV_POSITION; float3 w:TEXCOORD0; float3 n:TEXCOORD1; float2 uv:TEXCOORD2; float4 col:COLOR;};
             Data vert(appdata_full v)
             {
@@ -232,7 +233,8 @@ Shader "Course/SapporoStudy"
                         color*=float3(.88,.89,.93)*(1+.097*ring+.087*powder);
                     }
                 }
-                float sun=shade(i.w)*_Sun;
+                float exposure=shade(i.w);
+                float sun=exposure*_Sun;
                 float nl=saturate(dot(N,L));
                 if(_Kind==5 || _Kind==6 || (_Kind==13 && i.col.a<.999)) nl=.47+.53*abs(dot(N,L));
                 float3 transmitted=0;
@@ -264,6 +266,13 @@ Shader "Course/SapporoStudy"
                                 *back*thinness*(1-2.6*vein);
                     rough=lerp(1,lerp(.76,.56,leaf),thinness);
                 }
+                float3 weather=courseWeather();
+                float opening=1;
+                if(weather.y>0 || weather.z>0)
+                {
+                    opening=skyOpening(i.w);
+                    rough=lerp(rough,max(.26,rough*.68),opening*weather.y);
+                }
                 float3 H=normalize(V+L);
                 float nv=max(.03,dot(N,V)), nh=saturate(dot(N,H));
                 float r2=pow(rough,4), d=nh*nh*(r2-1)+1;
@@ -271,6 +280,9 @@ Shader "Course/SapporoStudy"
                 float F=.04+.96*pow(1-saturate(dot(V,H)),5);
                 float spec=F*r2/(4*d*d*(nv*(1-k)+k)*(nl*(1-k)+k));
                 float3 sky=lerp(float3(.19,.159,.116),float3(.247,.278,.334),.5+.5*N.y);
+                // Move light from the directional lobe to the whole sky under cloud.
+                sun*=1-.55*weather.x;
+                sky+=float3(.134,.154,.168)*weather.x*saturate(.72+.35*N.y);
                 if(_Kind==3 && _Center.x<0)
                 {
                     float2 p=i.w.xz;
@@ -308,8 +320,45 @@ Shader "Course/SapporoStudy"
                         rgb+=env*(.044+.24*pow(1-saturate(nv),3))*(.34+.66*sun);
                     }
                 }
+                float3 display=sqrt(saturate(rgb));
+                if(weather.y>0 || weather.z>0)
+                {
+                    bool foliage=_Kind==5 || _Kind==6 || (_Kind==13 && i.col.a<.999);
+                    bool pavingStone=_Kind==4 || _Kind==9 || _Kind==10 || _Kind==11;
+                    // On thin leaves the top remains the top even when seen from below.
+                    float up=_Kind>=12?N.y:normalize(i.n).y;
+                    float2 p=i.w.xz+float2(.47,.31)*i.w.y;
+                    float footprint=length(fwidth(p));
+                    float patch=(softNoise(p*2.63)-.5)*(1-smoothstep(.09,.29,footprint));
+                    if(weather.y>0)
+                    {
+                        float wet=opening*(foliage?.68:.92)*saturate(.76+.34*up+.18*patch);
+                        float pool=0;
+                        if(pavingStone)
+                        {
+                            float basin=softNoise(p*.66)+.41*patch;
+                            pool=smoothstep(.52,.86,basin)*smoothstep(.88,1,up)*opening;
+                        }
+                        display=rainFilm(display,N,V,wet,pool,i.w.xz);
+                    }
+                    if(weather.z>0)
+                    {
+                        float powder=softNoise(p*11.2)-.5;
+                        float drift=patch+.54*powder*(1-smoothstep(.024,.12,footprint));
+                        float cap=smoothstep(.24,.84,up+.42*drift);
+                        float weight=foliage?.69:(pavingStone?.48:.85);
+                        if(foliage)
+                        {
+                            // Let small patches of green show through on the top of a hedge.
+                            weight*=saturate(.81+.45*drift+.27*exposure);
+                            display*=lerp(1,float3(1.14,.83,.89),weather.z);
+                        }
+                        float cover=cap*weight*opening*(.78+.22*exposure);
+                        display=snowLayer(display,cover,drift,.39+.37*exposure+.24*up);
+                    }
+                }
                 float haze=.39*smoothstep(76,750,length(_WorldSpaceCameraPos-i.w));
-                return float4(lerp(sqrt(saturate(rgb)),float3(.65,.76,.84),haze),opacity);
+                return float4(lerp(display,float3(.65,.76,.84),haze),opacity);
             }
             ENDCG
         }

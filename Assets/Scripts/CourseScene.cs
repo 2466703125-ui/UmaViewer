@@ -85,24 +85,29 @@ public sealed partial class CourseScene : MonoBehaviour
         int index = Array.IndexOf(args,"-course");
         if (panelTest || index >= 0) panel.Show();
         int liveTest = Array.IndexOf(args, "-live-test");
-        natural=trace=args.Contains("-sapporo-natural") || args.Contains("-natural-check");
+        bool climateCheck=args.Contains("-weather-check");
+        natural=trace=climateCheck || args.Contains("-sapporo-natural") || args.Contains("-natural-check");
         if(natural || args.Contains("-sapporo-hd") || args.Contains("-summer-check"))
         {
             summerTour=studyMode=true;
             emptyStands=true;
             gateVisible=true;
-            if(args.Contains("-summer-check") || args.Contains("-natural-check"))
+            if(climateCheck || args.Contains("-summer-check") || args.Contains("-natural-check"))
             {
                 testing=true;
                 Debug.unityLogger.logEnabled=true;
-                StartCoroutine(natural?CheckNatural():CheckSummer());
+                StartCoroutine(climateCheck?CheckWeather():natural?CheckNatural():CheckSummer());
             }
             else
             {
                 if(natural) modeExpires=Time.unscaledTime+6;
                 summerRequested=true;
                 SwitchTo("10001",0);
-                if(course) SummerView(0);
+                if(course)
+                {
+                    if(natural) WeatherView(0);
+                    else SummerView(0);
+                }
             }
         }
         else if(args.Contains("-study-check") || args.Contains("-venue-check"))
@@ -186,7 +191,24 @@ public sealed partial class CourseScene : MonoBehaviour
     void SwitchTo(string id, int nextWeather)
     {
         if (!Courses.ContainsKey(id)) return;
-        if (course && selected == id && weather == nextWeather) return;
+        // The natural renderer owns precipitation, surface response and sky.
+        // Keep the daylight geometry resident when changing only its weather.
+        bool forecast=id=="10001" && natural && detailed && studyMode && summerRequested;
+        if(forecast)
+        {
+            previewWeather=nextWeather;
+            nextWeather=0;
+        }
+        if (course && selected == id && weather == nextWeather)
+        {
+            if(forecast)
+            {
+                Place();
+                panel.Refresh();
+                modeExpires=Time.unscaledTime+3;
+            }
+            return;
+        }
         bool preserve = course && selected == id;
         var view = (focus, yaw, pitch, radius);
         Close();
@@ -371,19 +393,30 @@ public sealed partial class CourseScene : MonoBehaviour
 
     void Place()
     {
+        if (NaturalPreview && weather!=0)
+        {
+            // Entering from a stock rain/snow scene requires removing its
+            // baked seasonal textures and particle prefabs exactly once.
+            SwitchTo(selected,weather);
+            return;
+        }
         var rot = Quaternion.Euler(pitch,yaw,0);
         cam.transform.SetPositionAndRotation(focus - rot * Vector3.forward * radius,rot);
         if (precipitation) precipitation.transform.position = cam.transform.position;
         bool trackside = cam.transform.position.y < 230 && cam.transform.position.magnitude < 700;
         if(details)
         {
-            details.SetAerial(!trackside);
-            details.SetSummer(summerRequested && weather==0,cam,sky,!natural?0:trace?2:1);
+            details.SetSummer(summerRequested && weather==0,cam,sky,!natural?0:trace?2:1,previewWeather);
+            details.SetAerial(!trackside && !details.ClimateActive);
+            float clip=details.ClimateActive?9200:5000;
+            if(cam.farClipPlane!=clip) cam.farClipPlane=clip;
         }
-        if (sky.activeSelf != trackside)
+        if (sky.activeSelf != trackside) sky.SetActive(trackside);
+        bool flatsVisible=trackside && !(details && details.ClimateActive);
+        if (flatsShown!=flatsVisible)
         {
-            sky.SetActive(trackside);
-            foreach (var flat in horizon) flat.forceRenderingOff = !trackside;
+            foreach (var flat in horizon) flat.forceRenderingOff = !flatsVisible;
+            flatsShown=flatsVisible;
         }
     }
 
@@ -399,6 +432,7 @@ public sealed partial class CourseScene : MonoBehaviour
     {
         detailed = !detailed;
         details.gameObject.SetActive(detailed);
+        Place();
         panel.Refresh();
     }
 
@@ -430,6 +464,11 @@ public sealed partial class CourseScene : MonoBehaviour
         {
             if (Input.GetKeyDown(KeyCode.F8)) ToggleDetails();
             SetLightingMode();
+            if(NaturalPreview && (Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0)))
+            {
+                bool backwards=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                SwitchTo(selected,(previewWeather+(backwards?3:1))%4);
+            }
             if(Input.GetKeyDown(KeyCode.F5))
             {
                 bool enable=!details.SummerActive;
@@ -447,6 +486,7 @@ public sealed partial class CourseScene : MonoBehaviour
                 }
                 summerRequested=enable;
                 Place();
+                panel.Refresh();
             }
             if(Input.GetKeyDown(KeyCode.F10))
             {
@@ -459,12 +499,18 @@ public sealed partial class CourseScene : MonoBehaviour
                 if(!detailed) ToggleDetails();
                 details.SetStudy(!details.StudyActive);
                 studyMode=details.StudyActive;
+                panel.Refresh();
             }
             if(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))
             {
                 int page=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)?9:0;
-                for(int i=0;i<9 && page+i<StudyViews.Length;i++)
-                    if(Input.GetKeyDown(KeyCode.Alpha1+i)) StudyView(page+i);
+                bool scenery=NaturalPreview && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl));
+                for(int i=0;i<9;i++)
+                {
+                    if(!Input.GetKeyDown(KeyCode.Alpha1+i)) continue;
+                    if(scenery) WeatherView(i);
+                    else if(page+i<StudyViews.Length) StudyView(page+i);
+                }
             }
             else
             {
@@ -514,6 +560,7 @@ public sealed partial class CourseScene : MonoBehaviour
         startEntry = null;
         gateEntry = null;
         horizon = null;
+        flatsShown=true;
         sky = null;
         foreach (var mat in copies.Values) Destroy(mat);
         copies.Clear();

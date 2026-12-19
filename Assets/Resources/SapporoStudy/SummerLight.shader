@@ -3,6 +3,7 @@ Shader "Course/SapporoSummerLight"
     Properties
     {
         _Sky ("Sky",2D)="white"{}
+        _CloudNoise ("Cloud noise",3D)="white"{}
         _RayLight ("Sun and sky",2D)="white"{}
         _Indirect ("Diffuse bounce and window reflection",2D)="black"{}
     }
@@ -20,6 +21,8 @@ Shader "Course/SapporoSummerLight"
             sampler2D _CameraOpaqueTexture, _Sky, _RayLight, _Indirect;
             float4 _RayLight_TexelSize;
             float _SapporoNatural,_Trace,_MistScale;
+            float4 _SapporoWeather;
+            #include "ForecastSky.hlsl"
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float3 _Right,_Up,_Forward;
             struct Data {float4 pos:SV_POSITION; float4 screen:TEXCOORD0; float3 ray:TEXCOORD1;};
@@ -36,11 +39,7 @@ Shader "Course/SapporoSummerLight"
                 float2 uv=float2(atan2(dir.x,dir.z)*.15915494+.5+(_SapporoNatural>.5?0:_Time.y*.00028),
                     asin(max(.001,dir.y))*.63661977);
                 float3 clouds=tex2Dlod(_Sky,float4(uv,0,0)).rgb;
-                if(_SapporoNatural>.5)
-                {
-                    float blue=smoothstep(.028,.26,clouds.b-clouds.r);
-                    clouds*=lerp(float3(.998,.994,.985),float3(.76,.906,1.04),blue);
-                }
+                if(_SapporoNatural>.5) clouds=forecastSky(dir,clouds);
                 return clouds;
             }
             float depthAt(float2 uv)
@@ -79,7 +78,7 @@ Shader "Course/SapporoSummerLight"
                 return lerp(1,value/max(.001,weight),strength);
             }
 
-            float3 natural(float3 base, float2 uv, float z, float range, float glare)
+            float3 natural(float3 base, float2 uv, float z, float range, float glare, float3 dir)
             {
                 float4 radiance;
                 float3 visibility=lighting(uv,range,radiance);
@@ -92,12 +91,16 @@ Shader "Course/SapporoSummerLight"
                 float3 direct=float3(.64,.50,.37)*sun;
                 float3 light=(fill+direct)*lerp(.61,1,bounce);
                 if(_Trace<.5) light=float3(1.09,1.035,.987);
+                float3 weather=_SapporoWeather.xyz;
+                float3 diffuse=float3(.815,.865,.935)*lerp(.68,1,bounce);
+                diffuse*=1-.289*weather.y+.075*weather.z;
+                light=lerp(light,diffuse,.91*weather.x);
                 float mirror=smoothstep(.25,.88,radiance.a);
-                col*=light+1.14*radiance.rgb*(1-mirror);
-                float3 reflected=radiance.rgb*float3(.61,.76,.91);
+                col*=light+(1.14-.69*weather.x)*radiance.rgb*(1-mirror);
+                float3 reflected=radiance.rgb*float3(.61,.76,.91)*(1-.32*weather.x);
                 col=lerp(col,reflected/(1+.86*reflected),.54*mirror);
                 float lum=dot(col,float3(.2126,.7152,.0722));
-                col=lerp(lum.xxx,col,.93);
+                col=lerp(lum.xxx,col,.93-.21*weather.x);
                 float3 glint=0;
                 float ao=0;
                 float scale=min(.75,.09+.004*z);
@@ -112,11 +115,17 @@ Shader "Course/SapporoSummerLight"
                 }
                 col=col*(1-ao*.054)+glint*.116;
                 col=col*1.16+float3(.001,.002,.0035);
-                float path=range*_MistScale;
-                float haze=1-exp2(-lerp(.00024,.00127,smoothstep(80,520,path))*max(0,path-22));
-                float3 fog=lerp(float3(.23,.361,.532),float3(.67,.753,.854),glare*.39+smoothstep(240,920,path)*.51);
+                // Oblique rays still travel through the lower atmosphere from
+                // a high camera. Avoid extinguishing the hills with near fog.
+                float path=range*lerp(_MistScale,1,1-smoothstep(.14,.79,abs(dir.y)));
+                float density=lerp(.00020,.00050,smoothstep(55,640,path))+
+                    dot(weather,float3(.00019,.00121,.00091));
+                float haze=(1-exp2(-density*max(0,path-19)))*(1-weather.y*.091);
+                float3 fog=lerp(float3(.189,.317,.51),float3(.683,.81,.94),glare*.34+smoothstep(120,3580,path)*.57);
+                float3 overcast=float3(.576,.661,.76)-weather.y*float3(.324,.318,.308)+.122*weather.z;
+                fog=lerp(fog,overcast,weather.x);
                 col=lerp(col,fog,haze);
-                col+=float3(1,.81,.53)*glare*.037;
+                col+=float3(1,.81,.53)*glare*.037*(1-weather.x);
                 float2 q=uv-.5;
                 return pow(saturate(col*(1-.22*dot(q,q))),1/2.2);
             }
@@ -139,7 +148,7 @@ Shader "Course/SapporoSummerLight"
                 float distanceToEye=length(i.ray)*z;
                 float3 light=normalize(float3(-.62,1,-.44));
                 float glare=pow(saturate(dot(dir,light)),6);
-                if(_SapporoNatural>.5) return float4(natural(base,uv,z,distanceToEye,glare),1);
+                if(_SapporoNatural>.5) return float4(natural(base,uv,z,distanceToEye,glare,dir),1);
                 float lum=dot(base,float3(.26,.63,.11));
                 float3 col=base;
                 // Blue fill under eaves and warmer sunlit edges.

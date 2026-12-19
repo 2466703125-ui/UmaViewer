@@ -76,12 +76,13 @@ public sealed partial class CourseScene
 internal sealed partial class SapporoDetail
 {
     internal bool SummerActive => study && study.SummerActive;
-    internal void SetSummer(bool requested,Camera cam,GameObject sky,int mode)
+    internal bool ClimateActive => study && study.ClimateActive;
+    internal void SetSummer(bool requested,Camera cam,GameObject sky,int mode,int weather)
     {
         if(!study) return;
         // Orbiting a fixed target can take the eye outside the home straight.
         // Keep the selected look alive. Only individual effects fade with distance.
-        study.Summer(requested && study.isActiveAndEnabled,cam,sky,mode);
+        study.Summer(requested && study.isActiveAndEnabled,cam,sky,mode,weather);
     }
 }
 
@@ -122,7 +123,7 @@ internal sealed partial class SapporoStudy
             {name="Sapporo daylight",wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
         owned.Add(panorama);
         if(!panorama.Create()) throw new System.InvalidOperationException("Sky map allocation failed");
-        Graphics.Blit(null,panorama,clouds,0);
+        DrawSky(null,panorama,clouds);
         air=new Material(SummerShader("SummerLight"));
         owned.Add(air);
         air.SetTexture("_Sky",panorama);
@@ -138,11 +139,13 @@ internal sealed partial class SapporoStudy
         r.allowOcclusionWhenDynamic=false;
         dome=System.Array.FindAll(sky.GetComponentsInChildren<Renderer>(true),x=>!x.forceRenderingOff);
         BuildFinishGarden();
+        BuildClimate(noise);
     }
 
     void EndSummer()
     {
         if(!summer || !summer.activeSelf) return;
+        SetClimate(null,false,0);
         SetLighting(null,0);
         summer.SetActive(false);
         foreach(var r in dome) if(r) r.forceRenderingOff=false;
@@ -156,7 +159,14 @@ internal sealed partial class SapporoStudy
         prevEye=V.positiveInfinity;
     }
 
-    internal void Summer(bool active,Camera cam,GameObject sky,int mode)
+    static void DrawSky(Texture source,RenderTexture target,Material material)
+    {
+        var saved=RenderTexture.active;
+        try { Graphics.Blit(source,target,material,0); }
+        finally { RenderTexture.active=saved; }
+    }
+
+    internal void Summer(bool active,Camera cam,GameObject sky,int mode,int weather)
     {
         if(!active || summerFailed) {EndSummer();return;}
         if(!summer)
@@ -181,6 +191,7 @@ internal sealed partial class SapporoStudy
             railPaint.SetFloat("_Summer",1);
             prevEye=V.positiveInfinity;
         }
+        SetClimate(cam,mode>0,weather);
         SetLighting(cam,mode);
         atmosphere.position=cam.transform.position;
         // Preserve haze near the track without washing out an aerial view.

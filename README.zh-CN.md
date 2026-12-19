@@ -89,18 +89,24 @@
 
 使用 `-resource-server jp -summer-check` 或 `-resource-server tw -summer-check` 输出六组实机图到 `Views/Summer`。同一机位的 old 为全场写实版，new 为盛夏高清样板。切换资源服前先保存截图。通过 `python Tools/sapporo_gallery.py --summer <截图目录> <输出文件.html>` 生成本地对比页。发布独立播放器时请一并保留两份许可文本。
 
-### 札幌全场光影与看台细节
+### 札幌全场光影、城市与天气
 
-用 `UmaViewer.exe -force-d3d12 -sapporo-natural` 进入札幌晴天直道。按 7 查看主看台，按 9 看树荫和入口玻璃，按 6 查看护栏与草叶。Alt + Shift + 2 至 6 可依次查看全场、弯道、对面直道、起跑引道和内场。看台观众默认隐藏。
+用 `UmaViewer.exe -force-d3d12 -sapporo-natural` 进入札幌晴天全景。看台观众默认隐藏。在“场景”面板选晴天、阴天、雨天或雪天，天空、能见度和地表会在约 1.25 秒内过渡。切换时保留相机、赛场和光追场景。
 
 | 快捷键 | 作用 |
 | --- | --- |
+| 0 或 Shift + 0 | 正向或反向切换天气 |
+| Ctrl + Alt + 1 至 9 | 依次查看看台全景、远山、街区、终点直道、屋盖、主楼背面、东配楼、入口树列、跑道近景 |
+| 7、9、6 | 查看主看台、入口玻璃、护栏与草叶 |
+| Alt + Shift + 2 至 6 | 依次查看全场、弯道、对面直道、起跑引道和内场 |
 | F3 | 在盛夏样板与写实材质间切换，保留光追偏好 |
 | F4 | 在写实材质上开关 DXR，屏幕下方短暂显示状态 |
 | F5 | 开关终点直道样板 |
-| F8 | 切回游戏原景，再按一次恢复 |
+| F8 | 从写实版切到游戏晴天原景，再按一次恢复写实版和之前的天气 |
 
-使用 `-force-d3d11 -sapporo-natural` 可直接进入不带光追的写实版。DX12 设备未报告光追支持时也会保留写实材质。缩放和转动不会关闭写实材质或重建光追场景。光追阴影随物体距离逐渐淡出，远景保留材质和天空。切换到其他天气、离开札幌或关闭样板会释放光追资源并恢复相机设置。
+使用 `-force-d3d11 -sapporo-natural` 可直接进入不带光追的写实版。DX12 设备未报告光追支持时也会保留写实材质。缩放和转动不会关闭写实材质或重建光追场景。光追阴影随物体距离逐渐淡出，远景保留材质和天空。离开札幌或关闭样板会释放光追资源。其他赛场仍使用游戏自带的天气资源。从原版雨雪场景切进写实版时，需要先载入一次晴天的基础模型。
+
+看台补齐了顶棚、背面和东侧配楼。外围街区、道路、行道树和三层山脊用于远景构图，采用程序生成的概略布局，未经实地测绘。街区使用独立的静态阴影贴图，不加入赛场的光追加速结构。雨丝、雪花随视点覆盖近景，湿地反光、雨滴和积雪由着色器模拟，不改变地形或碰撞。
 
 主看台依据游戏网格的立面和坡度补上分层座椅、预制混凝土台阶、入口、窗框与钢梁。座椅数量、配色和节点构造为美术设计。外圈树木增加分叉枝梢，近景叶片带透光效果。草坪的修剪纹理随视角变化，近景草叶弯曲，泥地的车辙与堆沙由颜色和法线模拟，不改变赛道地形。天空和看台玻璃共用 Greg Zaal 和 Jarod Guest 制作的 [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) 4K 全景，使用 [CC0](https://polyhaven.com/license)。程序按场内日照方向调整天光。该素材拍摄于其他地点，仅作天空参考。
 
@@ -117,9 +123,13 @@ UmaViewer.exe -force-d3d11 -resource-server jp -natural-check
 python Tools/sapporo_gallery.py --natural <DXR截图目录> <输出文件.html>
 UmaViewer.exe -force-d3d12 -resource-server jp -natural-check -circuit-shots -movement-shots
 python Tools/sapporo_gallery.py --circuit <上一版Natural目录> <新版Natural目录> <输出文件.html>
+UmaViewer.exe -force-d3d12 -resource-server jp -weather-check -weather-shots
+python Tools/sapporo_gallery.py --weather <Views/Weather目录> <输出文件.html>
 ```
 
-每轮会覆盖 `Views/Natural` 里的 18 张图，请在下一轮前另存。测试固定风动相位，检查 GPU 回读、缩放与旋转、原景切换、天气及卸载。加上 `-movement-shots` 可将缩放和旋转过程的实机图保存到 `Views/Natural/Movement`。`old` 为盛夏样板，`material` 为写实材质，`new` 为请求光追后的画面。仅用通过 DX12 光追检查的截图生成三组对比页，DX11 下后两组应一致。
+`-weather-check` 检查面板切换、相机位置、光追资源复用、原景还原和跨场景清理，默认拍摄四张全景。加上 `-weather-shots` 后拍摄九个机位共 36 张图，保存在 `Views/Weather`。每轮会覆盖同名图。对比页按相对路径引用图片，移动时请保留相对目录结构。
+
+`-natural-check` 每轮会覆盖 `Views/Natural` 里的 18 张图，请在下一轮前另存。测试固定风动相位，检查 GPU 回读、缩放与旋转、原景切换、天气及卸载。加上 `-movement-shots` 可将缩放和旋转过程的实机图保存到 `Views/Natural/Movement`。隐藏窗口运行时可加 `-offscreen-check`，由赛场相机直接渲染到纹理。`old` 为盛夏样板，`material` 为写实材质，`new` 为请求光追后的画面。仅用通过 DX12 光追检查的截图生成三组对比页，DX11 下后两组应一致。
 
 `-circuit-shots` 额外保存 12 个机位到 `Views/Natural/Circuit`，在 DX12 下检查全景远处阴影、玻璃反射、间接光和连续转向时的历史采样。生成 `--circuit` 对比页时，两版需要用相同分辨率和资源服运行上述命令，分别保存含 `Circuit` 的目录。
 

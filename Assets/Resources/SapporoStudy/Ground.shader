@@ -33,6 +33,7 @@ Shader "Course/SapporoGround"
             sampler2D _Albedo,_Soil,_Grade,_Bump,_SoilBump,_Shade,_Near;
             #include "../../ThirdParty/Sapporo/SimplexNoise2D.hlsl"
             float _Sun,_Summer,_Fill,_SapporoNatural,_DxrSun;
+            #include "WeatherSurface.hlsl"
             float hash(float2 p)
             {
                 float3 q=frac(p.xyx*float3(.1031,.103,.0973));
@@ -68,7 +69,8 @@ Shader "Course/SapporoGround"
                     float2 delta=period*(frac(v.normal.xz/32-_WorldSpaceCameraPos.xz/period+.5)-.5);
                     float2 anchor=_WorldSpaceCameraPos.xz+delta;
                     p.xz+=anchor-v.normal.xz;
-                    float height=tex2Dlod(_Grade,float4(mapUV(anchor),0,0)).r-2;
+                    float grade=tex2Dlod(_Grade,float4(mapUV(anchor),0,0)).r;
+                    float height=abs(grade)-2;
                     float fade=1-smoothstep(.25,.478125,length(delta)/period);
                     if(_Summer>.5)
                     {
@@ -101,6 +103,16 @@ Shader "Course/SapporoGround"
                             // Damp the contrast of the last few subpixel blades as the patch ends.
                             o.tint=lerp(float3(.288,.461,.179),lerp(float3(.104,.203,.089),tip,t),fade);
                             o.verge=t*fade;
+                            float3 weather=courseWeather();
+                            if(weather.z>0)
+                            {
+                                // Grass in the cleared raceway pokes through a much thinner crust.
+                                float crust=grade<0?.16:.82;
+                                p.y*=1-weather.z*(.11+.54*crust);
+                                o.tint=lerp(o.tint,o.tint*float3(1.24,.88,.96),weather.z);
+                                o.tint=snowLayer(o.tint,crust*(.58+.51*t)+.19*seed,seed,.48+.43*t);
+                            }
+                            o.tint*=1-weather.y*(.22-.109*t);
                         }
                         else
                         {
@@ -143,9 +155,11 @@ Shader "Course/SapporoGround"
                 float k=round(i.kind);
                 float dist=length(_WorldSpaceCameraPos-i.world);
                 float lit=visibility(i.world);
+                float3 weather=courseWeather();
                 // The shadow atlas still supplies contact detail under grass,
                 // but the DXR pass already shades the direct sun.
                 lit=lerp(lit,1,.73*_DxrSun*(1-smoothstep(940,1350,dist)));
+                lit=lerp(lit,1,.59*weather.x);
                 float3 light=lerp(float3(.72,.81,.91),float3(1.02,1,.97),_Sun)*lit;
                 if(k>7.5)
                 {
@@ -155,7 +169,7 @@ Shader "Course/SapporoGround"
                         float3 view=normalize(_WorldSpaceCameraPos-i.world);
                         float back=pow(saturate(dot(view,normalize(float3(.62,-1,.44)))),3);
                         float tip=smoothstep(.57,1,i.verge);
-                        i.tint+=tip*float3(.06,.047,.017)*(.45+back)*_Sun;
+                        i.tint+=tip*float3(.06,.047,.017)*(.45+back)*_Sun*(1-.8*weather.x);
                     }
                     return float4(i.tint*light,1);
                 }
@@ -172,6 +186,8 @@ Shader "Course/SapporoGround"
                 float grass=turf.g-.41;
                 float sand=soil.g-.39;
                 float pixel=length(fwidth(p));
+                float2 wetSlope=0;
+                float rutDepth=0;
                 if(k==1 || k==3 || k==6 && i.verge>0)
                 {
                     float axis=k==1?across:dot(p,float2(.874,.486));
@@ -196,6 +212,7 @@ Shader "Course/SapporoGround"
                             float straw=saturate(.34+.23*variation+2.4*(clumps.r-clumps.g-.053)-2.1*density);
                             col=lerp(float3(.188,.37,.157),float3(.514,.592,.252),straw);
                             float3 relief=normalize(float3(bump.x*.58,max(.45,bump.z),bump.y*.58));
+                            wetSlope=relief.xz;
                             float diffuse=dot(relief,normalize(float3(-.62,1,-.44)));
                             float3 mottling=.93*(turf-float3(.431,.378,.243))+.73*(clumps-.38);
                             // Opposite passes lean in opposite directions. The stripes reverse
@@ -253,6 +270,8 @@ Shader "Course/SapporoGround"
                         float grain=tex2D(_Soil,grainUV).g-.388;
                         float2 tilt=(normal+.56*grit)*(1-.48*rut)-radial*(.31*slope+.132*cos(phase)*teeth);
                         float3 relief=normalize(float3(tilt.x,1,tilt.y));
+                        wetSlope=relief.xz;
+                        rutDepth=rut;
                         float diffuse=dot(relief,normalize(float3(-.62,1,-.44)));
                         float3 earth=lerp(soil,layer,.36)*float3(1.34,1.28,1.22);
                         earth*=1+.056*lip-.149*rut+.048*sin(phase)*teeth;
@@ -284,6 +303,42 @@ Shader "Course/SapporoGround"
                     col=float3(.51,.495,.448)*(1+sand*1.95);
                     alpha=k==7?.07:.19;
                 }
+                // Course colours are replaced here, never added to the stock snow atlas.
+                // Keep the painted finish apron and the original access markings visible.
+                if((weather.y>0 || weather.z>0) && k!=7 && (k!=6 || i.verge>0))
+                {
+                    bool lawn=k==1 || k==3 || k==6;
+                    float patch=SimplexNoise(p*.172)+.41*SimplexNoise(p*1.63)*(1-smoothstep(.12,.43,pixel));
+                    float open=skyOpening(i.world);
+                    float3 view=(_WorldSpaceCameraPos-i.world)/max(.01,dist);
+                    if(weather.y>0)
+                    {
+                        float basin=.34*patch-2.4*sand+.53*rutDepth;
+                        float pool=lawn?0:smoothstep(.12,.43,basin)*open;
+                        float3 normal=normalize(float3(wetSlope.x,1,wetSlope.y));
+                        col=rainFilm(col,normal,view,open*(lawn?.79:1),pool,p);
+                    }
+                    if(weather.z>0)
+                    {
+                        // The plough leaves low ridges between passes. Preserve the dirt and
+                        // turf colour in the swept lanes and pack the grass beside the rail.
+                        float ridge=abs(frac((across+.09*patch)/3.83)-.5);
+                        float bank=(1-smoothstep(.026,.092+.07*pixel,ridge))*(1-smoothstep(.29,.92,pixel));
+                        float grain=lawn?grass:sand;
+                        // Wind lays broad streaks along each cleared strip.
+                        // Retain the smaller depressions as the camera approaches.
+                        float drift=SimplexNoise(float2(.043*dot(p,float2(.91,.41)),across*.429)+patch*.137);
+                        float powder=SimplexNoise(p*float2(.085,.041))*.21+patch*.115+grain*2.7;
+                        float cover=lawn?.91+.36*powder:.415+.46*powder;
+                        if(k==1 || k==2)
+                        {
+                            float sweeping=powder+.24*drift+.073*sin(across*3.28+patch*.39);
+                            cover=(.32+.32*sweeping+.21*bank)*(1-.73*rutDepth);
+                        }
+                        if(lawn) col=lerp(col,col*float3(1.24,.88,.96),weather.z);
+                        col=snowLayer(col,cover*open,powder,.92);
+                    }
+                }
                 return float4(saturate(col*light),alpha);
             }
             ENDCG
@@ -304,7 +359,9 @@ Shader "Course/SapporoGround"
                 o.pos.y=-o.pos.y;
                 #endif
                 o.margin=t.x==6?t.y:1;
-                o.h=t.x==1 || t.x==3 || t.x==6 ? vertex.y+2:0;
+                // The signed RHalf atlas stores the raceway flag in the sign of
+                // the biased grade. The same atlas survives weather changes.
+                o.h=t.x==1 ? -(vertex.y+2) : t.x==3 || t.x==6 ? vertex.y+2:0;
                 return o;
             }
             float gradeFrag(Out i):SV_Target{return i.margin>.31?i.h:0;}

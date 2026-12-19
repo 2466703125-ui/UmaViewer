@@ -343,7 +343,7 @@ internal sealed partial class SapporoStudy
         if(points.Count>0) Flush(root,"Service buildings",Paint(8,0xffffff,.7f));
     }
 
-    MeshRenderer aerial;
+    MeshRenderer aerial,skyline;
     // Western background flats turn off in the bird's-eye view. Fill the
     // corresponding apron with low detail blocks only while those flats are off.
     void WesternBlocks(GameObject root)
@@ -421,7 +421,6 @@ internal sealed partial class SapporoStudy
     {
         // Generic low-rise surroundings beyond the finite course mesh. Keep
         // their ground below the lowest authored passage and away from racing.
-        Slab(-60,-3.56f,-32,3800,.24f,3800,0x647b45);
         // A low plinth under the public entrance and a paved forecourt close the back of the stand.
         Slab(29,-1.79f,193,164,3.5f,53,0x848276);
         Slab(29,10.31f,182,156,20.7f,15.73f,0x938f87);
@@ -434,6 +433,8 @@ internal sealed partial class SapporoStudy
             Slab(x+5.45f,2.05f,190.06f,9.61f,4.14f,.45f,0x435968);
         }
         Slab(29,4.57f,192,157,.39f,6.21f,Ivory);
+        Flush(root,"Stand rear arcade",Paint(14,0xffffff,.84f));
+        Slab(-60,-3.56f,-32,3800,.24f,3800,0x647b45);
         for(int axis=0;axis<2;axis++)
         for(int s=-1;s<=1;s+=2)
         {
@@ -480,7 +481,7 @@ internal sealed partial class SapporoStudy
                 }
             }
         }
-        Flush(root,"Skyline",Paint(14,0xffffff,.84f));
+        skyline=Flush(root,"Skyline",Paint(14,0xffffff,.84f));
         WesternBlocks(root);
     }
 }
