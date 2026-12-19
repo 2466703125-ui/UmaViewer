@@ -1,0 +1,184 @@
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using static UnityEngine.Mathf;
+using V=UnityEngine.Vector3;
+
+public sealed partial class CourseScene
+{
+    bool summerTour,summerRequested;
+    static readonly (string name,V point,float heading,float angle,float distance)[] SummerViews={
+        ("finish",new V(40,11.27f,121),-48,-5.8f,72),
+        ("grass",new V(75,.83f,111),-65,-5.2f,5.2f),
+        ("rail",new V(64,.86f,89.7f),-53,-5.2f,4.7f),
+        ("stand",new V(43,15.2f,151),-31,-.4f,77),
+        ("flowers",new V(52,1.34f,117.3f),-68,7.4f,6.7f),
+        ("grove",new V(101,3.57f,134.7f),-33,-3.2f,14.55f)
+    };
+
+    void SummerView(int i)
+    {
+        var v=SummerViews[i];
+        (focus,yaw,pitch,radius)=(v.point,v.heading,v.angle,v.distance);
+        Place();
+    }
+
+    IEnumerator CheckSummer()
+    {
+        string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../Views/Summer"));
+        Directory.CreateDirectory(dir);
+        SwitchTo("10001",0);
+        yield return new WaitForSecondsRealtime(.55f);
+        foreach(var c in FindObjectsOfType<Canvas>()) c.enabled=false;
+        QualitySettings.vSyncCount=0;
+        Application.targetFrameRate=-1;
+        int failed=details && gateObject && details.AudienceMatches(true)?0:1;
+        Debug.Log($"[Summer] {Screen.width}x{Screen.height} {SystemInfo.graphicsDeviceName}");
+        for(int i=0;i<SummerViews.Length;i++)
+        foreach(bool hd in new[]{false,true})
+        {
+            summerRequested=hd;
+            SummerView(i);
+            for(int j=0;j<12;j++) yield return null;
+            if(!details || !details.StudyActive || !details.AudienceMatches(true) || details.SummerActive!=hd) failed++;
+            string label=SummerViews[i].name+(hd?"-new":"-old");
+            double t=Time.realtimeSinceStartupAsDouble;
+            int count=0;
+            do{count++; yield return null;}while(Time.realtimeSinceStartupAsDouble-t<.68);
+            Debug.Log($"[Summer] {label} fps={count/(Time.realtimeSinceStartupAsDouble-t):F1}");
+            yield return new WaitForEndOfFrame();
+            var shot=ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(Path.Combine(dir,label+".png"),shot.EncodeToPNG());
+            Destroy(shot);
+        }
+        details.HideAudience(false);
+        if(!details.AudienceMatches(false)) failed++;
+        details.HideAudience(true);
+        ToggleDetails(); Place();
+        if(details.SummerActive || !details.StudyLayoutOK || !details.AudienceMatches(false)) failed++;
+        ToggleDetails(); Place();
+        if(!details.SummerActive || !details.StudyLayoutOK || !details.AudienceMatches(true)) failed++;
+        Overview(); Place();
+        if(details.SummerActive) failed++;
+        SummerView(0);
+        SwitchTo("10001",2);
+        if(!details || details.SummerActive) failed++;
+        SwitchTo("10009",0);
+        yield return null;
+        if(!course || FindObjectsOfType<SapporoStudy>(true).Length!=0) failed++;
+        Close();
+        Debug.Log("[SummerCheck] failed="+failed);
+        Application.Quit(failed==0?0:3);
+    }
+}
+
+internal sealed partial class SapporoDetail
+{
+    internal bool SummerActive => study && study.SummerActive;
+    internal void SetSummer(bool requested,Camera cam,GameObject sky)
+    {
+        if(!study) return;
+        V p=cam.transform.position;
+        bool local=p.x>-102 && p.x<203 && p.z>40 && p.z<205 && p.y<76;
+        study.Summer(requested && local && study.isActiveAndEnabled,cam,sky);
+    }
+}
+
+internal sealed partial class SapporoStudy
+{
+    GameObject summer;
+    Material air;
+    RenderTexture panorama;
+    UniversalAdditionalCameraData cameraData;
+    CameraOverrideOption depthOption,opaqueOption;
+    Renderer[] dome;
+    bool summerFailed;
+    internal bool SummerActive => summer && summer.activeInHierarchy;
+    Shader SummerShader(string name)
+    {
+        var s=Resources.Load<Shader>(Folder+name);
+        if(!s || !s.isSupported) throw new System.InvalidOperationException("Missing summer shader "+name);
+        return s;
+    }
+
+    void BuildSummer(GameObject sky)
+    {
+        summer=new GameObject("Sapporo • home straight");
+        summer.transform.SetParent(transform,false);
+        summer.SetActive(false);
+        var noise=new Texture3D(64,64,64,TextureFormat.R8,false)
+            {wrapMode=TextureWrapMode.Repeat,filterMode=FilterMode.Bilinear};
+        owned.Add(noise);
+        var bytes=new byte[64*64*64];
+        new System.Random(807).NextBytes(bytes);
+        noise.SetPixelData(bytes,0);
+        noise.Apply(false,true);
+        var clouds=new Material(SummerShader("SummerSky"));
+        owned.Add(clouds);
+        clouds.SetTexture("_Noise",noise);
+        panorama=new RenderTexture(4096,1024,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear)
+            {name="Sapporo daylight",wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
+        owned.Add(panorama);
+        if(!panorama.Create()) throw new System.InvalidOperationException("Sky map allocation failed");
+        Graphics.Blit(null,panorama,clouds,0);
+        air=new Material(SummerShader("SummerLight"));
+        owned.Add(air);
+        air.SetTexture("_Sky",panorama);
+        Push(new V(-1,-1,0),V.up,RGB(0xffffff));
+        Push(new V(3,-1,0),V.up,RGB(0xffffff));
+        Push(new V(-1,3,0),V.up,RGB(0xffffff));
+        Tri(0,1,2);
+        var r=Flush(summer,"Summer atmosphere",air);
+        r.localBounds=new Bounds(new V(40,0,115),new V(600,300,600));
+        r.allowOcclusionWhenDynamic=false;
+        dome=System.Array.FindAll(sky.GetComponentsInChildren<Renderer>(true),x=>!x.forceRenderingOff);
+        BuildFinishGarden();
+    }
+
+    void EndSummer()
+    {
+        if(!summer || !summer.activeSelf) return;
+        summer.SetActive(false);
+        foreach(var r in dome) if(r) r.forceRenderingOff=false;
+        if(cameraData)
+        {
+            cameraData.requiresColorOption=opaqueOption;
+            cameraData.requiresDepthOption=depthOption;
+        }
+        field.SetFloat("_Summer",0);
+        railPaint.SetFloat("_Summer",0);
+        prevEye=V.positiveInfinity;
+    }
+
+    internal void Summer(bool active,Camera cam,GameObject sky)
+    {
+        if(!active || summerFailed) {EndSummer();return;}
+        if(!summer)
+        {
+            try { BuildSummer(sky); }
+            catch(System.Exception ex)
+            {
+                Debug.LogException(ex);
+                summerFailed=true;
+                return;
+            }
+        }
+        if(!summer.activeSelf)
+        {
+            cameraData=cam.GetUniversalAdditionalCameraData();
+            opaqueOption=cameraData.requiresColorOption;
+            depthOption=cameraData.requiresDepthOption;
+            cameraData.requiresColorOption=cameraData.requiresDepthOption=CameraOverrideOption.On;
+            foreach(var r in dome) if(r) r.forceRenderingOff=true;
+            summer.SetActive(true);
+            field.SetFloat("_Summer",1);
+            railPaint.SetFloat("_Summer",1);
+            prevEye=V.positiveInfinity;
+        }
+        float tan=Tan(cam.fieldOfView*Deg2Rad*.5f);
+        air.SetVector("_Forward",cam.transform.forward);
+        air.SetVector("_Right",cam.transform.right*tan*cam.aspect);
+        air.SetVector("_Up",cam.transform.up*tan);
+    }
+}

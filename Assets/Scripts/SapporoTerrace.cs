@@ -64,6 +64,7 @@ internal sealed partial class SapporoStudy
     }
     void OnDisable()
     {
+        EndSummer();
         SetVenue(false);
         foreach(var r in replacements)
             if(r.filter && r.filter.sharedMesh==r.cut) r.filter.sharedMesh=r.original;

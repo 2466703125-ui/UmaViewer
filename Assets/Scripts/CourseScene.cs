@@ -85,7 +85,25 @@ public sealed partial class CourseScene : MonoBehaviour
         int index = Array.IndexOf(args,"-course");
         if (panelTest || index >= 0) panel.Show();
         int liveTest = Array.IndexOf(args, "-live-test");
-        if(args.Contains("-study-check") || args.Contains("-venue-check"))
+        if(args.Contains("-sapporo-hd") || args.Contains("-summer-check"))
+        {
+            summerTour=studyMode=true;
+            emptyStands=true;
+            gateVisible=true;
+            if(args.Contains("-summer-check"))
+            {
+                testing=true;
+                Debug.unityLogger.logEnabled=true;
+                StartCoroutine(CheckSummer());
+            }
+            else
+            {
+                summerRequested=true;
+                SwitchTo("10001",0);
+                if(course) SummerView(0);
+            }
+        }
+        else if(args.Contains("-study-check") || args.Contains("-venue-check"))
         {
             testing=true;
             Debug.unityLogger.logEnabled=true;
@@ -355,7 +373,11 @@ public sealed partial class CourseScene : MonoBehaviour
         cam.transform.SetPositionAndRotation(focus - rot * Vector3.forward * radius,rot);
         if (precipitation) precipitation.transform.position = cam.transform.position;
         bool trackside = cam.transform.position.y < 230 && cam.transform.position.magnitude < 700;
-        if(details) details.SetAerial(!trackside);
+        if(details)
+        {
+            details.SetAerial(!trackside);
+            details.SetSummer(summerRequested && weather==0,cam,sky);
+        }
         if (sky.activeSelf != trackside)
         {
             sky.SetActive(trackside);
@@ -405,6 +427,25 @@ public sealed partial class CourseScene : MonoBehaviour
         if (details)
         {
             if (Input.GetKeyDown(KeyCode.F8)) ToggleDetails();
+            if(Input.GetKeyDown(KeyCode.F5))
+            {
+                bool enable=!details.SummerActive;
+                if(enable)
+                {
+                    if(!detailed) ToggleDetails();
+                    if(!details.StudyActive) details.SetStudy(true);
+                    studyMode=details.StudyActive;
+                    if(!summerTour)
+                    {
+                        summerTour=true;
+                        emptyStands=true;
+                        details.HideAudience(true);
+                    }
+                }
+                summerRequested=enable;
+                Place();
+                if(enable && weather==0 && !details.SummerActive) SummerView(0);
+            }
             if(Input.GetKeyDown(KeyCode.F10))
             {
                 if(!detailed) ToggleDetails();
@@ -428,7 +469,11 @@ public sealed partial class CourseScene : MonoBehaviour
                 int start=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? 6 : 0;
                 if(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) start=12;
                 for(int i=0;i<6 && start+i<DetailViews.Length;i++)
-                    if(Input.GetKeyDown(KeyCode.Alpha4+i)) DetailView(start+i);
+                {
+                    if(!Input.GetKeyDown(KeyCode.Alpha4+i)) continue;
+                    if(start==0 && summerTour) SummerView(i);
+                    else DetailView(start+i);
+                }
             }
         }
         NavigateCourse();

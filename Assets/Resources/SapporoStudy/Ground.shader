@@ -10,6 +10,8 @@ Shader "Course/SapporoGround"
         _Near ("Near sun",2D)="black"{}
         _Shade ("Far sun",2D)="black"{}
         _Sun ("Sun",Float)=1
+        _Summer ("Summer",Float)=0
+        _Fill ("Short blades",Float)=0
         _Eye ("Shadow centre",Vector)=(0,0,0,0)
     }
     SubShader
@@ -28,8 +30,13 @@ Shader "Course/SapporoGround"
             #pragma vertex vert
             #pragma fragment frag
             sampler2D _Albedo,_Soil,_Grade,_Bump,_SoilBump,_Shade,_Near;
-            float _Sun;
-            float4 _Eye;
+            #include "../../ThirdParty/Sapporo/SimplexNoise2D.hlsl"
+            float _Sun,_Summer,_Fill;
+            float breeze(float2 p)
+            {
+                return SimplexNoise(p*float2(.155,.306)-float2(_Time.y*.62,.13*_Time.y));
+            }
+            float4 _Eye,_Plaza,_East;
             struct Data {float4 pos:SV_POSITION; float3 world:TEXCOORD0; float kind:TEXCOORD1; float3 tint:COLOR; float verge:TEXCOORD2;};
             Data vert(appdata_full v)
             {
@@ -41,11 +48,27 @@ Shader "Course/SapporoGround"
                 if(o.kind==8)
                 {
                     // Wrap a whole blade at its root, including triangles on texture boundaries.
-                    float2 delta=32*(frac((v.normal.xz-_WorldSpaceCameraPos.xz)/32+.5)-.5);
+                    float period=lerp(32,11,_Fill);
+                    float2 delta=period*(frac(v.normal.xz/32-_WorldSpaceCameraPos.xz/period+.5)-.5);
                     float2 anchor=_WorldSpaceCameraPos.xz+delta;
                     p.xz+=anchor-v.normal.xz;
                     float height=tex2Dlod(_Grade,float4(mapUV(anchor),0,0)).r-2;
-                    float fade=1-smoothstep(8,15.3,length(delta));
+                    float fade=1-smoothstep(.25,.478125,length(delta)/period);
+                    if(_Summer>.5)
+                    {
+                        // Match the two paved areas at the stand entrances.
+                        float2 apron=abs(anchor-_Plaza.xy)-_Plaza.zw-.15;
+                        float2 east=abs(anchor-_East.xy)-_East.zw-.15;
+                        if(min(max(apron.x,apron.y),max(east.x,east.y))<0) height=-2;
+                        float wave=breeze(anchor);
+                        float3 wind=SimplexNoiseGrad(anchor*.914-float2(_Time.y*1.41,.19));
+                        float gust=.283+.4*wave+.127*wind.z;
+                        float t=saturate(p.y*17);
+                        p.xz+=p.y*float2(gust,.043*wind.y);
+                        p.xz+=(p.xz-anchor)*.52;
+                        p.y*=1.135-.39*_Fill;
+                        o.tint=lerp(float3(.135,.371,.228),float3(.632,.815,.311),t)*(.9+.119*wave+.144*wind.z-.038*_Fill);
+                    }
                     p.y=height-.003+p.y*fade;
                     if(height< -1 || fade<=0) p.y=-9;
                 }
@@ -113,6 +136,16 @@ Shader "Course/SapporoGround"
                     col*=max(.18,1+grain+1.31*n+bands*(k==1?.068:.044));
                     if(k==1) col*=float3(.92,1.02,.96);
                     alpha=.89;
+                    if(_Summer>.5)
+                    {
+                        float gust=breeze(p);
+                        float variation=SimplexNoise(p*.027)+.31*SimplexNoise(p*.17)+.14*SimplexNoise(p*.97);
+                        float bright=saturate(.52+variation*.178+.062*gust+bands*.087);
+                        float3 green=lerp(float3(.113,.454,.294),float3(.614,.781,.169),bright);
+                        col=green*max(.46,1+grain*.81+n*.59+.023*gust);
+                        col+=float3(.036,.023,.004)*smoothstep(.33,.95,gust);
+                        alpha=.977;
+                    }
                     if(k==6) alpha*=smoothstep(.16,.31,i.verge);
                 }
                 else if(k==2)
@@ -123,6 +156,7 @@ Shader "Course/SapporoGround"
                     col=float3(.62,.526,.407)*max(.27,1+sand*2.67+dot(normal,float2(.24,.2))+
                         comb*.08+.48*n-wheel*.064*saturate(1-pixel*2));
                     alpha=.90;
+                    if(_Summer>.5) col=lerp(col,col*float3(1.15,1.038,.94),.86);
                 }
                 else if(k==4)
                 {

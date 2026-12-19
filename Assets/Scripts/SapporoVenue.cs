@@ -68,7 +68,7 @@ internal sealed partial class SapporoStudy
 
     void RailCircuit(GameObject root,SapporoDetail basic)
     {
-        var paint=Paint(8,0xffffff,.45f);
+        railPaint=Paint(8,0xffffff,.45f);
         var sectors=new Dictionary<Vector2Int,List<int>>();
         for(int i=0;i<basic.rails.Count;i++)
         {
@@ -104,7 +104,7 @@ internal sealed partial class SapporoStudy
                     Tube(knee+dir*s*.099f,knee+dir*s*.124f,.036f,.036f,6,0xc5c8bb);
                 stretches++;
             }
-            Flush(root,"Rail sector",paint);
+            Flush(root,"Rail sector",railPaint);
         }
     }
 
@@ -166,7 +166,7 @@ internal sealed partial class SapporoStudy
     }
 
     readonly List<MeshFilter> casters=new List<MeshFilter>();
-    Material casterMaterial,field;
+    Material casterMaterial,field,railPaint;
     RenderTexture grade,nearDepth;
     Vector3 prevEye=V.positiveInfinity;
 
@@ -200,7 +200,7 @@ internal sealed partial class SapporoStudy
             cmd.ClearRenderTarget(false,true,new Color(-4,0,0,0));
             foreach(var f in casters)
             {
-                if(!f || !f.TryGetComponent<Renderer>(out var r) || !area.Intersects(r.bounds)) continue;
+                if(!f || !f.gameObject.activeInHierarchy || !f.TryGetComponent<Renderer>(out var r) || !area.Intersects(r.bounds)) continue;
                 for(int i=0;i<f.sharedMesh.subMeshCount;i++)
                     cmd.DrawMesh(f.sharedMesh,f.transform.localToWorldMatrix,casterMaterial,i,1);
             }

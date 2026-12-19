@@ -8,6 +8,7 @@ Shader "Course/SapporoStudy"
         _Paint ("Paint",Color)=(1,1,1,1)
         _Kind ("Surface",Float)=0
         _Sun ("Sun",Float)=1
+        _Summer ("Summer metal",Float)=0
         _Span ("World span",Float)=40
         _Center ("Plot",Vector)=(0,0,0,0)
         _Depth ("Write depth",Float)=1
@@ -32,7 +33,7 @@ Shader "Course/SapporoStudy"
             #pragma target 3.5
             sampler2D _Albedo,_Bump,_Rough,_Shade;
             float4 _Paint,_Shade_TexelSize;
-            float _Kind,_Sun;
+            float _Kind,_Sun,_Summer;
             struct Data {float4 pos:SV_POSITION; float3 w:TEXCOORD0; float3 n:TEXCOORD1; float2 uv:TEXCOORD2; float4 col:COLOR;};
             Data vert(appdata_full v)
             {
@@ -194,6 +195,13 @@ Shader "Course/SapporoStudy"
                 }
                 float3 rgb=color*color*(sky+float3(1.09,1.01,.87)*nl*sun)+min(.65,spec)*nl*sun*.43;
                 if(_Kind>=12) rgb+=color*color*float3(.21,.215,.19);
+                if(_Summer>.5 && _Kind==8)
+                {
+                    float y=reflect(-V,N).y;
+                    float3 env=lerp(float3(.071,.153,.076),float3(.259,.49,.84),smoothstep(-.18,.14,y));
+                    env+=.36*exp(-abs(y)*9);
+                    rgb+=env*(.044+.24*pow(1-saturate(nv),3))*(.34+.66*sun);
+                }
                 float haze=.39*smoothstep(76,750,length(_WorldSpaceCameraPos-i.w));
                 return float4(lerp(sqrt(saturate(rgb)),float3(.65,.76,.84),haze),opacity);
             }

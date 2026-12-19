@@ -1,4 +1,4 @@
-"""Build a local side-by-side gallery from the JP or TW -venue-check captures."""
+"""Build a local comparison gallery from -venue-check or -summer-check captures."""
 from argparse import ArgumentParser
 from pathlib import Path
 import json
@@ -26,10 +26,44 @@ VIEWS = [
     ("market", "广场", "观景台、场内大屏幕和餐座"),
 ]
 
+SUMMER_VIEWS = [
+    ("finish", "终点直道", "沿直道看草坪、远山和天光"),
+    ("grass", "贴地草坪", "近看草叶的层次和受光"),
+    ("rail", "内栏", "比较栏杆接头和草地上的投影"),
+    ("stand", "主看台", "观察屋檐下的明暗和看台立面"),
+    ("flowers", "护栏花带", "沿看台外缘看花箱与护栏"),
+    ("grove", "入口树列", "从赛道回望入口树冠和花丛"),
+]
+
+VENUE = {
+    "MODE": "venue",
+    "TITLE": "札幌竞马场 · 全场实机对照",
+    "HEADING": "札幌竞马场",
+    "NAV": '<nav><button id="tour" onclick="view(9)">全场巡视</button>'
+           '<button id="closeup" onclick="view(0)">近景细节</button></nav>',
+    "OLD": "精细版",
+    "NEW": "全场写实版",
+    "FIRST": "1",
+    "NOTE": '查看器内按 F8 查看游戏原景，F9 切换精细版与全场写实版，F10 显示或隐藏观众。'
+            '建筑与植被参考 <a href="https://www.jra.go.jp/facilities/race/sapporo/rcmap/">JRA 设施资料</a>，'
+            '材质使用 <a href="https://polyhaven.com/license">Poly Haven CC0 纹理</a>。周边街区和部分构件为示意设计。',
+}
+
+SUMMER = {
+    "MODE": "summer",
+    "TITLE": "札幌竞马场 · 盛夏直道实机对照",
+    "HEADING": "札幌 · 盛夏终点直道",
+    "NAV": '<small>晴天　/　六组同机位实机对照</small>',
+    "OLD": "全场写实版",
+    "NEW": "盛夏高清样板",
+    "FIRST": "4",
+    "NOTE": "在独立查看器里按 F5 切换全场写实版和盛夏高清样板，按 4 至 9 切换机位。样板仅在札幌晴天的终点直道附近生效。两版截图都隐藏了观众，查看器内按 F10 可恢复。",
+}
+
 HTML = """<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>札幌竞马场 · 全场实机对照</title>
+<title>__TITLE__</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0c1719;color:#edf3e8;font:15px "Microsoft YaHei UI",sans-serif}
@@ -54,23 +88,30 @@ input{position:absolute;inset:0;height:100%;width:100%;margin:0;opacity:0;touch-
 #shot:focus-within{outline:2px solid #bce795}
 p{color:#a7bfbc;font-size:13px;line-height:1.8;margin:7px 0}
 a{color:#bce795}
+.summer{background:radial-gradient(ellipse at 80% 0,#143836,transparent 65%),#0b181d;min-height:100vh}
+.summer #tabs button:before{content:attr(data-key);margin-right:8px;font:bold 12px Arial;opacity:.72}
+.summer header>small{font:13px "Microsoft YaHei UI",sans-serif;letter-spacing:.08em}
 @media(max-width:720px){body{font-size:13px}h1{font-size:21px}#tabs button{flex-basis:18%;font-size:13px}button{padding:6px 8px}}
+@media(max-width:720px){.summer #tabs button{flex-basis:30%}.summer footer nav{width:100%}.summer footer button{flex:1}
+ .summer header>small{display:none}span{font-size:11px;top:6px;left:6px;padding:4px 6px}#right{right:6px}}
 </style>
+<body class="__MODE__">
 <main>
-<header><div><small>SAPPORO &nbsp; / &nbsp; 10001</small><h1>札幌竞马场</h1></div>
-<nav><button id="tour" onclick="view(9)">全场巡视</button><button id="closeup" onclick="view(0)">近景细节</button></nav></header>
-<nav id="tabs"></nav>
-<div id="shot"><img id="fresh" alt="全场写实版"><img id="old" alt="精细版">
-<span id="left">精细版</span><span id="right">全场写实版</span><div id="handle"></div>
+<header><div><small>SAPPORO &nbsp; / &nbsp; 10001</small><h1>__HEADING__</h1></div>
+__NAV__</header>
+<nav id="tabs" aria-label="选择机位"></nav>
+<div id="shot"><img id="fresh" alt="__NEW__"><img id="old" alt="__OLD__">
+<span id="left">__OLD__</span><span id="right">__NEW__</span><div id="handle"></div>
 <input id="split" type="range" min="0" max="100" value="34" step=".1" aria-label="左右拖动比较同一机位"></div>
-<footer><strong id="caption"></strong>
-<nav><button onclick="cut(100)">精细版</button><button onclick="cut(50)">对半看</button><button onclick="cut(0)">全场写实版</button></nav></footer>
-<p>拖动分隔线比较两版。按左右方向键切换机位，按 1 至 9 跳转组内机位。点击<a id="original" target="_blank" rel="noopener">打开写实版原图</a>查看细节。图片与预览版放在一起，请保留相对目录。</p>
-<p>查看器内按 F8 查看游戏原景，F9 切换精细版与全场写实版，F10 显示或隐藏观众。建筑与植被参考 <a href="https://www.jra.go.jp/facilities/race/sapporo/rcmap/">JRA 设施资料</a>，材质使用 <a href="https://polyhaven.com/license">Poly Haven CC0 纹理</a>。周边街区和部分构件为示意设计。</p>
+<footer><strong id="caption" aria-live="polite"></strong>
+<nav><button onclick="cut(100)">__OLD__</button><button onclick="cut(50)">对半看</button><button onclick="cut(0)">__NEW__</button></nav></footer>
+<p>左右拖动分隔线比较两版。按方向键 ← → 切换机位，或按 __FIRST__ 至 9 直接选择。<a id="original" target="_blank" rel="noopener">查看__NEW__原图</a></p>
+<p>__NOTE__</p>
 </main>
 <script>
 const shots=__SHOTS__, $=id=>document.getElementById(id), range=$('split')
-let active=9
+const firstKey=__FIRST__, groupSize=10-firstKey, grouped=shots.length>groupSize
+let active=0
 function cut(v){
  range.value=v
  $('shot').style.setProperty('--cut',v+'%')
@@ -80,36 +121,53 @@ function cut(v){
 }
 function view(i){
  active=(i+shots.length)%shots.length
- const offset=active<9?0:9
+ const offset=active-active%groupSize
  const [name,desc,a,b,large]=shots[active]
  $('old').src=a
  $('fresh').src=b
  $('original').href=large
- $('caption').textContent=(offset?'Alt + Shift + ':'Alt + ')+(active%9+1)+'　'+desc
- $('tour').setAttribute('aria-pressed',offset===9)
- $('closeup').setAttribute('aria-pressed',offset===0)
- for(let j=0;j<9;j++){
+ const prefix=grouped?(offset?'Alt + Shift + ':'Alt + '):''
+ $('caption').textContent=prefix+(active-offset+firstKey)+'　'+desc
+ if(grouped){
+  $('tour').setAttribute('aria-pressed',offset>0)
+  $('closeup').setAttribute('aria-pressed',offset===0)
+ }
+ for(let j=0;j<groupSize;j++){
   const button=$('tabs').children[j]
   button.textContent=shots[offset+j][0]
   button.setAttribute('aria-pressed',offset+j===active)
   button.onclick=()=>view(offset+j)
  }
 }
-for(let j=0;j<9;j++) $('tabs').append(document.createElement('button'))
-range.oninput=()=>cut(range.value)
-range.onpointerdown=e=>range.setPointerCapture(e.pointerId)
-range.onpointermove=e=>{if(range.hasPointerCapture(e.pointerId))cut(Math.max(0,Math.min(100,100*(e.clientX-range.getBoundingClientRect().left)/range.offsetWidth)))}
-window.onkeydown=e=>{
- if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();view(active+(e.key==='ArrowLeft'?-1:1))}
- if(/^[1-9]$/.test(e.key))view((active<9?0:9)+Number(e.key)-1)
+for(let j=0;j<groupSize;j++){
+ const button=document.createElement('button')
+ button.setAttribute('data-key',j+firstKey)
+ $('tabs').append(button)
 }
-view(9);cut(34)
-</script></html>"""
+range.oninput=()=>cut(range.value)
+function drag(e){
+ const frame=range.getBoundingClientRect()
+ cut(Math.max(0,Math.min(100,100*(e.clientX-frame.left)/frame.width)))
+}
+range.onpointerdown=e=>{
+ e.preventDefault()
+ range.focus({preventScroll:true})
+ range.setPointerCapture(e.pointerId)
+ drag(e)
+}
+range.onpointermove=e=>{if(range.hasPointerCapture(e.pointerId))drag(e)}
+window.onkeydown=e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();view(active+(e.key==='ArrowLeft'?-1:1))}
+ if(/^[1-9]$/.test(e.key)&&Number(e.key)>=firstKey)view(active-active%groupSize+Number(e.key)-firstKey)
+}
+view(grouped?groupSize:0);cut(34)
+</script></body></html>"""
 
 
-def build(folder, output):
+def build(folder, output, summer=False):
     shots = []
-    for key, label, desc in VIEWS:
+    for key, label, desc in (SUMMER_VIEWS if summer else VIEWS):
         pair = [folder / f"{key}-{mode}.png" for mode in ("old", "new")]
         data = [image.read_bytes() for image in pair]
         if any(len(img) < 24 or not img.startswith(b"\x89PNG\r\n\x1a\n") for img in data):
@@ -121,12 +179,16 @@ def build(folder, output):
         images = pair + [large if large.exists() else pair[1]]
         shots.append([label, desc, *(Path(os.path.relpath(p, output.parent)).as_posix() for p in images)])
     encoded = json.dumps(shots, ensure_ascii=False).replace("<", r"\u003c")
-    output.write_text(HTML.replace("__SHOTS__", encoded), encoding="utf-8")
+    page = HTML
+    for key, value in (SUMMER if summer else VENUE).items():
+        page = page.replace(f"__{key}__", value)
+    output.write_text(page.replace("__SHOTS__", encoded), encoding="utf-8")
 
 
 if __name__ == "__main__":
     parser = ArgumentParser()
+    parser.add_argument("--summer", action="store_true", help="compare six -summer-check views")
     parser.add_argument("captures", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    build(args.captures, args.output)
+    build(args.captures, args.output, args.summer)

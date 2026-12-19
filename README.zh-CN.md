@@ -74,6 +74,21 @@
 
 在源码目录运行 `python Tools/sapporo_gallery.py <截图目录> <输出文件.html>` 可生成同机位滑动对比页。图片路径相对 HTML 文件保存，移动页面时需保留目录结构。可在 Study 的同级目录 QHD 中放置同名的高清 new 图片，供查看大图使用。
 
+### 札幌盛夏直道样板
+
+运行 `UmaViewer.exe -sapporo-hd` 进入晴天的终点直道。在札幌也可按 F5 开启样板，再按 F5 在当前机位和全场写实版对比。镜头离开终点直道与主看台附近，或换成其他天气时，盛夏效果自动关闭。使用右上角的隐藏界面按钮可扩大视野。样板启动时显示终点门并隐藏平面观众，按 F10 可恢复观众。按 F8 查看游戏原景时也会恢复原始观众。
+
+| 按键 | 4 | 5 | 6 | 7 | 8 | 9 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 机位 | 终点直道 | 贴地草坪 | 内栏 | 主看台 | 花带 | 入口树列 |
+
+六个机位沿用相同焦距，切换 F5 时保留视角。样板沿用札幌的跑道和看台结构，增加花箱、入口树列、砖铺广场、长椅、看台反射玻璃、檐下灯带和彩旗。配色与布置为示意设计。首次进入时用 GPU 预计算云层全景，之后缓慢移动全景。玻璃反射复用这张天空图。草地、旗面和叶片随风摆动。日光方向固定，阴影不会随每片树叶的摆动刷新。
+
+- 风场和云丝使用 [keijiro/NoiseShader](https://github.com/keijiro/NoiseShader) 的 Common、SimplexNoise2D 和 SimplexNoise3D，包含路径改为项目内相对路径。[MIT 授权](Assets/ThirdParty/Sapporo/NoiseShader.LICENSE.txt)
+- 云层计算复用 [jiaozi158/UnityVolumetricCloudsURP 的两个函数](https://github.com/jiaozi158/UnityVolumetricCloudsURP/blob/main/Assets/VolumetricClouds/VolumetricCloudsUtilities.hlsl) `DensityRemap` 和 `PowderEffect`。[MIT 授权](Assets/ThirdParty/Sapporo/CloudLighting.LICENSE.txt)
+
+使用 `-resource-server jp -summer-check` 或 `-resource-server tw -summer-check` 输出六组实机图到 `Views/Summer`。同一机位的 old 为全场写实版，new 为盛夏高清样板。切换资源服前先保存截图。通过 `python Tools/sapporo_gallery.py --summer <截图目录> <输出文件.html>` 生成本地对比页。发布独立播放器时请一并保留两份许可文本。
+
 ## 界面与验证
 
 中英文界面词条位于 [Localization](Assets/Resources/Localization)。正文、控件与标题分别使用 400、500、700 字重。ViewerSansSC-Regular 和 ViewerSansSC-Medium 是用 fontTools 从 Noto Sans SC 可变字体导出的固定字重版本，粗体使用 Noto Sans CJK SC Bold。字体遵循 [SIL OFL 1.1](Assets/Text%20Mesh%20Pro/Fonts/NotoSansCJK-OFL.txt)。
