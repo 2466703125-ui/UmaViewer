@@ -28,7 +28,6 @@ public sealed partial class CourseScene
         studyMode=details.StudyActive;
         summerRequested=true;
         Place();
-        if(weather==0 && !details.SummerActive) SummerView(0);
         modeExpires=Time.unscaledTime+3;
     }
 
@@ -128,9 +127,49 @@ public sealed partial class CourseScene
         yield return null;
         yield return new WaitForEndOfFrame();
         Check(details.SummerActive && details.AudienceMatches(true) && details.RayActive==dxr,"preview restored");
-        Overview(); Place();
-        Check(Clear(),"aerial camera");
+        // Start near the old Z=40 cutoff. One ordinary scroll step and a
+        // four-degree orbit cross it in opposite directions.
+        var pass=details.LightPass;
+        bool capture=Array.IndexOf(args,"-movement-shots")>=0;
+        IEnumerator CheckView(string label)
+        {
+            Place();
+            for(int frame=0;frame<(capture?32:2);frame++) yield return null;
+            yield return new WaitForEndOfFrame();
+            bool same=details.LightPass==pass;
+            Debug.Log($"[Movement] {label} eye={cam.transform.position} preview={details.SummerActive} samePass={same}");
+            Check(details.SummerActive && Shader.GetGlobalFloat("_SapporoNatural")==1 &&
+                details.RayActive==dxr && same,label);
+            if(!capture) yield break;
+            string folder=Path.Combine(dir,"Movement");
+            Directory.CreateDirectory(folder);
+            var image=ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(Path.Combine(folder,label+".png"),image.EncodeToPNG());
+            Destroy(image);
+        }
+        (focus,yaw,pitch,radius)=(new Vector3(40,11.27f,121),-60,12,156);
+        yield return CheckView("stand");
+        Zoom(cam.pixelRect.center,-1,1);
+        yield return CheckView("zoom-out");
+        Turn(new Vector2(-4,0),false);
+        yield return CheckView("orbit");
+        var eye=cam.transform.position;
+        Turn(new Vector2(12,-7),true);
+        yield return CheckView("look");
+        Check(Vector3.Distance(cam.transform.position,eye)<.001f,"stationary look");
+        Overview();
+        yield return CheckView("aerial");
+        Zoom(cam.pixelRect.center,-120,1);
+        yield return CheckView("max-zoom");
+        Turn(new Vector2(180,85),true);
+        yield return CheckView("sky");
         SummerView(0);
+        yield return CheckView("return");
+        summerRequested=false;
+        Place();
+        Check(Clear(),"preview off");
+        summerRequested=true;
+        Place();
         SwitchTo("10001",2);
         Check(details && Clear(),"rain");
         SwitchTo("10009",0);
@@ -146,7 +185,7 @@ public sealed partial class CourseScene
     {
         if(!details || testing || Time.unscaledTime>=modeExpires) return;
         string text=weather!=0 ? "Sapporo   /   Sunny weather required" :
-            !details.SummerActive ? "Sapporo   /   Outside preview" : !natural ? "Sapporo   /   Summer" :
+            !details.SummerActive ? "Sapporo   /   Preview off" : !natural ? "Sapporo   /   Summer" :
             !trace ? "Natural   /   DXR off" : details.RayActive ? "Natural   /   DXR on" :
             "Natural   /   DXR unavailable";
         GUI.Box(new Rect(Screen.width*.5f-127,Screen.height-62,254,31),text);

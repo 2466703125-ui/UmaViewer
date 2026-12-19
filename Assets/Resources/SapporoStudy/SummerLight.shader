@@ -14,7 +14,7 @@ Shader "Course/SapporoSummerLight"
             #include "UnityCG.cginc"
             sampler2D _CameraOpaqueTexture, _Sky, _RayLight;
             float4 _RayLight_TexelSize;
-            float _SapporoNatural,_Trace;
+            float _SapporoNatural,_Trace,_MistScale;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float3 _Right,_Up,_Forward;
             struct Data {float4 pos:SV_POSITION; float4 screen:TEXCOORD0; float3 ray:TEXCOORD1;};
@@ -85,8 +85,9 @@ Shader "Course/SapporoSummerLight"
                 }
                 col=col*(1-ao*.046)+glint*.184;
                 col=col*1.19+float3(.002,.004,.008);
-                float haze=1-exp2(-lerp(.00079,.00252,smoothstep(74,340,range))*max(0,range-15));
-                float3 fog=lerp(float3(.29,.453,.64),float3(.74,.789,.87),glare*.45+smoothstep(150,560,range)*.51);
+                float path=range*_MistScale;
+                float haze=1-exp2(-lerp(.00079,.00252,smoothstep(74,340,path))*max(0,path-15));
+                float3 fog=lerp(float3(.29,.453,.64),float3(.74,.789,.87),glare*.45+smoothstep(150,560,path)*.51);
                 col=lerp(col,fog,haze);
                 col+=float3(1,.81,.53)*glare*.037;
                 float2 q=uv-.5;
@@ -95,12 +96,20 @@ Shader "Course/SapporoSummerLight"
             float4 frag(Data i):SV_Target
             {
                 float2 uv=i.screen.xy;
-                float z=depthAt(uv);
+                float raw=SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,uv);
                 float3 dir=normalize(i.ray);
                 float3 base=colorAt(uv);
+                // Only clear depth is sky. Reconstructed far depth loses
+                // precision with the 0.05 to 5000 metre course clip planes.
+                #if defined(UNITY_REVERSED_Z)
+                    const float clearDepth=0;
+                #else
+                    const float clearDepth=1;
+                #endif
+                if(raw==clearDepth)
+                    return float4(lerp(base,sky(dir),smoothstep(-.15,0,dir.y)),1);
+                float z=LinearEyeDepth(raw);
                 float distanceToEye=length(i.ray)*z;
-                if(distanceToEye>1550) return float4(sky(dir),1);
-                float3 world=_WorldSpaceCameraPos+i.ray*z;
                 float3 light=normalize(float3(-.62,1,-.44));
                 float glare=pow(saturate(dot(dir,light)),6);
                 if(_SapporoNatural>.5) return float4(natural(base,uv,z,distanceToEye,glare),1);
@@ -126,8 +135,9 @@ Shader "Course/SapporoSummerLight"
                 }
                 col*=1-occ*.052;
                 col+=glow*.305;
-                float mist=1-exp2(-.00355*max(0,distanceToEye-19));
-                float3 fog=lerp(float3(.449,.712,.964),float3(.94,.971,1),smoothstep(90,450,distanceToEye)*.55+glare*.32);
+                float path=distanceToEye*_MistScale;
+                float mist=1-exp2(-.00355*max(0,path-19));
+                float3 fog=lerp(float3(.449,.712,.964),float3(.94,.971,1),smoothstep(90,450,path)*.55+glare*.32);
                 col=lerp(col,fog,mist*.84);
                 col+=float3(1,.785,.436)*glare*.11;
                 float2 q=uv-.5;

@@ -168,6 +168,7 @@ internal sealed partial class SapporoStudy
     readonly List<MeshFilter> casters=new List<MeshFilter>();
     Material casterMaterial,field,railPaint;
     RenderTexture grade,nearDepth;
+    Bounds groundBounds;
     Vector3 prevEye=V.positiveInfinity;
 
     void CacheShadows()
@@ -293,6 +294,7 @@ internal sealed partial class SapporoStudy
             Tri(j,j+1,j+2);
         }
         var surface=Flush(ground,"Surveyed surfaces",field);
+        groundBounds=surface.bounds;
         grade=new RenderTexture(4096,2304,0,RenderTextureFormat.RHalf,RenderTextureReadWrite.Linear)
             {name="Turf elevations",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
         owned.Add(grade);

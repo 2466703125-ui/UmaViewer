@@ -60,7 +60,7 @@ public sealed partial class CourseScene
         ToggleDetails(); Place();
         if(!details.SummerActive || !details.StudyLayoutOK || !details.AudienceMatches(true)) failed++;
         Overview(); Place();
-        if(details.SummerActive) failed++;
+        if(!details.SummerActive) failed++;
         SummerView(0);
         SwitchTo("10001",2);
         if(!details || details.SummerActive) failed++;
@@ -79,9 +79,9 @@ internal sealed partial class SapporoDetail
     internal void SetSummer(bool requested,Camera cam,GameObject sky,int mode)
     {
         if(!study) return;
-        V p=cam.transform.position;
-        bool local=p.x>-102 && p.x<203 && p.z>40 && p.z<205 && p.y<76;
-        study.Summer(requested && local && study.isActiveAndEnabled,cam,sky,mode);
+        // Orbiting a fixed target can take the eye outside the home straight.
+        // Keep the selected look alive. Only individual effects fade with distance.
+        study.Summer(requested && study.isActiveAndEnabled,cam,sky,mode);
     }
 }
 
@@ -89,6 +89,7 @@ internal sealed partial class SapporoStudy
 {
     GameObject summer;
     Material air;
+    Transform atmosphere;
     RenderTexture panorama;
     UniversalAdditionalCameraData cameraData;
     CameraOverrideOption depthOption,opaqueOption;
@@ -130,7 +131,10 @@ internal sealed partial class SapporoStudy
         Push(new V(-1,3,0),V.up,RGB(0xffffff));
         Tri(0,1,2);
         var r=Flush(summer,"Summer atmosphere",air);
-        r.localBounds=new Bounds(new V(40,0,115),new V(600,300,600));
+        // The vertex shader draws a full-screen triangle in clip space.
+        // Its culling bounds must follow the eye even when facing away.
+        atmosphere=r.transform;
+        r.localBounds=new Bounds(V.zero,V.one*2);
         r.allowOcclusionWhenDynamic=false;
         dome=System.Array.FindAll(sky.GetComponentsInChildren<Renderer>(true),x=>!x.forceRenderingOff);
         BuildFinishGarden();
@@ -178,6 +182,10 @@ internal sealed partial class SapporoStudy
             prevEye=V.positiveInfinity;
         }
         SetLighting(cam,mode);
+        atmosphere.position=cam.transform.position;
+        // Preserve haze near the track without washing out an aerial view.
+        float separation=Sqrt(groundBounds.SqrDistance(cam.transform.position));
+        air.SetFloat("_MistScale",1/(1+.012f*Max(0,separation-18)));
         float tan=Tan(cam.fieldOfView*Deg2Rad*.5f);
         air.SetVector("_Forward",cam.transform.forward);
         air.SetVector("_Right",cam.transform.right*tan*cam.aspect);

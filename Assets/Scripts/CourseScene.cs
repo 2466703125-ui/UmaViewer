@@ -447,7 +447,6 @@ public sealed partial class CourseScene : MonoBehaviour
                 }
                 summerRequested=enable;
                 Place();
-                if(enable && weather==0 && !details.SummerActive) SummerView(0);
             }
             if(Input.GetKeyDown(KeyCode.F10))
             {
