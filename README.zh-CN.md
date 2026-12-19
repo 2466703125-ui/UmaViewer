@@ -50,6 +50,14 @@
 
 运行 `UmaViewer.exe -resource-server jp -sapporo-check` 可检查切换、天气、绿化覆盖和卸载，并将同机位截图输出到 `Views/Sapporo`。台服测试将 `jp` 改为 `tw`。
 
+### 札幌局部写实样板
+
+使用 `-sapporo-study` 进入内场凉亭，或在札幌按 F9 开关样板。Alt + 1 至 5 为凉亭、桌椅、树荫、护栏和泥地机位。F8 仍可切回游戏原场景。样板按需创建，在切换赛场时卸载。
+
+模型沿用游戏里的凉亭和护栏位置，构件与树木为示意设计。用 Blender 4.5 后台执行 `Tools/sapporo_shelter.py` 可重新生成 FBX。纹理来自 Poly Haven 的 [Grass Ground](https://polyhaven.com/a/grass_ground)、[Raked Dirt](https://polyhaven.com/a/raked_dirt)、[Japanese Cedar Planks](https://polyhaven.com/a/japanese_cedar_planks) 和 [Japanese Zelkova Bark](https://polyhaven.com/a/japanese_zelkova_bark)，使用 [CC0 许可](https://polyhaven.com/license)。材质在局部着色器里计算，太阳方向固定，每块样板缓存一张 2048 像素的高度投影图。范围外沿用原有渲染。
+
+使用 `-resource-server jp -study-check` 或 `-resource-server tw -study-check` 测试。输出在 `Views/Study`，old 是精细版，new 是写实样板。测试进程隐藏界面、关闭垂直同步和帧率上限，日志记录固定机位短时帧率和样板创建耗时。创建耗时包含 CPU 构建与绘制提交，不含整个赛场加载和 GPU 执行时间。
+
 ## 界面与验证
 
 中英文界面词条位于 [Localization](Assets/Resources/Localization)。正文、控件与标题分别使用 400、500、700 字重。ViewerSansSC-Regular 和 ViewerSansSC-Medium 是用 fontTools 从 Noto Sans SC 可变字体导出的固定字重版本，粗体使用 Noto Sans CJK SC Bold。字体遵循 [SIL OFL 1.1](Assets/Text%20Mesh%20Pro/Fonts/NotoSansCJK-OFL.txt)。

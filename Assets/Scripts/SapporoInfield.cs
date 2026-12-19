@@ -18,13 +18,15 @@ internal sealed partial class SapporoDetail
         Pavilion(-131.32f,-13.65f,30);
         Pavilion(-112.53f,-12.37f);
         Pavilion(-98.55f,-66.38f);
-        Pavilion(-92.15f,-15.51f);
         Pavilion(-91.78f,-29.87f);
         Pavilion(-82.20f,-21.70f);
         Pavilion(-73.90f,-14.76f);
         Pavilion(-67.48f,-24.78f);
         Pavilion(-41.41f,-34.84f);
         Flush("Park • picnic shelters",solid);
+        Pavilion(-92.15f,-15.51f);
+        Flush("Park • comparison shelter",solid);
+        basicShelter=transform.GetChild(transform.childCount-1).gameObject;
         RoundHouse(-36.51f,-3.26f,true);
         RoundHouse(-58,9.86f,false);
         Flush("Park • rotunda and kiosk",solid);

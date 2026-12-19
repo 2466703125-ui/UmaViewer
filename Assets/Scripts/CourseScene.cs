@@ -85,7 +85,19 @@ public sealed partial class CourseScene : MonoBehaviour
         int index = Array.IndexOf(args,"-course");
         if (panelTest || index >= 0) panel.Show();
         int liveTest = Array.IndexOf(args, "-live-test");
-        if (args.Contains("-course-camera-test"))
+        if(args.Contains("-study-check"))
+        {
+            testing=true;
+            Debug.unityLogger.logEnabled=true;
+            StartCoroutine(CheckStudy());
+        }
+        else if(args.Contains("-sapporo-study"))
+        {
+            studyMode=true;
+            SwitchTo("10001",0);
+            StudyView(0);
+        }
+        else if (args.Contains("-course-camera-test"))
         {
             testing = true;
             Debug.unityLogger.logEnabled = true;
@@ -279,6 +291,7 @@ public sealed partial class CourseScene : MonoBehaviour
             if (selected=="10001")
             {
                 details = SapporoDetail.Create(course.transform,weather,recipe.haze);
+                if (details && studyMode) details.SetStudy(true);
                 if (details) details.gameObject.SetActive(detailed);
             }
             orbit = CameraOrbit.instance;
@@ -384,10 +397,24 @@ public sealed partial class CourseScene : MonoBehaviour
         if (details)
         {
             if (Input.GetKeyDown(KeyCode.F8)) ToggleDetails();
-            int start=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? 6 : 0;
-            if(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) start=12;
-            for(int i=0;i<6 && start+i<DetailViews.Length;i++)
-                if(Input.GetKeyDown(KeyCode.Alpha4+i)) DetailView(start+i);
+            if(Input.GetKeyDown(KeyCode.F9))
+            {
+                if(!detailed) ToggleDetails();
+                details.SetStudy(!details.StudyActive);
+                studyMode=details.StudyActive;
+            }
+            if(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))
+            {
+                for(int i=0;i<StudyViews.Length;i++)
+                    if(Input.GetKeyDown(KeyCode.Alpha1+i)) StudyView(i);
+            }
+            else
+            {
+                int start=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ? 6 : 0;
+                if(Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) start=12;
+                for(int i=0;i<6 && start+i<DetailViews.Length;i++)
+                    if(Input.GetKeyDown(KeyCode.Alpha4+i)) DetailView(start+i);
+            }
         }
         NavigateCourse();
         Place();
