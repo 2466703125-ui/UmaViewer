@@ -10,6 +10,7 @@ internal sealed partial class SapporoStudy
         owned.Add(m);
         m.SetTexture("_Sky",panorama);
         m.SetFloat("_Style",style);
+        if(style==0) glazing=m;
         return m;
     }
 

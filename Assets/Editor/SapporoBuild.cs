@@ -4,6 +4,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public static class SapporoBuild
 {
@@ -12,12 +13,28 @@ public static class SapporoBuild
         var folder = Environment.GetCommandLineArgs().Contains("-test-player") ? "Model-Test" : "RaceViewer";
         var output = Path.GetFullPath(Path.Combine(Application.dataPath, "../..", folder, "UmaViewer.exe"));
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
-        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-            scenes = EditorBuildSettings.scenes.Where(x => x.enabled).Select(x => x.path).ToArray(),
-            locationPathName = output, target = BuildTarget.StandaloneWindows64,
-            options = BuildOptions.None
-        });
-        if (report.summary.result != BuildResult.Succeeded)
-            throw new Exception("Sapporo build failed: " + report.summary.result);
+        const BuildTarget target=BuildTarget.StandaloneWindows64;
+        bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(target);
+        var original=PlayerSettings.GetGraphicsAPIs(target);
+        try
+        {
+            // The automatic D3D11 build omits DXR shader bytecode even if
+            // -force-d3d12 selects a ray tracing device at launch.
+            PlayerSettings.SetUseDefaultGraphicsAPIs(target,false);
+            PlayerSettings.SetGraphicsAPIs(target,new[]{GraphicsDeviceType.Direct3D11, GraphicsDeviceType.Direct3D12});
+            Debug.Log("[DXR build] "+string.Join(", ", PlayerSettings.GetGraphicsAPIs(target)));
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                scenes = EditorBuildSettings.scenes.Where(x => x.enabled).Select(x => x.path).ToArray(),
+                locationPathName = output, target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.None
+            });
+            if (report.summary.result != BuildResult.Succeeded)
+                throw new Exception("Sapporo build failed: " + report.summary.result);
+        }
+        finally
+        {
+            PlayerSettings.SetGraphicsAPIs(target,original);
+            PlayerSettings.SetUseDefaultGraphicsAPIs(target,automatic);
+        }
     }
 }

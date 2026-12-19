@@ -1,0 +1,103 @@
+#pragma raytracing SapporoVisibility
+#pragma max_recursion_depth 1
+
+// Secondary rays start on URP's visible surfaces. Static scene geometry lives
+// in the acceleration structure, including off-camera occluders.
+RaytracingAccelerationStructure _Course;
+Texture2D<float> _Depth;
+Texture2D<float4> _History;
+RWTexture2D<float4> _Rays;
+float4x4 _ClipToWorld;
+float4 _Origin;
+int _Frame;
+struct Visibility { float distance; };
+
+[shader("miss")]
+void Miss(inout Visibility payload)
+{
+    payload.distance = 1e4;
+}
+
+float Hit(float3 origin, float3 direction, float length)
+{
+    RayDesc ray;
+    ray.Origin = origin;
+    ray.Direction = direction;
+    ray.TMin = .003;
+    ray.TMax = length;
+    Visibility p;
+    p.distance = length;
+    TraceRay(_Course, RAY_FLAG_FORCE_OPAQUE, 255, 0, 1, 0, ray, p);
+    return p.distance;
+}
+
+float3 Position(int2 pixel, uint2 resolution)
+{
+    pixel = clamp(pixel, int2(0,0), int2(resolution)-1);
+    float2 uv = (pixel+.5)/resolution;
+    // D3D12's resource origin is the upper left. The GPU projection matrix
+    // already accounts for the orientation of URP's intermediate buffer.
+    float4 w = mul(_ClipToWorld, float4(uv*float2(2,-2)+float2(-1,1),
+        _Depth.Load(int3(pixel,0)), 1));
+    return w.xyz / w.w;
+}
+
+float2 Disk(float2 random)
+{
+    float s,c;
+    sincos(6.2831853*random.y,s,c);
+    return float2(s,c)*sqrt(random.x);
+}
+
+[shader("raygeneration")]
+void TraceCourse()
+{
+    uint2 id=DispatchRaysIndex().xy;
+    uint2 res;
+    _Depth.GetDimensions(res.x,res.y);
+    int2 pixel = min(2*id+1, res-1);
+    float3 p=Position(pixel,res);
+    float z=distance(p,_Origin.xyz);
+    if (z>210 || !isfinite(z))
+    {
+        _Rays[id]=float4(1,1,1,300);
+        return;
+    }
+    // Prefer the nearer pair of neighbours at silhouettes.
+    float3 a=Position(pixel+int2(1,0),res)-p;
+    float3 b=p-Position(pixel-int2(1,0),res);
+    float3 c=Position(pixel+int2(0,1),res)-p;
+    float3 d=p-Position(pixel-int2(0,1),res);
+    float3 n=cross(dot(a,a)<dot(b,b)?a:b,dot(c,c)<dot(d,d)?c:d);
+    float3 v=(_Origin.xyz-p)/max(z,.001);
+    n=dot(n,n)>1e-18 ? normalize(n):v;
+    if(dot(n,v)<0) n=-n;
+    float3 t=normalize(cross(n, abs(n.y)<.95?float3(0,1,0):float3(1,0,0)));
+    float3 u=cross(t,n);
+    float3 start=p+(n+v*.27)*(.006+.00061*z);
+    float2 offset=frac(float2(.06711056,.00583715)*id+float2(.3217,.6483)*id.yx);
+    float seed=frac(52.982*frac(dot(id,float2(.06711056,.00583715))));
+    float2 disk=Disk(frac(offset+float2(.75487767,.56984029)*_Frame+seed));
+    float3 sun=normalize(float3(-.62,1,-.44));
+    float3 right=normalize(cross(sun,float3(0,1,0)));
+    float3 dir=normalize(sun+.009*(right*disk.x+cross(right,sun)*disk.y));
+    float visible=Hit(start,dir,184)>184 ? 1:0;
+    float nearSky=0,farSky=0;
+    for (uint k=0;k<2;k++)
+    {
+        float2 sample2=frac(offset.yx+seed+float2(.75487767,.56984029)*(2*_Frame+k));
+        float2 h=Disk(sample2);
+        float3 hemi=t*h.x+u*h.y+n*sqrt(1-sample2.x);
+        float dist=Hit(start,hemi,16);
+        nearSky+=.5*smoothstep(.015,1.4,dist);
+        farSky+=.5*smoothstep(.16,16,dist);
+    }
+    float3 light=float3(visible,nearSky,farSky);
+    if (_Frame>0)
+    {
+        float4 last=_History.Load(int3(id,0));
+        if(abs(last.w-z)<.018+.002*z)
+            light=lerp(last.xyz,light,rcp(min(32,_Frame+1)));
+    }
+    _Rays[id]=float4(light,z);
+}

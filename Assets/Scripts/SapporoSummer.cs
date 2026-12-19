@@ -76,12 +76,12 @@ public sealed partial class CourseScene
 internal sealed partial class SapporoDetail
 {
     internal bool SummerActive => study && study.SummerActive;
-    internal void SetSummer(bool requested,Camera cam,GameObject sky)
+    internal void SetSummer(bool requested,Camera cam,GameObject sky,int mode)
     {
         if(!study) return;
         V p=cam.transform.position;
         bool local=p.x>-102 && p.x<203 && p.z>40 && p.z<205 && p.y<76;
-        study.Summer(requested && local && study.isActiveAndEnabled,cam,sky);
+        study.Summer(requested && local && study.isActiveAndEnabled,cam,sky,mode);
     }
 }
 
@@ -139,6 +139,7 @@ internal sealed partial class SapporoStudy
     void EndSummer()
     {
         if(!summer || !summer.activeSelf) return;
+        SetLighting(null,0);
         summer.SetActive(false);
         foreach(var r in dome) if(r) r.forceRenderingOff=false;
         if(cameraData)
@@ -151,7 +152,7 @@ internal sealed partial class SapporoStudy
         prevEye=V.positiveInfinity;
     }
 
-    internal void Summer(bool active,Camera cam,GameObject sky)
+    internal void Summer(bool active,Camera cam,GameObject sky,int mode)
     {
         if(!active || summerFailed) {EndSummer();return;}
         if(!summer)
@@ -176,6 +177,7 @@ internal sealed partial class SapporoStudy
             railPaint.SetFloat("_Summer",1);
             prevEye=V.positiveInfinity;
         }
+        SetLighting(cam,mode);
         float tan=Tan(cam.fieldOfView*Deg2Rad*.5f);
         air.SetVector("_Forward",cam.transform.forward);
         air.SetVector("_Right",cam.transform.right*tan*cam.aspect);

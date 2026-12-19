@@ -1,4 +1,4 @@
-"""Build a local comparison gallery from -venue-check or -summer-check captures."""
+"""Build a local gallery from -venue-check, -summer-check or -natural-check captures."""
 from argparse import ArgumentParser
 from pathlib import Path
 import json
@@ -60,6 +60,20 @@ SUMMER = {
     "NOTE": "在独立查看器里按 F5 切换全场写实版和盛夏高清样板，按 4 至 9 切换机位。样板仅在札幌晴天的终点直道附近生效。两版截图都隐藏了观众，查看器内按 F10 可恢复。",
 }
 
+NATURAL = {
+    "MODE": "summer natural",
+    "TITLE": "札幌竞马场 · 写实材质与光追实机对照",
+    "HEADING": "札幌 · 终点直道",
+    "NAV": '<nav id="pairs" aria-label="对比组合">'
+           '<button onclick="compare(0)">整体对比</button>'
+           '<button onclick="compare(1)">仅看材质</button>'
+           '<button onclick="compare(2)">仅看光追</button></nav>',
+    "OLD": "上一版盛夏",
+    "NEW": "写实材质＋光追",
+    "FIRST": "4",
+    "NOTE": "查看器内按 F3 切换材质，F4 切换硬件光追。光追仅用于阳光阴影和环境遮蔽，玻璃反射使用实拍天空。",
+}
+
 HTML = """<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -91,9 +105,20 @@ a{color:#bce795}
 .summer{background:radial-gradient(ellipse at 80% 0,#143836,transparent 65%),#0b181d;min-height:100vh}
 .summer #tabs button:before{content:attr(data-key);margin-right:8px;font:bold 12px Arial;opacity:.72}
 .summer header>small{font:13px "Microsoft YaHei UI",sans-serif;letter-spacing:.08em}
+.natural{background:radial-gradient(ellipse at top,#2d352e,transparent 74%),#171b18;color:#f5f2e7}
+.natural main{padding:12px 0;width:min(96vw,max(680px,(100vh - 228px)*1.77778),1810px)}
+.natural small,.natural p{color:#b6bfaf}.natural a{color:#ead4a7}
+.natural button{background:#353e36;color:#e1e5da}.natural button:hover{background:#485849}
+.natural button[aria-pressed=true],.natural #right{background:#d7dfbd;color:#20291f}
+.natural #pairs button[aria-pressed=true]{background:#e9d1a1}
+.natural #left{background:#161d18e6}.natural #shot:focus-within{outline-color:#e9d1a1}
+.natural #help{display:none}.natural footer{margin:9px 0}
+#sources{display:flex;gap:14px;font-size:13px}
 @media(max-width:720px){body{font-size:13px}h1{font-size:21px}#tabs button{flex-basis:18%;font-size:13px}button{padding:6px 8px}}
 @media(max-width:720px){.summer #tabs button{flex-basis:30%}.summer footer nav{width:100%}.summer footer button{flex:1}
  .summer header>small{display:none}span{font-size:11px;top:6px;left:6px;padding:4px 6px}#right{right:6px}}
+@media(max-width:720px){#pairs{width:100%}#pairs button{flex:1}.natural footer button{padding:7px 2px;font-size:12px}
+ .natural header,.natural footer{gap:9px}.natural #caption{font-size:12px}.natural main{width:94vw}}
 </style>
 <body class="__MODE__">
 <main>
@@ -104,28 +129,43 @@ __NAV__</header>
 <span id="left">__OLD__</span><span id="right">__NEW__</span><div id="handle"></div>
 <input id="split" type="range" min="0" max="100" value="34" step=".1" aria-label="左右拖动比较同一机位"></div>
 <footer><strong id="caption" aria-live="polite"></strong>
-<nav><button onclick="cut(100)">__OLD__</button><button onclick="cut(50)">对半看</button><button onclick="cut(0)">__NEW__</button></nav></footer>
-<p>左右拖动分隔线比较两版。按方向键 ← → 切换机位，或按 __FIRST__ 至 9 直接选择。<a id="original" target="_blank" rel="noopener">查看__NEW__原图</a></p>
+<nav><button id="singleLeft" onclick="cut(100)">__OLD__</button><button onclick="cut(50)">对半看</button><button id="singleRight" onclick="cut(0)">__NEW__</button></nav>
+__LINKS__</footer>
+<p id="help">左右拖动分隔线比较两版。按方向键 ← → 切换机位，或按 __FIRST__ 至 9 直接选择。<a id="original" target="_blank" rel="noopener">查看__NEW__原图</a></p>
 <p>__NOTE__</p>
 </main>
 <script>
 const shots=__SHOTS__, $=id=>document.getElementById(id), range=$('split')
 const firstKey=__FIRST__, groupSize=10-firstKey, grouped=shots.length>groupSize
-let active=0
+let active=0, pairing=0
+function compare(index){
+ pairing=index
+ for(let j=0;j<3;j++) $('pairs').children[j].setAttribute('aria-pressed',index===j)
+ const left=index===2?'写实材质 · 光追关':'__OLD__'
+ const right=index===1?'写实材质 · 光追关':index===2?'写实材质 · 光追开':'__NEW__'
+ $('old').alt=$('left').textContent=$('singleLeft').textContent=left
+ $('fresh').alt=$('right').textContent=$('singleRight').textContent=right
+ view(active)
+}
 function cut(v){
  range.value=v
  $('shot').style.setProperty('--cut',v+'%')
  $('handle').hidden=v==0||v==100
- $('left').hidden=v<16
- $('right').hidden=v>84
+ const limit=range.offsetWidth<500?32:16
+ $('left').hidden=v<limit
+ $('right').hidden=v>100-limit
 }
 function view(i){
  active=(i+shots.length)%shots.length
  const offset=active-active%groupSize
- const [name,desc,a,b,large]=shots[active]
- $('old').src=a
- $('fresh').src=b
- $('original').href=large
+ const [name,desc,a,b,large,material]=shots[active]
+ const left=pairing===2?material:a, right=pairing===1?material:b
+ $('old').src=left
+ $('fresh').src=right
+ if(material){
+  $('sourceLeft').href=left
+  $('sourceRight').href=right
+ }else $('original').href=large
  const prefix=grouped?(offset?'Alt + Shift + ':'Alt + '):''
  $('caption').textContent=prefix+(active-offset+firstKey)+'　'+desc
  if(grouped){
@@ -161,34 +201,40 @@ window.onkeydown=e=>{
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();view(active+(e.key==='ArrowLeft'?-1:1))}
  if(/^[1-9]$/.test(e.key)&&Number(e.key)>=firstKey)view(active-active%groupSize+Number(e.key)-firstKey)
 }
-view(grouped?groupSize:0);cut(34)
+if(shots[0][5]){compare(0);cut(50)}
+else{view(grouped?groupSize:0);cut(34)}
 </script></body></html>"""
 
 
-def build(folder, output, summer=False):
+def build(folder, output, summer=False, natural=False):
     shots = []
-    for key, label, desc in (SUMMER_VIEWS if summer else VIEWS):
-        pair = [folder / f"{key}-{mode}.png" for mode in ("old", "new")]
-        data = [image.read_bytes() for image in pair]
+    modes = ("old", "new", "material") if natural else ("old", "new")
+    for key, label, desc in (SUMMER_VIEWS if summer or natural else VIEWS):
+        images = [folder / f"{key}-{mode}.png" for mode in modes]
+        data = [image.read_bytes() for image in images]
         if any(len(img) < 24 or not img.startswith(b"\x89PNG\r\n\x1a\n") for img in data):
             raise ValueError(f"Unreadable capture for {key}")
         shapes = [struct.unpack(">II", image[16:24]) for image in data]
-        if shapes[0] != shapes[1] or data[0] == data[1]:
+        if len(set(shapes)) != 1 or len(set(data)) != len(data):
             raise ValueError(f"Invalid comparison for {key}")
-        large = folder.parent / "QHD" / pair[1].name
-        images = pair + [large if large.exists() else pair[1]]
+        large = folder.parent / "QHD" / images[1].name
+        images.insert(2, large if not natural and large.exists() else images[1])
         shots.append([label, desc, *(Path(os.path.relpath(p, output.parent)).as_posix() for p in images)])
     encoded = json.dumps(shots, ensure_ascii=False).replace("<", r"\u003c")
-    page = HTML
-    for key, value in (SUMMER if summer else VENUE).items():
+    links = ('<div id="sources"><a id="sourceLeft" target="_blank" rel="noopener">左侧原图</a>'
+             '<a id="sourceRight" target="_blank" rel="noopener">右侧原图</a></div>')
+    page = HTML.replace("__LINKS__", links if natural else "")
+    for key, value in (NATURAL if natural else SUMMER if summer else VENUE).items():
         page = page.replace(f"__{key}__", value)
     output.write_text(page.replace("__SHOTS__", encoded), encoding="utf-8")
 
 
 if __name__ == "__main__":
     parser = ArgumentParser()
-    parser.add_argument("--summer", action="store_true", help="compare six -summer-check views")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--summer", action="store_true", help="compare six -summer-check views")
+    mode.add_argument("--natural", action="store_true", help="compare six -natural-check triplets")
     parser.add_argument("captures", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    build(args.captures, args.output, args.summer)
+    build(args.captures, args.output, args.summer, args.natural)

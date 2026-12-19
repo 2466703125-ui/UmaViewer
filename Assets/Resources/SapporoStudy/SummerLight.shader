@@ -1,6 +1,6 @@
 Shader "Course/SapporoSummerLight"
 {
-    Properties { _Sky ("Sky",2D)="white"{} }
+    Properties { _Sky ("Sky",2D)="white"{} _RayLight ("Sun and sky",2D)="white"{} }
     SubShader
     {
         Tags { "Queue"="Transparent+20" }
@@ -12,7 +12,9 @@ Shader "Course/SapporoSummerLight"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            sampler2D _CameraOpaqueTexture, _Sky;
+            sampler2D _CameraOpaqueTexture, _Sky, _RayLight;
+            float4 _RayLight_TexelSize;
+            float _SapporoNatural,_Trace;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float3 _Right,_Up,_Forward;
             struct Data {float4 pos:SV_POSITION; float4 screen:TEXCOORD0; float3 ray:TEXCOORD1;};
@@ -26,7 +28,7 @@ Shader "Course/SapporoSummerLight"
             }
             float3 sky(float3 dir)
             {
-                float2 uv=float2(atan2(dir.x,dir.z)*.15915494+.5+_Time.y*.00028,
+                float2 uv=float2(atan2(dir.x,dir.z)*.15915494+.5+(_SapporoNatural>.5?0:_Time.y*.00028),
                     asin(max(.001,dir.y))*.63661977);
                 return tex2Dlod(_Sky,float4(uv,0,0)).rgb;
             }
@@ -35,6 +37,61 @@ Shader "Course/SapporoSummerLight"
                 return LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,uv));
             }
             float3 colorAt(float2 uv) {return tex2Dlod(_CameraOpaqueTexture,float4(uv,0,0)).rgb;}
+            // Bilateral reconstruction keeps the half-resolution lighting off
+            // foreground rails, leaf silhouettes and the skyline.
+            float3 lighting(float2 uv, float distanceToEye)
+            {
+                if(_Trace<.5 || distanceToEye>210) return 1;
+                float3 value=0;
+                float weight=0;
+                [unroll] for(int j=-1;j<=1;j++)
+                [unroll] for(int i=-1;i<=1;i++)
+                {
+                    float4 q=tex2Dlod(_RayLight,float4(uv+float2(i,j)*_RayLight_TexelSize.xy,0,0));
+                    float diff=abs(q.a-distanceToEye)/(.026+distanceToEye*.019);
+                    float w=exp2(-diff*diff-.67*(i*i+j*j));
+                    value+=w*q.xyz;
+                    weight+=w;
+                }
+                return lerp(1,value/max(.001,weight),saturate(weight*4)*(1-smoothstep(155,208,distanceToEye)));
+            }
+
+            float3 natural(float3 base, float2 uv, float z, float range, float glare)
+            {
+                float3 visibility=lighting(uv,range);
+                float3 col=pow(max(0,base),2.2);
+                // Existing surfaces include baked direct light. Keep a diffuse
+                // sky floor under eaves, and vary its tint with sky visibility.
+                float sun=visibility.x;
+                float bounce=visibility.y*.65+visibility.z*.35;
+                float3 fill=lerp(float3(.36,.411,.476),float3(.58,.657,.742),bounce);
+                float3 direct=float3(.50,.40,.289)*sun;
+                float3 light=(fill+direct)*lerp(.61,1,bounce);
+                if(_Trace<.5) light=float3(1.04,1.02,.99);
+                col*=light;
+                float lum=dot(col,float3(.2126,.7152,.0722));
+                col=lerp(lum.xxx,col,.93);
+                float3 glint=0;
+                float ao=0;
+                float scale=min(.75,.09+.004*z);
+                [unroll] for(int k=0;k<8;k++)
+                {
+                    float2 r=float2(cos(k*2.39996),sin(k*2.39996))*float2(_ScreenParams.y/_ScreenParams.x,1);
+                    float2 tap=uv+r*min(.015,scale/max(.15,z))*(.23+.098*k);
+                    float delta=(z-depthAt(tap))/scale;
+                    ao+=smoothstep(.055,.36,delta)*(1-smoothstep(.55,1.34,delta));
+                    float3 c=colorAt(uv+r*(.0015+.00165*k));
+                    glint+=max(0,c-.775)*.125;
+                }
+                col=col*(1-ao*.046)+glint*.184;
+                col=col*1.19+float3(.002,.004,.008);
+                float haze=1-exp2(-lerp(.00079,.00252,smoothstep(74,340,range))*max(0,range-15));
+                float3 fog=lerp(float3(.29,.453,.64),float3(.74,.789,.87),glare*.45+smoothstep(150,560,range)*.51);
+                col=lerp(col,fog,haze);
+                col+=float3(1,.81,.53)*glare*.037;
+                float2 q=uv-.5;
+                return pow(saturate(col*(1-.22*dot(q,q))),1/2.2);
+            }
             float4 frag(Data i):SV_Target
             {
                 float2 uv=i.screen.xy;
@@ -46,6 +103,7 @@ Shader "Course/SapporoSummerLight"
                 float3 world=_WorldSpaceCameraPos+i.ray*z;
                 float3 light=normalize(float3(-.62,1,-.44));
                 float glare=pow(saturate(dot(dir,light)),6);
+                if(_SapporoNatural>.5) return float4(natural(base,uv,z,distanceToEye,glare),1);
                 float lum=dot(base,float3(.26,.63,.11));
                 float3 col=base;
                 // Blue fill under eaves and warmer sunlit edges.

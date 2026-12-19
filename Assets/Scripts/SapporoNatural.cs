@@ -1,0 +1,201 @@
+using System;
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+public sealed partial class CourseScene
+{
+    bool natural,trace;
+    float modeExpires;
+    void SetLightingMode()
+    {
+        if(Input.GetKeyDown(KeyCode.F3)) natural=!natural;
+        else if(Input.GetKeyDown(KeyCode.F4))
+        {
+            trace=!natural || !trace;
+            natural=true;
+        }
+        else return;
+        if(!summerTour)
+        {
+            summerTour=true;
+            emptyStands=true;
+            details.HideAudience(true);
+        }
+        if(!detailed) ToggleDetails();
+        if(!details.StudyActive) details.SetStudy(true);
+        studyMode=details.StudyActive;
+        summerRequested=true;
+        Place();
+        if(weather==0 && !details.SummerActive) SummerView(0);
+        modeExpires=Time.unscaledTime+3;
+    }
+
+    static bool CheckLightBuffer(SapporoRayLight pass)
+    {
+        var tex=pass.Output;
+        if(!tex || pass.Samples<2) return false;
+        var prev=RenderTexture.active;
+        var copy=new Texture2D(tex.width,tex.height,TextureFormat.RGBAFloat,false,true);
+        try
+        {
+            RenderTexture.active=tex;
+            copy.ReadPixels(new Rect(0,0,tex.width,tex.height),0,0,false);
+            var values=copy.GetRawTextureData<Color>();
+            int pixels=0,dark=0,open=0,partial=0;
+            for(int i=0;i<values.Length;i+=5)
+            {
+                var p=values[i];
+                if(!(p.a>0 && p.a<=300 && p.r>=0 && p.g>=0 && p.b>=0 && p.r<=1 && p.g<=1 && p.b<=1)) return false;
+                if(p.a>=200) continue;
+                pixels++;
+                if(p.r<.25f) dark++;
+                if(p.r>.75f) open++;
+                if(p.g>.025f && p.g<.975f) partial++;
+            }
+            Debug.Log($"[Sun] samples={pass.Samples} pixels={pixels} shadow={dark} sun={open} partialAO={partial}");
+            return pixels>200 && dark>5 && open>5 && partial>5;
+        }
+        finally {RenderTexture.active=prev;Destroy(copy);}
+    }
+
+    IEnumerator CheckNatural()
+    {
+        bool dxr=SystemInfo.supportsRayTracing && SystemInfo.graphicsDeviceType==GraphicsDeviceType.Direct3D12;
+        Debug.Log($"[Sun] {Screen.width}x{Screen.height} {SystemInfo.graphicsDeviceType} supports={dxr}");
+        string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../Views/Natural"));
+        Directory.CreateDirectory(dir);
+        SwitchTo("10001",0);
+        yield return new WaitForSecondsRealtime(.55f);
+        foreach(var c in FindObjectsOfType<Canvas>()) c.enabled=false;
+        QualitySettings.vSyncCount=0;
+        Application.targetFrameRate=-1;
+        // Keep wind and flags at the same phase in all three comparison shots.
+        float timeScale=Time.timeScale;
+        Time.timeScale=0;
+        int failed=0;
+        void Check(bool ok,string step)
+        {
+            if(ok) return;
+            failed++;
+            Debug.LogError("[NaturalCheck] "+step);
+        }
+        Check(details && gateObject && details.AudienceMatches(true),"first load");
+        var args=Environment.GetCommandLineArgs();
+        if(Array.IndexOf(args,"-force-d3d12")>=0) Check(dxr,"DXR requested but unavailable");
+        if(Array.IndexOf(args,"-force-d3d11")>=0) Check(!dxr,"DX11 fallback");
+
+        summerRequested=true;
+        for(int mode=0;mode<3;mode++)
+        {
+            natural=mode!=0;
+            trace=mode==2;
+            for(int i=0;i<SummerViews.Length;i++)
+            {
+                SummerView(i);
+                for(int j=0;j<12;j++) yield return null;
+                bool active=dxr && trace;
+                string label=SummerViews[i].name+(mode==0?"-old":mode==1?"-material":"-new");
+                Check(details && details.StudyActive && details.AudienceMatches(true) &&
+                    details.SummerActive && details.RayActive==active,label+" preview state");
+                double t=Time.realtimeSinceStartupAsDouble;
+                int count=0;
+                do{count++;yield return null;}while(Time.realtimeSinceStartupAsDouble-t<.47 || count<26);
+                Debug.Log($"[Natural] {label} fps={count/(Time.realtimeSinceStartupAsDouble-t):F1}");
+                yield return new WaitForEndOfFrame();
+                if(active) Check(details.RayActive && CheckLightBuffer(details.LightPass),label+" GPU readback");
+                var shot=ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(dir,label+".png"),shot.EncodeToPNG());
+                Destroy(shot);
+            }
+        }
+        bool Clear()=>!details.SummerActive && details.LightPass==null && Shader.GetGlobalFloat("_SapporoNatural")==0;
+        trace=false;
+        Place();
+        Check(details.SummerActive && details.LightPass==null && Shader.GetGlobalFloat("_SapporoNatural")==1,"DXR off");
+        natural=false;
+        Place();
+        Check(details.SummerActive && Shader.GetGlobalFloat("_SapporoNatural")==0,"previous lighting");
+        natural=trace=true;
+        Place();
+        yield return null;
+        yield return new WaitForEndOfFrame();
+        Check(details.RayActive==dxr,"DXR restored");
+        ToggleDetails(); Place();
+        Check(Clear() && details.StudyLayoutOK && details.AudienceMatches(false),"original model");
+        ToggleDetails(); Place();
+        yield return null;
+        yield return new WaitForEndOfFrame();
+        Check(details.SummerActive && details.AudienceMatches(true) && details.RayActive==dxr,"preview restored");
+        Overview(); Place();
+        Check(Clear(),"aerial camera");
+        SummerView(0);
+        SwitchTo("10001",2);
+        Check(details && Clear(),"rain");
+        SwitchTo("10009",0);
+        yield return null;
+        Check(course && FindObjectsOfType<SapporoStudy>(true).Length==0,"change course");
+        Time.timeScale=timeScale;
+        Close();
+        Debug.Log("[NaturalCheck] failed="+failed);
+        Application.Quit(failed==0?0:3);
+    }
+
+    void OnGUI()
+    {
+        if(!details || testing || Time.unscaledTime>=modeExpires) return;
+        string text=weather!=0 ? "Sapporo   /   Sunny weather required" :
+            !details.SummerActive ? "Sapporo   /   Outside preview" : !natural ? "Sapporo   /   Summer" :
+            !trace ? "Natural   /   DXR off" : details.RayActive ? "Natural   /   DXR on" :
+            "Natural   /   DXR unavailable";
+        GUI.Box(new Rect(Screen.width*.5f-127,Screen.height-62,254,31),text);
+    }
+}
+
+internal sealed partial class SapporoDetail
+{
+    internal bool RayActive => study && study.LightPass!=null && study.LightPass.Samples>0 && !study.LightPass.Failed;
+    internal SapporoRayLight LightPass => study ? study.LightPass : null;
+}
+
+internal sealed partial class SapporoStudy
+{
+    internal SapporoRayLight LightPass {get;private set;}
+    int lightingMode;
+    RenderTexture photo;
+    Material glazing;
+    static readonly int naturalId=Shader.PropertyToID("_SapporoNatural");
+
+    void SetLighting(Camera cam,int mode)
+    {
+        if(lightingMode==mode) return;
+        if(LightPass!=null)
+        {
+            LightPass.Dispose();
+            LightPass=null;
+        }
+        lightingMode=mode;
+        Shader.SetGlobalFloat(naturalId,mode==0?0:1);
+        if(mode!=0 && !photo)
+        {
+            var hdri=Resources.Load<Texture2D>(Folder+"kloofendal_48d_partly_cloudy_puresky_4k");
+            if(hdri)
+            {
+                var tone=new Material(SummerShader("DaylightDome"));
+                owned.Add(tone);
+                photo=new RenderTexture(panorama.descriptor)
+                    {name="Kloofendal daylight",wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
+                owned.Add(photo);
+                if(photo.Create()) Graphics.Blit(hdri,photo,tone);
+                else photo=null;
+            }
+        }
+        var sky=mode!=0 && photo ? photo:panorama;
+        glazing.SetTexture("_Sky",sky);
+        air.SetTexture("_Sky",sky);
+        if(mode<2 || !SystemInfo.supportsRayTracing || SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Direct3D12) return;
+        try {LightPass=new SapporoRayLight(cam,air,summer.transform,casters);}
+        catch(Exception ex){Debug.LogWarning("[Sun] DXR unavailable. "+ex);}
+    }
+}

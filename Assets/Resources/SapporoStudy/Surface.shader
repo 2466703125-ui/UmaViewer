@@ -33,7 +33,7 @@ Shader "Course/SapporoStudy"
             #pragma target 3.5
             sampler2D _Albedo,_Bump,_Rough,_Shade;
             float4 _Paint,_Shade_TexelSize;
-            float _Kind,_Sun,_Summer;
+            float _Kind,_Sun,_Summer,_SapporoNatural;
             struct Data {float4 pos:SV_POSITION; float3 w:TEXCOORD0; float3 n:TEXCOORD1; float2 uv:TEXCOORD2; float4 col:COLOR;};
             Data vert(appdata_full v)
             {
@@ -87,6 +87,17 @@ Shader "Course/SapporoStudy"
                 float3 clay=lerp(float3(.78,.78,.74),float3(1.14,1.12,1.13),hue);
                 clay+=float3(.04,-.021,-.068)*(noise2(block*.66)-.5);
                 float grain=1+clamp(1.55*weather+1.35*fine,-.28,.27);
+                if(_SapporoNatural>.5)
+                {
+                    // Preserve bevels up close and filter the mortar at grazing angles.
+                    float2 grit=tex2D(_Bump,pos*1.43).xy*2-1;
+                    n=normalize(n+float3(grit.x,0,grit.y)*.31*saturate(1-px));
+                    float joints=1-smoothstep(.005,.019+.46*px,joint);
+                    seam=joints/(1+px*11);
+                    clay*=lerp(float3(.86,.84,.82),float3(1.04,1.08,1.12),hue);
+                    clay*=.98+.061*(noise2(block)-.5);
+                    grain=1+clamp(1.12*weather+1.76*fine,-.24,.24);
+                }
                 return grain*lerp(.94,lerp(clay,float3(.57,.60,.61),seam),saturate(1-px*1.65));
             }
             float4 frag(Data i):SV_Target
@@ -113,7 +124,15 @@ Shader "Course/SapporoStudy"
                     float3 s=normalize(y*a.x-x*b.x)*parity;
                     N=normalize(N+bump.x*t*.76+bump.y*s*.76);
                     if(_Kind==1 || _Kind==7) color*=.32+1.58*c.g;
-                    if(_Kind==2) color*=c*1.22*i.col.rgb;
+                    if(_Kind==2)
+                    {
+                        color*=c*1.22*i.col.rgb;
+                        if(_SapporoNatural>.5)
+                        {
+                            float cracks=tex2D(_Albedo,uv*float2(2,1.5)).g-.52;
+                            color*=float3(1.06,1.16,1.22)*(1+.85*cracks);
+                        }
+                    }
                     if(_Kind==3 || _Kind==4)
                     {
                         float2 edge=_Center.zw-abs(i.w.xz-_Center.xy);
@@ -165,9 +184,35 @@ Shader "Course/SapporoStudy"
                 }
                 if(_Kind==10)
                     color*=1+clamp((tex2D(_Albedo,(i.w.xz+i.w.y)*1.6).g-.39)*.9,-.17,.17);
+                if(_SapporoNatural>.5 && _Kind==8)
+                {
+                    // The tubes and slats use metre-scale UVs. Fade grain before it shimmers.
+                    float2 uv=i.uv;
+                    float pixel=length(fwidth(uv));
+                    float powder=(noise2(floor(uv*228))-.5)*saturate(1-pixel*135);
+                    if(_Summer>.5)
+                    {
+                        float foot=1-smoothstep(0,.36,i.w.y);
+                        float wear=(noise2(floor(uv*39))-.5)*saturate(1-pixel*26);
+                        color*=lerp(1,.855,saturate(color.g))*(1+.07*powder+.045*wear-.21*foot);
+                        rough=clamp(rough+.12*powder+.13*foot,.32,.7);
+                    }
+                    else if(rough>.7 && color.r>1.2*color.g && color.g>1.3*color.b)
+                    {
+                        float phase=uv.y*352+1.47*sin(uv.x*6+uv.y*15);
+                        float ring=sin(phase)*saturate(1-pixel*62);
+                        color*=float3(.88,.89,.93)*(1+.097*ring+.087*powder);
+                    }
+                }
                 float sun=shade(i.w)*_Sun;
                 float nl=saturate(dot(N,L));
                 if(_Kind==5 || _Kind==6 || (_Kind==13 && i.col.a<.999)) nl=.47+.53*abs(dot(N,L));
+                if(_SapporoNatural>.5 && _Kind==5)
+                {
+                    // Soft transmission in the flower beds and less clipping on white petals.
+                    nl=.27+.58*abs(dot(N,L))+.12*pow(saturate(dot(-V,L)),3);
+                    color*=lerp(float3(.94,.91,.87),float3(.78,.86,.84),saturate(4*(color.g-color.r)));
+                }
                 float3 H=normalize(V+L);
                 float nv=max(.03,dot(N,V)), nh=saturate(dot(N,H));
                 float r2=pow(rough,4), d=nh*nh*(r2-1)+1;
@@ -199,8 +244,17 @@ Shader "Course/SapporoStudy"
                 {
                     float y=reflect(-V,N).y;
                     float3 env=lerp(float3(.071,.153,.076),float3(.259,.49,.84),smoothstep(-.18,.14,y));
-                    env+=.36*exp(-abs(y)*9);
-                    rgb+=env*(.044+.24*pow(1-saturate(nv),3))*(.34+.66*sun);
+                    if(_SapporoNatural>.5)
+                    {
+                        float silk=.044+(.91-.74*rough)*pow(1-saturate(nv),5);
+                        env+=.43*exp(-abs(y)*(11-10*rough));
+                        rgb=lerp(rgb,env*(.58+.42*sun),silk);
+                    }
+                    else
+                    {
+                        env+=.36*exp(-abs(y)*9);
+                        rgb+=env*(.044+.24*pow(1-saturate(nv),3))*(.34+.66*sun);
+                    }
                 }
                 float haze=.39*smoothstep(76,750,length(_WorldSpaceCameraPos-i.w));
                 return float4(lerp(sqrt(saturate(rgb)),float3(.65,.76,.84),haze),opacity);

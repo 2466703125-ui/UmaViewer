@@ -85,19 +85,21 @@ public sealed partial class CourseScene : MonoBehaviour
         int index = Array.IndexOf(args,"-course");
         if (panelTest || index >= 0) panel.Show();
         int liveTest = Array.IndexOf(args, "-live-test");
-        if(args.Contains("-sapporo-hd") || args.Contains("-summer-check"))
+        natural=trace=args.Contains("-sapporo-natural") || args.Contains("-natural-check");
+        if(natural || args.Contains("-sapporo-hd") || args.Contains("-summer-check"))
         {
             summerTour=studyMode=true;
             emptyStands=true;
             gateVisible=true;
-            if(args.Contains("-summer-check"))
+            if(args.Contains("-summer-check") || args.Contains("-natural-check"))
             {
                 testing=true;
                 Debug.unityLogger.logEnabled=true;
-                StartCoroutine(CheckSummer());
+                StartCoroutine(natural?CheckNatural():CheckSummer());
             }
             else
             {
+                if(natural) modeExpires=Time.unscaledTime+6;
                 summerRequested=true;
                 SwitchTo("10001",0);
                 if(course) SummerView(0);
@@ -376,7 +378,7 @@ public sealed partial class CourseScene : MonoBehaviour
         if(details)
         {
             details.SetAerial(!trackside);
-            details.SetSummer(summerRequested && weather==0,cam,sky);
+            details.SetSummer(summerRequested && weather==0,cam,sky,!natural?0:trace?2:1);
         }
         if (sky.activeSelf != trackside)
         {
@@ -427,6 +429,7 @@ public sealed partial class CourseScene : MonoBehaviour
         if (details)
         {
             if (Input.GetKeyDown(KeyCode.F8)) ToggleDetails();
+            SetLightingMode();
             if(Input.GetKeyDown(KeyCode.F5))
             {
                 bool enable=!details.SummerActive;

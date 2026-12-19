@@ -31,7 +31,13 @@ Shader "Course/SapporoGround"
             #pragma fragment frag
             sampler2D _Albedo,_Soil,_Grade,_Bump,_SoilBump,_Shade,_Near;
             #include "../../ThirdParty/Sapporo/SimplexNoise2D.hlsl"
-            float _Sun,_Summer,_Fill;
+            float _Sun,_Summer,_Fill,_SapporoNatural;
+            float hash(float2 p)
+            {
+                float3 q=frac(p.xyx*float3(.1031,.103,.0973));
+                q+=dot(q,q.yzx+33.33);
+                return frac((q.x+q.y)*q.z)-.5;
+            }
             float breeze(float2 p)
             {
                 return SimplexNoise(p*float2(.155,.306)-float2(_Time.y*.62,.13*_Time.y));
@@ -64,10 +70,28 @@ Shader "Course/SapporoGround"
                         float3 wind=SimplexNoiseGrad(anchor*.914-float2(_Time.y*1.41,.19));
                         float gust=.283+.4*wave+.127*wind.z;
                         float t=saturate(p.y*17);
-                        p.xz+=p.y*float2(gust,.043*wind.y);
-                        p.xz+=(p.xz-anchor)*.52;
-                        p.y*=1.135-.39*_Fill;
-                        o.tint=lerp(float3(.135,.371,.228),float3(.632,.815,.311),t)*(.9+.119*wave+.144*wind.z-.038*_Fill);
+                        if(_SapporoNatural>.5)
+                        {
+                            // The stored root stays fixed as the patch wraps or bends.
+                            float seed=hash(v.normal.xz*43.71);
+                            float2 lean=p.xz-anchor;
+                            float facing=dot(lean,float2(-.816,-.579))*rsqrt(max(1e-6,dot(lean,lean)));
+                            p.xz+=lean*lerp(.08,.46,smoothstep(2,8,length(delta)));
+                            p.xz+=p.y*float2(gust*.66+.13*seed,.025*wind.y);
+                            p.y*=1.03-.31*_Fill+.19*seed;
+                            float age=saturate(.32+seed+v.color.r-.54);
+                            float3 tip=lerp(float3(.365,.623,.212),float3(.685,.703,.341),age);
+                            // A shaded base, varying blade aspect and some transmission at the tips.
+                            tip*=.94+.14*abs(facing)+.062*wave+.048*wind.z-.09*_Fill;
+                            o.tint=lerp(float3(.113,.226,.094),tip,t);
+                        }
+                        else
+                        {
+                            p.xz+=p.y*float2(gust,.043*wind.y);
+                            p.xz+=(p.xz-anchor)*.52;
+                            p.y*=1.135-.39*_Fill;
+                            o.tint=lerp(float3(.135,.371,.228),float3(.632,.815,.311),t)*(.9+.119*wave+.144*wind.z-.038*_Fill);
+                        }
                     }
                     p.y=height-.003+p.y*fade;
                     if(height< -1 || fade<=0) p.y=-9;
@@ -95,12 +119,6 @@ Shader "Course/SapporoGround"
                 }
                 return 1-lerp(occ/9,farOcc,blend)*.55*_Sun;
             }
-            float hash(float2 p)
-            {
-                float3 q=frac(p.xyx*float3(.1031,.103,.0973));
-                q+=dot(q,q.yzx+33.33);
-                return frac((q.x+q.y)*q.z)-.5;
-            }
             float4 frag(Data i):SV_Target
             {
                 float2 p=i.world.xz;
@@ -122,8 +140,10 @@ Shader "Course/SapporoGround"
                 float n=tex2D(_Albedo,q).g-.41;
                 float2 uv=p*.54;
                 float3 bump=tex2D(_Bump,uv).xyz*2-1;
-                float grass=tex2D(_Albedo,uv).g-.41;
-                float sand=tex2D(_Soil,p*.35).g-.39;
+                float3 turf=tex2D(_Albedo,uv).rgb;
+                float3 soil=tex2D(_Soil,p*.35).rgb;
+                float grass=turf.g-.41;
+                float sand=soil.g-.39;
                 float pixel=length(fwidth(p));
                 if(k==1 || k==3 || k==6 && i.verge>0)
                 {
@@ -140,10 +160,27 @@ Shader "Course/SapporoGround"
                     {
                         float gust=breeze(p);
                         float variation=SimplexNoise(p*.027)+.31*SimplexNoise(p*.17)+.14*SimplexNoise(p*.97);
-                        float bright=saturate(.52+variation*.178+.062*gust+bands*.087);
-                        float3 green=lerp(float3(.113,.454,.294),float3(.614,.781,.169),bright);
-                        col=green*max(.46,1+grain*.81+n*.59+.023*gust);
-                        col+=float3(.036,.023,.004)*smoothstep(.33,.95,gust);
+                        if(_SapporoNatural>.5)
+                        {
+                            // Break up repeats of the scanned sward with a second, rotated sample.
+                            float2 rotated=float2(.8*p.x-.6*p.y,.6*p.x+.8*p.y);
+                            float3 clumps=tex2D(_Albedo,rotated*.141).rgb;
+                            float straw=saturate(.31+.19*variation+2.4*(clumps.r-clumps.g-.053));
+                            col=lerp(float3(.199,.414,.145),float3(.485,.594,.231),straw);
+                            float3 relief=normalize(float3(bump.x*.58,max(.45,bump.z),bump.y*.58));
+                            float diffuse=dot(relief,normalize(float3(-.62,1,-.44)));
+                            float3 mottling=.8*(turf-float3(.431,.378,.243))+.73*(clumps-.38);
+                            float mow=bands*(k==1?.062:.026)*(1-smoothstep(.45,1.8,pixel));
+                            col*=max(.4,1+mottling+detail*.58+.36*(diffuse-.79)+mow+.033*gust);
+                            col*=lerp(.84,1,smoothstep(2,9,dist));
+                        }
+                        else
+                        {
+                            float bright=saturate(.52+variation*.178+.062*gust+bands*.087);
+                            float3 green=lerp(float3(.113,.454,.294),float3(.614,.781,.169),bright);
+                            col=green*max(.46,1+grain*.81+n*.59+.023*gust);
+                            col+=float3(.036,.023,.004)*smoothstep(.33,.95,gust);
+                        }
                         alpha=.977;
                     }
                     if(k==6) alpha*=smoothstep(.16,.31,i.verge);
@@ -156,7 +193,17 @@ Shader "Course/SapporoGround"
                     col=float3(.62,.526,.407)*max(.27,1+sand*2.67+dot(normal,float2(.24,.2))+
                         comb*.08+.48*n-wheel*.064*saturate(1-pixel*2));
                     alpha=.90;
-                    if(_Summer>.5) col=lerp(col,col*float3(1.15,1.038,.94),.86);
+                    if(_Summer>.5 && _SapporoNatural>.5)
+                    {
+                        float3 layer=tex2D(_Soil,float2(-p.y,p.x)*.093).rgb;
+                        float3 relief=normalize(float3(normal.x,1,normal.y));
+                        float diffuse=dot(relief,normalize(float3(-.62,1,-.44)));
+                        float rut=wheel*saturate(1-pixel*2);
+                        float3 earth=lerp(soil,layer,.36)*float3(1.34,1.28,1.22);
+                        col=earth*(1+.63*(diffuse-.79)+comb*.057-.076*rut+.084*SimplexNoise(p*.072));
+                        alpha=.97;
+                    }
+                    else if(_Summer>.5) col=lerp(col,col*float3(1.15,1.038,.94),.86);
                 }
                 else if(k==4)
                 {

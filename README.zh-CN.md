@@ -89,6 +89,36 @@
 
 使用 `-resource-server jp -summer-check` 或 `-resource-server tw -summer-check` 输出六组实机图到 `Views/Summer`。同一机位的 old 为全场写实版，new 为盛夏高清样板。切换资源服前先保存截图。通过 `python Tools/sapporo_gallery.py --summer <截图目录> <输出文件.html>` 生成本地对比页。发布独立播放器时请一并保留两份许可文本。
 
+### 札幌终点直道写实材质与光追
+
+用 `UmaViewer.exe -force-d3d12 -sapporo-natural` 进入晴天直道。按 4 至 9 使用上表的机位。建议先按 9 看长椅下方和树根处的遮蔽，再按 6 看护栏接缝和草叶。看台观众默认隐藏。
+
+| 快捷键 | 作用 |
+| --- | --- |
+| F3 | 在盛夏样板与写实材质间切换，保留光追偏好 |
+| F4 | 在写实材质上开关 DXR，屏幕下方短暂显示状态 |
+| F5 | 开关终点直道样板 |
+| F8 | 切回游戏原景，再按一次恢复 |
+
+使用 `-force-d3d11 -sapporo-natural` 可直接进入不带光追的写实版。DX12 设备未报告光追支持时也会保留写实材质。切换天气、离开这片区域或关闭样板会释放光追资源并恢复相机设置。
+
+草坪混合不同尺度的草地纹理，泥地保留耙痕和车辙，护栏漆面、树皮、花叶、玻璃和铺砖分别处理反光与细节。天空和看台玻璃共用 Greg Zaal 和 Jarod Guest 制作的 [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) 4K 全景，使用 [CC0](https://polyhaven.com/license)。程序按场内日照方向调整天光。该素材拍摄于其他地点，仅作天空参考。
+
+现有 URP 继续渲染主画面。自定义渲染通道使用 Unity 的 [RayTracingShader](https://docs.unity3d.com/2022.3/Documentation/ScriptReference/Experimental.Rendering.RayTracingShader.html) 从相机深度还原表面位置。每帧在宽高各减半的缓冲区内，对 210 米内的有效采样点发射一条日照射线和两条环境遮蔽射线。静止时逐步累积，32 帧后采用指数平滑。镜头变动时重置积累，合成时按深度过滤轮廓。
+
+加速结构使用直道附近的静态网格。树叶、草和旗帜的逐帧风动以及角色动画不更新光追几何。玻璃使用环境贴图，未实现多次反弹的路径追踪。
+
+使用 Unity 编辑器入口 `SapporoBuild.Windows` 构建 Windows 版。它在构建时同时指定 Direct3D 11 与 12，以保留 DXR 着色器，结束后恢复原来的图形 API 设置。测试命令如下。
+
+```text
+UmaViewer.exe -force-d3d12 -resource-server jp -natural-check
+UmaViewer.exe -force-d3d12 -resource-server tw -natural-check
+UmaViewer.exe -force-d3d11 -resource-server jp -natural-check
+python Tools/sapporo_gallery.py --natural <DXR截图目录> <输出文件.html>
+```
+
+每轮会覆盖 `Views/Natural` 里的 18 张图，请在下一轮前另存。测试固定风动相位，检查 GPU 回读、原景切换、天气及卸载。`old` 为盛夏样板，`material` 为写实材质，`new` 为请求光追后的画面。仅用通过 DX12 光追检查的截图生成三组对比页，DX11 下后两组应一致。
+
 ## 界面与验证
 
 中英文界面词条位于 [Localization](Assets/Resources/Localization)。正文、控件与标题分别使用 400、500、700 字重。ViewerSansSC-Regular 和 ViewerSansSC-Medium 是用 fontTools 从 Noto Sans SC 可变字体导出的固定字重版本，粗体使用 Noto Sans CJK SC Bold。字体遵循 [SIL OFL 1.1](Assets/Text%20Mesh%20Pro/Fonts/NotoSansCJK-OFL.txt)。
