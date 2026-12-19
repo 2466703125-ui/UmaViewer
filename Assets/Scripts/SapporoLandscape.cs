@@ -13,9 +13,33 @@ internal sealed partial class SapporoDetail
         foreach (var sprite in sprites)
             if (sprite) sprite.forceRenderingOff=hidden;
     }
-    void OnDisable() => SetTreesHidden(false);
-    void OnEnable() => SetTreesHidden(true);
+    // Only record renderers that were visible to begin with. F8 restores
+    // the authored crowd, including any groups disabled by the course.
+    readonly List<MeshRenderer> audience=new List<MeshRenderer>();
+    bool emptyStands;
+    public void HideAudience(bool hidden)
+    {
+        emptyStands=hidden;
+        foreach(var r in audience) if(r) r.forceRenderingOff=hidden && isActiveAndEnabled;
+    }
+    internal bool AudienceMatches(bool hidden) => audience.Count>0 &&
+        audience.TrueForAll(r=>r && r.forceRenderingOff==hidden);
+    void OnDisable()
+    {
+        SetTreesHidden(false);
+        foreach(var r in audience) if(r) r.forceRenderingOff=false;
+    }
+    void OnEnable()
+    {
+        SetTreesHidden(true);
+        HideAudience(emptyStands);
+    }
 
+    internal readonly List<(V a,V b,V across,float radius,V knee,V foot,float lo,float hi)> rails
+        =new List<(V,V,V,float,V,V,float,float)>();
+    internal readonly List<(V center,V extent,int shade)> clusters=new List<(V,V,int)>();
+    internal readonly List<(V a,V b,V width)> hedges=new List<(V,V,V)>();
+    internal readonly List<V> bushes=new List<V>();
     int spans, supports, shrubs;
     float hedgeLength;
     internal bool LandscapeReady => spans>1500 && supports>1400 && shrubs>50
@@ -26,6 +50,12 @@ internal sealed partial class SapporoDetail
     void Landscape()
     {
         var timer=System.Diagnostics.Stopwatch.StartNew();
+        foreach(Transform group in transform.parent)
+        {
+            if(!group.name.StartsWith("pfb_env_race10001_7")) continue;
+            foreach(var r in group.GetComponentsInChildren<MeshRenderer>())
+                if(r.enabled && !r.forceRenderingOff && r.name.StartsWith("audience")) audience.Add(r);
+        }
         var sources=transform.parent.GetComponentsInChildren<MeshFilter>();
         var legs=new Dictionary<Vector2Int,List<V>>();
         foreach(var src in sources)
@@ -173,12 +203,17 @@ internal sealed partial class SapporoDetail
                 lo=Min(lo,s); hi=Max(hi,s); ground=Min(ground,v.y);
             }
         }
-        if(hi<lo) return;
+        if(hi<lo)
+        {
+            rails.Add((a,b,across,r,V.zero,V.zero,lo,hi));
+            return;
+        }
         supports++;
         bool pair=hi-lo>.35f;
         float offset=(hi+lo)*.5f;
         V knee=p+across*(pair?offset*.59f:offset*.34f)-up*.198f;
         V foot=p+up*(ground-p.y);
+        rails.Add((a,b,across,r,knee,foot,lo,hi));
         void Leg(float distance)
         {
             var root=foot+across*distance;
@@ -200,6 +235,7 @@ internal sealed partial class SapporoDetail
     {
         float w=width.magnitude, length=V.Distance(a,b);
         if(w<.35f || w>2.2f || length<.1f || length>45) return;
+        hedges.Add((a,b,width));
         hedgeLength+=length;
         V side=width/w, axis=(b-a)/length;
         int steps=CeilToInt(length/.54f);
@@ -220,6 +256,7 @@ internal sealed partial class SapporoDetail
     void Shrub(V tip)
     {
         if(tip.y<.4f || tip.y>3) return;
+        bushes.Add(tip);
         shrubs++;
         float h=tip.y, w=Clamp(.62f*h,.78f,1.26f);
         V p=tip-V.up*h*.48f;
@@ -294,6 +331,7 @@ internal sealed partial class SapporoDetail
                 V cluster=end+V.Scale(step,size);
                 float scale=R(.34f,.61f);
                 bool lit=t+step.y*.38f>.56f;
+                clusters.Add((cluster,size*scale,lit?sun:green));
                 Crown(cluster,size*scale,lit?sun:green,7,4);
                 Sprigs(cluster,Min(radius,size.y)*scale,lit?0x799f54:0x528443,4);
             }

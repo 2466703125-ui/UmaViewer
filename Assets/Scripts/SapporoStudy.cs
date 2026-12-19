@@ -9,8 +9,12 @@ internal sealed partial class SapporoDetail
 {
     GameObject basicShelter,basicTerrace;
     SapporoStudy study;
+    internal void SetAerial(bool visible)
+    {
+        if(StudyActive) study.SetAerial(visible);
+    }
     public bool StudyActive => study && study.gameObject.activeSelf;
-    internal bool StudyLayoutOK => !study || (study.MatchesLayout(study.isActiveAndEnabled)
+    internal bool StudyLayoutOK => !study || (study.MatchesLayout(study.isActiveAndEnabled) && study.VenueReady
         && basicTerrace.activeSelf!=StudyActive && basicShelter.activeSelf!=StudyActive);
     public void SetStudy(bool enabled)
     {
@@ -68,7 +72,8 @@ internal sealed partial class SapporoStudy : MonoBehaviour
         m.SetFloat("_Kind",kind);
         m.SetVector("_Center",plot);
         m.SetFloat("_Sun",sun);
-        if(kind==3 || kind==4 || kind==11)
+        m.SetFloat("_Span",span);
+        if(kind==11)
         {
             // Blend the perimeter over the existing infield's grass/paving pass.
             m.renderQueue=2982;
@@ -90,10 +95,11 @@ internal sealed partial class SapporoStudy : MonoBehaviour
         return m;
     }
 
-    GameObject Plot(string name,Vector4 area)
+    float span;
+    GameObject Plot(string name,Vector4 area,float width=40,int resolution=2048)
     {
-        plot=area;
-        depth=new RenderTexture(2048,2048,0,RenderTextureFormat.RHalf,RenderTextureReadWrite.Linear)
+        plot=area; span=width;
+        depth=new RenderTexture(resolution,resolution,0,RenderTextureFormat.RHalf,RenderTextureReadWrite.Linear)
             {name=name+" sun depth",wrapMode=TextureWrapMode.Clamp};
         owned.Add(depth);
         if(!depth.Create()) throw new System.InvalidOperationException("Study depth allocation failed");
@@ -126,7 +132,7 @@ internal sealed partial class SapporoStudy : MonoBehaviour
         points.Add(p); normals.Add(normal); colors.Add(tint); coords.Add(new Vector2(u,v));
     }
     void Tri(int a,int b,int c) {faces.Add(a);faces.Add(b);faces.Add(c);}
-    void Flush(GameObject root,string label,Material m)
+    MeshRenderer Flush(GameObject root,string label,Material m)
     {
         if(points.Count==0) throw new System.InvalidOperationException("Empty "+label);
         var mesh=new Mesh {name=label,indexFormat=IndexFormat.UInt32};
@@ -139,6 +145,7 @@ internal sealed partial class SapporoStudy : MonoBehaviour
         var r=go.AddComponent<MeshRenderer>();
         r.sharedMaterial=m; r.shadowCastingMode=ShadowCastingMode.Off;
         points.Clear(); normals.Clear(); colors.Clear(); coords.Clear(); faces.Clear();
+        return r;
     }
 
     public void Build(float light)
@@ -147,8 +154,20 @@ internal sealed partial class SapporoStudy : MonoBehaviour
         shader=Resources.Load<Shader>(Folder+"Surface");
         if(!shader || !shader.isSupported) throw new System.InvalidOperationException("Study shader unavailable");
         var park=Plot("Cedar garden",new Vector4(-93,-16.9f,9.4f,5.95f));
+        AddShelter(park,Shelters[0]);
+        PlantGarden(park);
+        Bake(park);
+        Terrace();
+        BuildVenue();
+        points.TrimExcess(); colors.TrimExcess(); faces.TrimExcess();
+        normals.TrimExcess(); coords.TrimExcess();
+    }
+
+    void AddShelter(GameObject park,V p)
+    {
         var house=Instantiate(Resources.Load<GameObject>(Folder+"Shelter"),park.transform,false);
-        house.transform.localPosition=new V(-92.15f,0,-15.51f);
+        house.transform.localPosition=new V(p.x,0,p.z);
+        house.transform.localRotation=Quaternion.Euler(0,-p.y,0);
         var paints=new Dictionary<string,Material> {
             {"Cedar",Paint(1,0xb97446,.95f,"japanese_cedar_planks")},
             {"Oak",Paint(1,0xe3ac70,.87f,"japanese_cedar_planks")},
@@ -162,79 +181,9 @@ internal sealed partial class SapporoStudy : MonoBehaviour
             r.sharedMaterial=paints[r.name];
             r.shadowCastingMode=ShadowCastingMode.Off;
         }
-        PlantGarden(park);
-        Bake(park);
-        Ground(park,false);
-        var rail=Plot("Home straight",new Vector4(34,84.2f,17.3f,11));
-        Rails(rail);
-        Bake(rail);
-        Ground(rail,true);
-        Terrace();
-        PrepareReplacements();
-        points.TrimExcess(); colors.TrimExcess(); faces.TrimExcess();
-        normals.TrimExcess(); coords.TrimExcess();
     }
 
-    static float Level(float x,float z)
-    {
-        float dirt=(x-67.93f)*.0004283f;
-        float turf=(x-67.93f)*.00084f;
-        return Lerp(dirt,turf,InverseLerp(85.335f,88.543f,z));
-    }
-
-    void Ground(GameObject root,bool straight)
-    {
-        float left=plot.x-plot.z,right=plot.x+plot.z;
-        float bottom=straight?85.34f:plot.y-plot.w;
-        float top=straight?94.9f:plot.y+plot.w;
-        void Strip(float a,float b,float scale)
-        {
-            int n=points.Count;
-            for(int i=0;i<=1;i++)
-            for(int j=0;j<=1;j++)
-            {
-                float x=i==0?left:right,z=j==0?a:b;
-                Push(new V(x,(straight?Level(x,z):0)+.009f,z),V.up,RGB(0xffffff),x/scale,z/scale);
-            }
-            Tri(n,n+1,n+2); Tri(n+1,n+2,n+3);
-        }
-        if(straight)
-        {
-            Strip(73.2f,85.34f,3.65f);
-            Flush(root,"Harrowed dirt",Paint(4,0x99886d,1,"raked_dirt"));
-            Strip(bottom,88.543f,2.15f);
-            bottom=88.543f;
-        }
-        Strip(bottom,top,2.15f);
-        Flush(root,"Sod",Paint(3,0x546f29,1,"grass_ground"));
-        if(straight) bottom=85.35f;
-        for(int j=0;j<(straight?61000:46000);j++)
-        {
-            float x=Rand(left,right),z=Rand(bottom,top);
-            float edge=Min(plot.z-Abs(x-plot.x),plot.w-Abs(z-plot.y));
-            if(edge<Rand(.02f,2.45f)) continue;
-            float h=Rand(.037f,.098f)*Clamp01(edge*.64f);
-            float patch=PerlinNoise(x*.68f+100,z*.68f+100);
-            h*=.55f+patch*.92f;
-            if(!straight && Abs(x+92.15f)<2.04f && Abs(z+15.51f)<2.12f) h*=.37f;
-            var basePos=new V(x,straight?Level(x,z):0,z);
-            var tint=RGB(Rand(0,1)>.81f?0xabb65c:0x79994a,Rand(.72f,1.05f)*(.76f+.48f*patch));
-            for(int i=0;i<4;i++)
-            {
-                float a=Rand(0,2*PI);
-                V dir=new V(Cos(a),0,Sin(a)), side=V.Cross(dir,V.up)*Rand(.0025f,.007f);
-                V p=basePos+dir*.026f;
-                int n=points.Count;
-                Push(p-side,V.up,RGB(0x374b1c),0,0);
-                Push(p+side,V.up,RGB(0x374b1c),0,0);
-                Push(p+(V.up*Rand(.63f,1.12f)+dir*Rand(.12f,.66f))*h,V.up,tint,0,1);
-                Tri(n,n+1,n+2);
-            }
-        }
-        Flush(root,"Fescue",Paint(6,0xffffff,.99f));
-    }
-
-    void Tube(V a,V b,float radius,float end,int sides=10,int tint=0xffffff)
+    void Tube(V a,V b,float radius,float end,int sides=10,int tint=0xffffff,bool capped=true)
     {
         V dir=(b-a).normalized;
         V x=V.Cross(dir,Abs(dir.y)>.95f?V.forward:V.up).normalized,y=V.Cross(dir,x);
@@ -250,7 +199,7 @@ internal sealed partial class SapporoStudy : MonoBehaviour
             int j=n+2*i;
             Tri(j-2,j,j+1); Tri(j-2,j+1,j-1);
         }
-        if(radius>.03f || tint==0xf8b42a)
+        if(capped && (radius>.03f || tint==0xf8b42a))
         {
             for(int k=0;k<=1;k++)
             {
@@ -262,58 +211,6 @@ internal sealed partial class SapporoStudy : MonoBehaviour
                 }
             }
         }
-    }
-
-    void Rails(GameObject root)
-    {
-        var centres=new List<V>();
-        // Keep the stock spacing, including the offset between turf and dirt rails.
-        foreach(var f in transform.parent.parent.GetComponentsInChildren<MeshFilter>())
-        {
-            if(f.name!="fence08_H" || !f.sharedMesh.isReadable) continue;
-            var mesh=f.sharedMesh;
-            var v=mesh.vertices;
-            var uv=mesh.uv;
-            var t=mesh.triangles;
-            for(int i=0;i<t.Length;i+=3)
-            {
-                int a=t[i],b=t[i+1],c=t[i+2];
-                if(uv[a].y<uv[b].y) (a,b)=(b,a);
-                if(uv[a].y<uv[c].y) (a,c)=(c,a);
-                if(uv[b].y<uv[c].y) (b,c)=(c,b);
-                if(Abs(uv[a].y-.499f)>.001f || Abs(uv[b].y-.499f)>.001f || Abs(uv[c].y-.487f)>.001f) continue;
-                V l=f.transform.TransformPoint(v[a]), r=f.transform.TransformPoint(v[b]);
-                V w=V.ProjectOnPlane(f.transform.TransformVector(v[c]-v[a]),r-l);
-                V mid=(l+r+w)*.5f;
-                if(Abs(mid.x-34)>15 || Abs(mid.z-87.5f)>3) continue;
-                l+=w*.5f-V.up*.058f; r+=w*.5f-V.up*.058f;
-                Tube(l,r,.093f,.093f,20);
-                Tube(l,(r-l).normalized*.078f+l,.104f,.104f,20);
-                centres.Add(mid);
-            }
-        }
-        Flush(root,"Porcelain rail",Paint(0,0xfffef5,.43f));
-        foreach(var p in centres)
-        {
-            float sign=p.z<87?1:-1;
-            V knee=p-V.up*.197f+V.forward*(sign*.127f);
-            V foot=new V(p.x,Level(p.x,p.z),p.z+sign*(sign==1?.416f:.62f));
-            Tube(foot,knee,.097f,.091f,16);
-            Tube(knee,p-V.up*.07f,.086f,.086f,16);
-            Tube(foot,Vector3.Lerp(foot,knee,.25f),.101f,.097f,16);
-            Tube(knee-V.right*.096f,knee+V.right*.096f,.092f,.092f,16);
-        }
-        Flush(root,"Enamel stays",Paint(0,0x197456,.38f));
-        foreach(var p in centres)
-        {
-            V knee=p-V.up*.197f+V.forward*(p.z<87?.127f:-.127f);
-            for(int s=-1;s<=1;s+=2)
-            {
-                Tube(knee+s*V.right*.092f,knee+s*V.right*.109f,.052f,.052f,16);
-                Tube(knee+s*V.right*.109f,knee+s*V.right*.129f,.035f,.035f,6);
-            }
-        }
-        Flush(root,"Rail bolts",Paint(0,0xbfc6c4,.32f));
     }
 
 }

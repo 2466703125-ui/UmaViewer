@@ -28,7 +28,7 @@ internal sealed partial class SapporoStudy
                 var p=mat.MultiplyPoint3x4(v[i]);
                 inside[i]=p.y>=-.01f && p.y<4 && (elm ?
                     p.x>=-47.96f && p.x<=-20.94f && p.z>=31.06f && p.z<=41.86f :
-                    p.x>=-94.36f && p.x<=-89.95f && p.z>=-17.76f && p.z<=-13.26f);
+                    InsideShelter(p));
             }
             var cut=Instantiate(src);
             owned.Add(cut);
@@ -45,7 +45,7 @@ internal sealed partial class SapporoStudy
                 cut.SetTriangles(t,0,n,sub,false);
             }
             Debug.Log($"[Study] {src.name} replaced triangles={removed}");
-            if(removed!=(elm?3504:62)) continue;
+            if(removed!=(elm?3504:62*Shelters.Length)) continue;
             cut.UploadMeshData(true);
             replacements.Add((filter,src,cut));
         }
@@ -58,11 +58,13 @@ internal sealed partial class SapporoStudy
     void OnEnable() => ApplyReplacements();
     void ApplyReplacements()
     {
+        SetVenue(true);
         foreach(var r in replacements)
             if(r.filter && r.filter.sharedMesh==r.original) r.filter.sharedMesh=r.cut;
     }
     void OnDisable()
     {
+        SetVenue(false);
         foreach(var r in replacements)
             if(r.filter && r.filter.sharedMesh==r.cut) r.filter.sharedMesh=r.original;
     }

@@ -50,9 +50,9 @@
 
 运行 `UmaViewer.exe -resource-server jp -sapporo-check` 可检查切换、天气、绿化覆盖和卸载，并将同机位截图输出到 `Views/Sapporo`。台服测试将 `jp` 改为 `tw`。
 
-### 札幌局部写实样板
+### 札幌全场写实版（10001）
 
-使用 `-sapporo-gardens` 进入榆树露台入口，或用 `-sapporo-study` 进入内场凉亭。在札幌按 F9 切换精细版和写实样板，按 F8 查看游戏原场景。样板按需创建，切换赛场时卸载。
+使用 `UmaViewer.exe -sapporo-complete` 从主看台进入全场写实版，也可以用 `-sapporo-gardens` 从榆树露台进入，或用 `-sapporo-study` 从内场凉亭进入。按 F9 在精细版和全场写实版之间切换，按 F8 在同一机位查看游戏原景，再按一次恢复。F10 切换札幌观众的显示与隐藏，适合近看露台。仅札幌按需创建这些细节，切换赛场时卸载。
 
 | 快捷键 | 机位 |
 | --- | --- |
@@ -60,12 +60,19 @@
 | Alt + 4 至 5 | 护栏、泥地 |
 | Alt + 6 至 8 | 露台入口、四人桌、赛道侧花箱 |
 | Alt + 9 | 树下花境 |
+| Alt + Shift + 1 至 3 | 主看台、全场、弯道 |
+| Alt + Shift + 4 至 6 | 对面直道、起跑引道、内场 |
+| Alt + Shift + 7 至 9 | 藻岩露台、外围楼群、广场 |
 
-露台以游戏模型的位置、屋脊和赛道侧台阶为基准。木柱、绿檐和公园侧入口参考 [JRA 场内设施照片](https://www.jra.go.jp/facilities/race/sapporo/rcmap/)，桌椅参考 [JRA 四人席说明](https://www.jra.go.jp/facilities/race/sapporo/seat/index.html)。座位数量、标牌、铺砖和花境为示意设计。仅对匹配的札幌网格实例替换局部三角形，关闭样板后还原原网格，游戏文件保持不变。
+露台以游戏模型的位置、屋脊和赛道侧台阶为基准。木柱、绿檐和公园侧入口参考 [JRA 场内设施照片](https://www.jra.go.jp/facilities/race/sapporo/rcmap/)，桌椅参考 [JRA 四人席说明](https://www.jra.go.jp/facilities/race/sapporo/seat/index.html)。座位数量、标牌、铺砖和花境为示意设计。仅对匹配的札幌网格实例替换局部三角形，关闭写实版后还原原网格，游戏文件保持不变。
 
-模型沿用游戏里的凉亭和护栏位置，构件与树木为示意设计。用 Blender 4.5 后台执行 `Tools/sapporo_shelter.py` 可重新生成 FBX。纹理来自 Poly Haven 的 [Grass Ground](https://polyhaven.com/a/grass_ground)、[Raked Dirt](https://polyhaven.com/a/raked_dirt)、[Japanese Cedar Planks](https://polyhaven.com/a/japanese_cedar_planks) 和 [Japanese Zelkova Bark](https://polyhaven.com/a/japanese_zelkova_bark)，使用 [CC0 许可](https://polyhaven.com/license)。材质在局部着色器里计算，太阳方向固定，每块样板缓存一张 2048 像素的高度投影图。范围外沿用原有渲染。
+赛道与起跑引道沿用游戏网格，按原有护栏支架分段生成管件、接头和螺栓。十座凉亭采用同一套木构件。树冠与灌木增加近景叶片，草叶根据地表高度和相机位置生成。看台、露台和内场建筑参考 [JRA 札幌设施图](https://www.jra.go.jp/facilities/race/sapporo/rcmap/)和[赛道资料](https://www.jra.go.jp/facilities/race/sapporo/course/)。构件、植被及周边街区属于美术补充，未进行实地测绘。保留原有观众和部分远景贴图。
 
-使用 `-resource-server jp -study-check` 或 `-resource-server tw -study-check` 测试。输出在 `Views/Study`，old 是精细版，new 是写实样板。测试进程隐藏界面、关闭垂直同步和帧率上限，日志记录固定机位短时帧率和样板创建耗时。创建耗时包含 CPU 构建与绘制提交，不含整个赛场加载和 GPU 执行时间。
+用 Blender 4.5 后台执行 `Tools/sapporo_shelter.py` 可重新生成 FBX。纹理来自 Poly Haven 的 [Grass Ground](https://polyhaven.com/a/grass_ground)、[Raked Dirt](https://polyhaven.com/a/raked_dirt)、[Japanese Cedar Planks](https://polyhaven.com/a/japanese_cedar_planks) 和 [Japanese Zelkova Bark](https://polyhaven.com/a/japanese_zelkova_bark)，使用 [CC0 许可](https://polyhaven.com/license)。日光方向固定，地面使用全场及随镜头移动的近景高度投影。阴天、雨天和雪天会减弱光照。
+
+使用 `-resource-server jp -venue-check` 或 `-resource-server tw -venue-check` 测试全部 18 个机位、切换天气及卸载。只测试前 9 个近景时使用 `-study-check`。输出在 `Views/Study`，old 是精细版，new 是全场写实版。露台机位在两版中都暂时隐藏平面观众，方便检查前排的花箱和栏杆。两种服务器使用同一输出目录，需分别留存时先复制截图。测试进程会隐藏界面，关闭垂直同步和帧率上限。日志记录固定机位的短时帧率和写实版创建耗时。创建耗时包含 CPU 构建与绘制提交，不含整个赛场加载和 GPU 执行时间。
+
+在源码目录运行 `python Tools/sapporo_gallery.py <截图目录> <输出文件.html>` 可生成同机位滑动对比页。图片路径相对 HTML 文件保存，移动页面时需保留目录结构。可在 Study 的同级目录 QHD 中放置同名的高清 new 图片，供查看大图使用。
 
 ## 界面与验证
 

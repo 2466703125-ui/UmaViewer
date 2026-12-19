@@ -1,0 +1,177 @@
+Shader "Course/SapporoGround"
+{
+    Properties
+    {
+        _Albedo ("Grass",2D)="white"{}
+        _Bump ("Grass detail",2D)="bump"{}
+        _Soil ("Sand",2D)="white"{}
+        _SoilBump ("Sand detail",2D)="bump"{}
+        _Grade ("Elevation",2D)="black"{}
+        _Near ("Near sun",2D)="black"{}
+        _Shade ("Far sun",2D)="black"{}
+        _Sun ("Sun",Float)=1
+        _Eye ("Shadow centre",Vector)=(0,0,0,0)
+    }
+    SubShader
+    {
+        Tags { "Queue"="Geometry+6" }
+        Cull Off
+        CGINCLUDE
+        #include "UnityCG.cginc"
+        float2 mapUV(float2 p){return (p+float2(60,32))/float2(1024,576)+.5;}
+        ENDCG
+        Pass
+        {
+            Blend SrcAlpha OneMinusSrcAlpha
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            sampler2D _Albedo,_Soil,_Grade,_Bump,_SoilBump,_Shade,_Near;
+            float _Sun;
+            float4 _Eye;
+            struct Data {float4 pos:SV_POSITION; float3 world:TEXCOORD0; float kind:TEXCOORD1; float3 tint:COLOR; float verge:TEXCOORD2;};
+            Data vert(appdata_full v)
+            {
+                Data o;
+                float3 p=v.vertex.xyz;
+                o.kind=v.texcoord.x;
+                o.verge=v.texcoord.y;
+                o.tint=v.color.rgb;
+                if(o.kind==8)
+                {
+                    // Wrap a whole blade at its root, including triangles on texture boundaries.
+                    float2 delta=32*(frac((v.normal.xz-_WorldSpaceCameraPos.xz)/32+.5)-.5);
+                    float2 anchor=_WorldSpaceCameraPos.xz+delta;
+                    p.xz+=anchor-v.normal.xz;
+                    float height=tex2Dlod(_Grade,float4(mapUV(anchor),0,0)).r-2;
+                    float fade=1-smoothstep(8,15.3,length(delta));
+                    p.y=height-.003+p.y*fade;
+                    if(height< -1 || fade<=0) p.y=-9;
+                }
+                else p.y+=.0025;
+                o.world=p;
+                o.pos=UnityObjectToClipPos(float4(p,1));
+                return o;
+            }
+            float visibility(float3 w)
+            {
+                float2 q=w.xz+w.y*float2(.62,.44);
+                float2 uv=(q-_Eye.xy)/96;
+                float blend=smoothstep(.34,.49,max(abs(uv.x),abs(uv.y)));
+                float farOcc=smoothstep(.19,.48,tex2Dlod(_Shade,float4((q+float2(60,32))/1024+.5,0,0)).r-w.y);
+                float occ=0;
+                if(blend<1)
+                {
+                    [unroll] for(int a=-1;a<=1;a++)
+                    [unroll] for(int b=-1;b<=1;b++)
+                    {
+                        float h=tex2Dlod(_Near,float4(.5+uv+float2(a,b)/2048,0,0)).r;
+                        occ+=smoothstep(.047,.155,h-w.y);
+                    }
+                }
+                return 1-lerp(occ/9,farOcc,blend)*.55*_Sun;
+            }
+            float hash(float2 p)
+            {
+                float3 q=frac(p.xyx*float3(.1031,.103,.0973));
+                q+=dot(q,q.yzx+33.33);
+                return frac((q.x+q.y)*q.z)-.5;
+            }
+            float4 frag(Data i):SV_Target
+            {
+                float2 p=i.world.xz;
+                // Perspective interpolation can leave an integer ID one ULP off.
+                float k=round(i.kind);
+                float dist=length(_WorldSpaceCameraPos-i.world);
+                float lit=visibility(i.world);
+                float3 light=lerp(float3(.72,.81,.91),float3(1.02,1,.97),_Sun)*lit;
+                if(k>7.5)
+                {
+                    clip(i.world.y+1);
+                    return float4(i.tint*light,1);
+                }
+                float3 col=0;
+                float alpha=.75;
+                float2 link=p-float2(clamp(p.x,-201,116),-80);
+                float across=length(link);
+                float2 q=p*.033;
+                float n=tex2D(_Albedo,q).g-.41;
+                float2 uv=p*.54;
+                float3 bump=tex2D(_Bump,uv).xyz*2-1;
+                float grass=tex2D(_Albedo,uv).g-.41;
+                float sand=tex2D(_Soil,p*.35).g-.39;
+                float pixel=length(fwidth(p));
+                if(k==1 || k==3 || k==6 && i.verge>0)
+                {
+                    float axis=k==1?across:dot(p,float2(.874,.486));
+                    float edge=saturate(1-24*pixel);
+                    float bands=clamp(2.1*sin(axis*1.12+.26*n),-1,1);
+                    float detail=hash(floor(p*float2(130,220)))*.30*edge;
+                    float grain=grass*1.58+dot(bump.xy,float2(.14,.09))+detail;
+                    col=lerp(float3(.274,.441,.124),float3(.34,.49,.189),saturate(.5+n*3.8));
+                    col*=max(.18,1+grain+1.31*n+bands*(k==1?.068:.044));
+                    if(k==1) col*=float3(.92,1.02,.96);
+                    alpha=.89;
+                    if(k==6) alpha*=smoothstep(.16,.31,i.verge);
+                }
+                else if(k==2)
+                {
+                    float2 normal=tex2D(_SoilBump,p*.35).xy*2-1;
+                    float comb=sin(across*72+1.67*n)*saturate(1-16*pixel);
+                    float wheel=saturate(1-abs(frac(across*.48)-.5)*13);
+                    col=float3(.62,.526,.407)*max(.27,1+sand*2.67+dot(normal,float2(.24,.2))+
+                        comb*.08+.48*n-wheel*.064*saturate(1-pixel*2));
+                    alpha=.90;
+                }
+                else if(k==4)
+                {
+                    float2 grid=p*2.74;
+                    float2 block=floor(grid),f=frac(grid);
+                    if(frac(.5*(block.x+block.y))>.1) f=f.yx;
+                    float tone=hash(block+float2(.41*floor(2*f.y),0));
+                    f.y=frac(f.y*2);
+                    float2 rim=min(f,1-f)*float2(1,.5);
+                    float joint=(1-smoothstep(.003,.023+pixel,min(rim.x,rim.y)))*saturate(1-pixel*5);
+                    col=float3(.655,.501,.384)*(1+.33*tone*saturate(1-3*pixel)+sand*1.64-joint*.35);
+                    alpha=.79;
+                }
+                else if(k==5)
+                {
+                    col=float3(.63,.538,.429)*(1+sand*1.94+n*.32);
+                    alpha=.52;
+                }
+                else
+                {
+                    // Preserve painted lines, emblems, ground cover and access lanes.
+                    col=float3(.51,.495,.448)*(1+sand*1.95);
+                    alpha=k==7?.07:.19;
+                }
+                return float4(saturate(col*light),alpha);
+            }
+            ENDCG
+        }
+        Pass
+        {
+            Tags { "LightMode"="CourseGrade" }
+            ZTest Always ZWrite Off
+            CGPROGRAM
+            #pragma vertex gradeVert
+            #pragma fragment gradeFrag
+            struct Out {float4 pos:SV_POSITION;float h:TEXCOORD0; float margin:TEXCOORD1;};
+            Out gradeVert(float4 vertex:POSITION,float2 t:TEXCOORD0)
+            {
+                Out o;
+                o.pos=float4(mapUV(vertex.xz)*2-1,.5,1);
+                #if UNITY_UV_STARTS_AT_TOP
+                o.pos.y=-o.pos.y;
+                #endif
+                o.margin=t.x==6?t.y:1;
+                o.h=t.x==1 || t.x==3 || t.x==6 ? vertex.y+2:0;
+                return o;
+            }
+            float gradeFrag(Out i):SV_Target{return i.margin>.31?i.h:0;}
+            ENDCG
+        }
+    }
+}

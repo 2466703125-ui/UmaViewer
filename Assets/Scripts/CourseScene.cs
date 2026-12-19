@@ -85,11 +85,17 @@ public sealed partial class CourseScene : MonoBehaviour
         int index = Array.IndexOf(args,"-course");
         if (panelTest || index >= 0) panel.Show();
         int liveTest = Array.IndexOf(args, "-live-test");
-        if(args.Contains("-study-check"))
+        if(args.Contains("-study-check") || args.Contains("-venue-check"))
         {
             testing=true;
             Debug.unityLogger.logEnabled=true;
-            StartCoroutine(CheckStudy());
+            StartCoroutine(CheckStudy(args.Contains("-venue-check")));
+        }
+        else if(args.Contains("-sapporo-complete"))
+        {
+            studyMode=true;
+            SwitchTo("10001",0);
+            StudyView(9);
         }
         else if(args.Contains("-sapporo-study") || args.Contains("-sapporo-gardens"))
         {
@@ -292,6 +298,7 @@ public sealed partial class CourseScene : MonoBehaviour
             {
                 details = SapporoDetail.Create(course.transform,weather,recipe.haze);
                 if (details && studyMode) details.SetStudy(true);
+                if (details) details.HideAudience(emptyStands);
                 if (details) details.gameObject.SetActive(detailed);
             }
             orbit = CameraOrbit.instance;
@@ -348,6 +355,7 @@ public sealed partial class CourseScene : MonoBehaviour
         cam.transform.SetPositionAndRotation(focus - rot * Vector3.forward * radius,rot);
         if (precipitation) precipitation.transform.position = cam.transform.position;
         bool trackside = cam.transform.position.y < 230 && cam.transform.position.magnitude < 700;
+        if(details) details.SetAerial(!trackside);
         if (sky.activeSelf != trackside)
         {
             sky.SetActive(trackside);
@@ -397,6 +405,12 @@ public sealed partial class CourseScene : MonoBehaviour
         if (details)
         {
             if (Input.GetKeyDown(KeyCode.F8)) ToggleDetails();
+            if(Input.GetKeyDown(KeyCode.F10))
+            {
+                if(!detailed) ToggleDetails();
+                emptyStands=!emptyStands;
+                details.HideAudience(emptyStands);
+            }
             if(Input.GetKeyDown(KeyCode.F9))
             {
                 if(!detailed) ToggleDetails();
@@ -405,8 +419,9 @@ public sealed partial class CourseScene : MonoBehaviour
             }
             if(Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))
             {
-                for(int i=0;i<StudyViews.Length;i++)
-                    if(Input.GetKeyDown(KeyCode.Alpha1+i)) StudyView(i);
+                int page=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)?9:0;
+                for(int i=0;i<9 && page+i<StudyViews.Length;i++)
+                    if(Input.GetKeyDown(KeyCode.Alpha1+i)) StudyView(page+i);
             }
             else
             {

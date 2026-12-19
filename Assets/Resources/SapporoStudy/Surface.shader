@@ -8,6 +8,7 @@ Shader "Course/SapporoStudy"
         _Paint ("Paint",Color)=(1,1,1,1)
         _Kind ("Surface",Float)=0
         _Sun ("Sun",Float)=1
+        _Span ("World span",Float)=40
         _Center ("Plot",Vector)=(0,0,0,0)
         _Depth ("Write depth",Float)=1
     }
@@ -18,7 +19,8 @@ Shader "Course/SapporoStudy"
         CGINCLUDE
         #include "UnityCG.cginc"
         float4 _Center;
-        float2 project(float3 w) {return (w.xz + w.y*float2(.62,.44)-_Center.xy)/40+.5;}
+        float _Span;
+        float2 project(float3 w) {return (w.xz + w.y*float2(.62,.44)-_Center.xy)/_Span+.5;}
         ENDCG
         Pass
         {
@@ -29,7 +31,7 @@ Shader "Course/SapporoStudy"
             #pragma fragment frag
             #pragma target 3.5
             sampler2D _Albedo,_Bump,_Rough,_Shade;
-            float4 _Paint;
+            float4 _Paint,_Shade_TexelSize;
             float _Kind,_Sun;
             struct Data {float4 pos:SV_POSITION; float3 w:TEXCOORD0; float3 n:TEXCOORD1; float2 uv:TEXCOORD2; float4 col:COLOR;};
             Data vert(appdata_full v)
@@ -51,7 +53,7 @@ Shader "Course/SapporoStudy"
                 [unroll] for(int i=-1;i<=1;i++)
                 [unroll] for(int j=-1;j<=1;j++)
                 {
-                    float h=tex2Dlod(_Shade,float4(p+float2(i,j)*stride/2048,0,0)).r;
+                    float h=tex2Dlod(_Shade,float4(p+float2(i,j)*stride*_Shade_TexelSize.xy,0,0)).r;
                     occ+=smoothstep(.026,.095,h-w.y);
                 }
                 return 1-occ/9;
@@ -91,6 +93,7 @@ Shader "Course/SapporoStudy"
                 float3 V=normalize(_WorldSpaceCameraPos-i.w);
                 float3 L=normalize(float3(-.62,1,-.44));
                 float3 N=normalize(i.n);
+                if(_Kind>=12) N=normalize(cross(ddy(i.w),ddx(i.w)));
                 if(dot(N,V)<0) N=-N;
                 float3 color=_Paint.rgb;
                 float rough=_Paint.a,opacity=1;
@@ -125,6 +128,31 @@ Shader "Course/SapporoStudy"
                     }
                 }
                 if(_Kind>=5) color*=i.col.rgb;
+                if(_Kind>=12)
+                {
+                    float3 axis=abs(N);
+                    float2 face=axis.y>max(axis.x,axis.z)?i.w.xz:(axis.x>axis.z?i.w.zy:i.w.xy);
+                    float3 tex=tex2D(_Albedo,face*.67).rgb;
+                    if(_Kind==13)
+                    {
+                        if(i.col.a<.999)
+                        {
+                            float t=noise2(floor(face*28))-.5;
+                            color*=1+.27*t*saturate(1-length(fwidth(face))*10)+.54*(tex.g-.39);
+                        }
+                        else color*=.52+tex.rgb;
+                    }
+                    else if(color.b>color.r*1.12 && color.g>color.r && axis.y<.2)
+                    {
+                        float3 ray=reflect(-V,N);
+                        color=lerp(color,float3(.47,.64,.72),.16+.48*saturate(ray.y*1.9));
+                        color*=.81+.19*smoothstep(-.02,.06,ray.y);
+                        rough=.32;
+                    }
+                    else if(color.r>color.b*1.29 && color.r>color.g*1.12)
+                        color*=.49+1.25*tex.g;
+                    else color*=.94+.16*tex.g;
+                }
                 if(_Kind==9 || _Kind==11)
                 {
                     color*=paving(i.w.xz,N);
@@ -138,7 +166,7 @@ Shader "Course/SapporoStudy"
                     color*=1+clamp((tex2D(_Albedo,(i.w.xz+i.w.y)*1.6).g-.39)*.9,-.17,.17);
                 float sun=shade(i.w)*_Sun;
                 float nl=saturate(dot(N,L));
-                if(_Kind==5 || _Kind==6) nl=.47+.53*abs(dot(N,L));
+                if(_Kind==5 || _Kind==6 || (_Kind==13 && i.col.a<.999)) nl=.47+.53*abs(dot(N,L));
                 float3 H=normalize(V+L);
                 float nv=max(.03,dot(N,V)), nh=saturate(dot(N,H));
                 float r2=pow(rough,4), d=nh*nh*(r2-1)+1;
@@ -165,7 +193,9 @@ Shader "Course/SapporoStudy"
                     color*=.74+.26*smoothstep(0,.47,abs(i.w.z-40.46));
                 }
                 float3 rgb=color*color*(sky+float3(1.09,1.01,.87)*nl*sun)+min(.65,spec)*nl*sun*.43;
-                return float4(sqrt(saturate(rgb)),opacity);
+                if(_Kind>=12) rgb+=color*color*float3(.21,.215,.19);
+                float haze=.39*smoothstep(76,750,length(_WorldSpaceCameraPos-i.w));
+                return float4(lerp(sqrt(saturate(rgb)),float3(.65,.76,.84),haze),opacity);
             }
             ENDCG
         }
