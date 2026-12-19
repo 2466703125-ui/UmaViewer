@@ -60,6 +60,7 @@ internal sealed partial class SapporoDetail : MonoBehaviour
         Flush("Moiwa terrace",solid);
         Tables();
         Flush("Terrace tables",solid);
+        basicTerrace=transform.GetChild(transform.childCount-1).gameObject;
         Landscape();
         Infield();
         foreach (var s in shadows)

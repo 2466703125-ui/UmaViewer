@@ -9,6 +9,7 @@ Shader "Course/SapporoStudy"
         _Kind ("Surface",Float)=0
         _Sun ("Sun",Float)=1
         _Center ("Plot",Vector)=(0,0,0,0)
+        _Depth ("Write depth",Float)=1
     }
     SubShader
     {
@@ -21,6 +22,7 @@ Shader "Course/SapporoStudy"
         ENDCG
         Pass
         {
+            ZWrite [_Depth]
             Blend SrcAlpha OneMinusSrcAlpha
             CGPROGRAM
             #pragma vertex vert
@@ -44,13 +46,45 @@ Shader "Course/SapporoStudy"
             {
                 float2 p=project(w);
                 float occ=0;
+                float gap=tex2Dlod(_Shade,float4(p,0,0)).r-w.y;
+                float stride=1+1.6*smoothstep(.25,4,gap);
                 [unroll] for(int i=-1;i<=1;i++)
                 [unroll] for(int j=-1;j<=1;j++)
                 {
-                    float h=tex2Dlod(_Shade,float4(p+float2(i,j)/2048,0,0)).r;
+                    float h=tex2Dlod(_Shade,float4(p+float2(i,j)*stride/2048,0,0)).r;
                     occ+=smoothstep(.026,.095,h-w.y);
                 }
                 return 1-occ/9;
+            }
+            float noise2(float2 q)
+            {
+                float3 r=frac(q.xyx*float3(.1031,.1030,.0973));
+                r+=dot(r,r.yzx+33.33);
+                return frac((r.x+r.y)*r.z);
+            }
+            // Paired bricks in alternating directions with a recessed mortar line.
+            float3 paving(float2 pos,inout float3 n)
+            {
+                float2 p=pos*2.74;
+                float px=max(.001,length(fwidth(p)));
+                float weather=tex2D(_Albedo,pos*.36).g-.39;
+                float fine=tex2D(_Albedo,pos*1.43).g-.39;
+                p+=.023*float2(weather,fine);
+                float2 block=floor(p),uv=frac(p);
+                bool flip=frac(.5*(block.x+block.y))>.1;
+                if(flip) uv=uv.yx;
+                float hue=noise2(block+.41*floor(uv.y*2));
+                uv.y=frac(uv.y*2);
+                float2 d=min(uv,1-uv)*float2(1,.5);
+                float joint=min(d.x,d.y);
+                float2 lip=sign(uv-.5)*(1-smoothstep(.003,.031,d));
+                if(flip) lip=lip.yx;
+                n=normalize(n+float3(lip.x,0,lip.y)*.34*saturate(1-px*8));
+                float seam=(1-smoothstep(.001,.013+min(.065,px*.5),joint))/(1+px*19);
+                float3 clay=lerp(float3(.78,.78,.74),float3(1.14,1.12,1.13),hue);
+                clay+=float3(.04,-.021,-.068)*(noise2(block*.66)-.5);
+                float grain=1+clamp(1.55*weather+1.35*fine,-.28,.27);
+                return grain*lerp(.94,lerp(clay,float3(.57,.60,.61),seam),saturate(1-px*1.65));
             }
             float4 frag(Data i):SV_Target
             {
@@ -61,10 +95,10 @@ Shader "Course/SapporoStudy"
                 float3 color=_Paint.rgb;
                 float rough=_Paint.a,opacity=1;
                 // 1 wood, 2 bark, 3 lawn, 4 dirt, 5 leaves, 6 blades.
-                if(_Kind>=1 && _Kind<=4)
+                if((_Kind>=1 && _Kind<=4) || _Kind==7)
                 {
                     float2 uv=i.uv;
-                    if(_Kind==1) uv=uv.yx;
+                    if(_Kind==1 || _Kind==7) uv=uv.yx;
                     float3 c=tex2D(_Albedo,uv).rgb;
                     float3 bump=tex2D(_Bump,uv).xyz*2-1;
                     rough=clamp(rough*tex2D(_Rough,uv).r,.24,1);
@@ -74,12 +108,12 @@ Shader "Course/SapporoStudy"
                     float3 t=normalize(x*b.y-y*a.y)*parity;
                     float3 s=normalize(y*a.x-x*b.x)*parity;
                     N=normalize(N+bump.x*t*.76+bump.y*s*.76);
-                    if(_Kind==1) color*=.32+1.58*c.g;
-                    if(_Kind==2) color*=c*1.22;
-                    if(_Kind>2)
+                    if(_Kind==1 || _Kind==7) color*=.32+1.58*c.g;
+                    if(_Kind==2) color*=c*1.22*i.col.rgb;
+                    if(_Kind==3 || _Kind==4)
                     {
                         float2 edge=_Center.zw-abs(i.w.xz-_Center.xy);
-                        opacity=smoothstep(0,3.6,min(edge.x,edge.y));
+                        opacity=smoothstep(.04,2.45,min(edge.x,edge.y)+.27*(c.g-.5));
                         float macro=tex2D(_Albedo,uv*.29+.4).r-.43;
                         if(_Kind==3) color*=.18+2*c.g+macro*.91;
                         else
@@ -91,16 +125,45 @@ Shader "Course/SapporoStudy"
                     }
                 }
                 if(_Kind>=5) color*=i.col.rgb;
+                if(_Kind==9 || _Kind==11)
+                {
+                    color*=paving(i.w.xz,N);
+                    if(_Kind==11)
+                    {
+                        float2 edge=_Center.zw-abs(i.w.xz-_Center.xy);
+                        opacity=smoothstep(.02,2,min(edge.x,edge.y));
+                    }
+                }
+                if(_Kind==10)
+                    color*=1+clamp((tex2D(_Albedo,(i.w.xz+i.w.y)*1.6).g-.39)*.9,-.17,.17);
                 float sun=shade(i.w)*_Sun;
                 float nl=saturate(dot(N,L));
-                if(_Kind>=5) nl=.43+.57*abs(dot(N,L));
+                if(_Kind==5 || _Kind==6) nl=.47+.53*abs(dot(N,L));
                 float3 H=normalize(V+L);
                 float nv=max(.03,dot(N,V)), nh=saturate(dot(N,H));
                 float r2=pow(rough,4), d=nh*nh*(r2-1)+1;
                 float k=(rough+1)*(rough+1)/8;
                 float F=.04+.96*pow(1-saturate(dot(V,H)),5);
                 float spec=F*r2/(4*d*d*(nv*(1-k)+k)*(nl*(1-k)+k));
-                float3 sky=float3(.21,.239,.29)*(.8+.2*N.y);
+                float3 sky=lerp(float3(.19,.159,.116),float3(.247,.278,.334),.5+.5*N.y);
+                if(_Kind==3 && _Center.x<0)
+                {
+                    float2 p=i.w.xz;
+                    float root=min(distance(p,float2(-95.9,-12.78)),min(distance(p,float2(-88.23,-19.77)),distance(p,float2(-90.2,-20.9))));
+                    float post=length(max(0,abs(abs(p-float2(-92.15,-15.51))-float2(1.7,1.95))-.19));
+                    color*=.53+.47*smoothstep(0,1,min(root-.19,post*2));
+                }
+                if(_Kind==9)
+                {
+                    float2 p=abs(i.w.xz-float2(-34.45,35));
+                    float2 table=float2(abs(frac(p.x/3.5+.5)-.5)*3.5,abs(p.y-1.43));
+                    float2 post=float2(abs(frac(p.x/4.64)-.5)*4.64,abs(p.y-3.1));
+                    float2 foot=abs(abs(table-float2(.366,.668))-float2(.205,.193));
+                    float ao=min(length(table),length(post));
+                    color*=.51+.49*smoothstep(.24,1.36,ao);
+                    color*=.61+.39*smoothstep(.005,.19,length(foot));
+                    color*=.74+.26*smoothstep(0,.47,abs(i.w.z-40.46));
+                }
                 float3 rgb=color*color*(sky+float3(1.09,1.01,.87)*nl*sun)+min(.65,spec)*nl*sun*.43;
                 return float4(sqrt(saturate(rgb)),opacity);
             }

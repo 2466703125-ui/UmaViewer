@@ -7,9 +7,11 @@ using V=UnityEngine.Vector3;
 // Optional local demo. Created on demand only for Sapporo, owned by its detail root.
 internal sealed partial class SapporoDetail
 {
-    GameObject basicShelter;
+    GameObject basicShelter,basicTerrace;
     SapporoStudy study;
     public bool StudyActive => study && study.gameObject.activeSelf;
+    internal bool StudyLayoutOK => !study || (study.MatchesLayout(study.isActiveAndEnabled)
+        && basicTerrace.activeSelf!=StudyActive && basicShelter.activeSelf!=StudyActive);
     public void SetStudy(bool enabled)
     {
         if(enabled && !study)
@@ -22,6 +24,7 @@ internal sealed partial class SapporoDetail
             catch(System.Exception ex)
             {
                 Debug.LogException(ex);
+                root.SetActive(false);
                 Destroy(root);
                 study=null;
                 return;
@@ -30,10 +33,11 @@ internal sealed partial class SapporoDetail
         }
         if(study) study.gameObject.SetActive(enabled);
         basicShelter.SetActive(!enabled);
+        basicTerrace.SetActive(!enabled);
     }
 }
 
-internal sealed class SapporoStudy : MonoBehaviour
+internal sealed partial class SapporoStudy : MonoBehaviour
 {
     const string Folder="SapporoStudy/";
     readonly List<Object> owned=new List<Object>();
@@ -64,6 +68,12 @@ internal sealed class SapporoStudy : MonoBehaviour
         m.SetFloat("_Kind",kind);
         m.SetVector("_Center",plot);
         m.SetFloat("_Sun",sun);
+        if(kind==3 || kind==4 || kind==11)
+        {
+            // Blend the perimeter over the existing infield's grass/paving pass.
+            m.renderQueue=2982;
+            m.SetFloat("_Depth",0);
+        }
         m.SetTexture("_Shade",depth);
         if(source!=null)
         {
@@ -143,7 +153,7 @@ internal sealed class SapporoStudy : MonoBehaviour
             {"Cedar",Paint(1,0xb97446,.95f,"japanese_cedar_planks")},
             {"Oak",Paint(1,0xe3ac70,.87f,"japanese_cedar_planks")},
             {"Cap",Paint(1,0x783d23,1,"japanese_cedar_planks")},
-            {"Roof",Paint(0,0x9a3827,.49f)}, {"Rib",Paint(0,0xaf4b34,.41f)},
+            {"Roof",Paint(0,0x853b2d,.57f)}, {"Rib",Paint(0,0x9c4a33,.51f)},
             {"Steel",Paint(0,0x36454b,.36f)}, {"Bolt",Paint(0,0xbfc3ba,.28f)},
             {"Trim",Paint(0,0xf5e4bf,.56f)}, {"Plinth",Paint(0,0xa9a399,.87f)}
         };
@@ -152,18 +162,15 @@ internal sealed class SapporoStudy : MonoBehaviour
             r.sharedMaterial=paints[r.name];
             r.shadowCastingMode=ShadowCastingMode.Off;
         }
-        Tree(new V(-95.9f,0,-12.78f),5.4f);
-        Tree(new V(-88.23f,0,-19.77f),6.3f);
-        Tree(new V(-90.2f,0,-20.9f),4.2f);
-        Flush(park,"Zelkova",Paint(2,0xa88c76,1,"japanese_zelkova_bark"));
-        Foliage();
-        Flush(park,"Leaves",Paint(5,0xffffff,.95f));
+        PlantGarden(park);
         Bake(park);
         Ground(park,false);
         var rail=Plot("Home straight",new Vector4(34,84.2f,17.3f,11));
         Rails(rail);
         Bake(rail);
         Ground(rail,true);
+        Terrace();
+        PrepareReplacements();
         points.TrimExcess(); colors.TrimExcess(); faces.TrimExcess();
         normals.TrimExcess(); coords.TrimExcess();
     }
@@ -205,27 +212,29 @@ internal sealed class SapporoStudy : MonoBehaviour
         {
             float x=Rand(left,right),z=Rand(bottom,top);
             float edge=Min(plot.z-Abs(x-plot.x),plot.w-Abs(z-plot.y));
-            if(edge<Rand(0,1.7f)) continue;
-            float h=Rand(.034f,.102f)*Clamp01(edge*.55f);
+            if(edge<Rand(.02f,2.45f)) continue;
+            float h=Rand(.037f,.098f)*Clamp01(edge*.64f);
+            float patch=PerlinNoise(x*.68f+100,z*.68f+100);
+            h*=.55f+patch*.92f;
             if(!straight && Abs(x+92.15f)<2.04f && Abs(z+15.51f)<2.12f) h*=.37f;
             var basePos=new V(x,straight?Level(x,z):0,z);
-            var tint=RGB(Rand(0,1)>.81f?0x9eaf4f:0x79a141,Rand(.64f,1.15f));
+            var tint=RGB(Rand(0,1)>.81f?0xabb65c:0x79994a,Rand(.72f,1.05f)*(.76f+.48f*patch));
             for(int i=0;i<4;i++)
             {
                 float a=Rand(0,2*PI);
                 V dir=new V(Cos(a),0,Sin(a)), side=V.Cross(dir,V.up)*Rand(.0025f,.007f);
                 V p=basePos+dir*.026f;
                 int n=points.Count;
-                Push(p-side,V.up,RGB(0x31471c));
-                Push(p+side,V.up,RGB(0x31471c));
-                Push(p+(V.up*Rand(.63f,1.12f)+dir*Rand(.12f,.66f))*h,V.up,tint);
+                Push(p-side,V.up,RGB(0x374b1c),0,0);
+                Push(p+side,V.up,RGB(0x374b1c),0,0);
+                Push(p+(V.up*Rand(.63f,1.12f)+dir*Rand(.12f,.66f))*h,V.up,tint,0,1);
                 Tri(n,n+1,n+2);
             }
         }
         Flush(root,"Fescue",Paint(6,0xffffff,.99f));
     }
 
-    void Tube(V a,V b,float radius,float end,int sides=10)
+    void Tube(V a,V b,float radius,float end,int sides=10,int tint=0xffffff)
     {
         V dir=(b-a).normalized;
         V x=V.Cross(dir,Abs(dir.y)>.95f?V.forward:V.up).normalized,y=V.Cross(dir,x);
@@ -235,20 +244,20 @@ internal sealed class SapporoStudy : MonoBehaviour
         {
             float t=i*2*PI/sides;
             V v=x*Cos(t)+y*Sin(t);
-            Push(a+radius*v,v,RGB(0xffffff),radius*t,a.y);
-            Push(b+end*v,v,RGB(0xffffff),radius*t,a.y+length);
+            Push(a+radius*v,v,RGB(tint),radius*t,a.y);
+            Push(b+end*v,v,RGB(tint),radius*t,a.y+length);
             if(i==0) continue;
             int j=n+2*i;
             Tri(j-2,j,j+1); Tri(j-2,j+1,j-1);
         }
-        if(radius>.03f)
+        if(radius>.03f || tint==0xf8b42a)
         {
             for(int k=0;k<=1;k++)
             {
                 int cap=points.Count;
                 for(int i=0;i<sides;i++)
                 {
-                    Push(points[n+2*i+k],k==1?dir:-dir,RGB(0xffffff),.5f,.5f);
+                    Push(points[n+2*i+k],k==1?dir:-dir,RGB(tint),.5f,.5f);
                     if(i>1) Tri(cap,cap+i-1,cap+i);
                 }
             }
@@ -307,55 +316,4 @@ internal sealed class SapporoStudy : MonoBehaviour
         Flush(root,"Rail bolts",Paint(0,0xbfc6c4,.32f));
     }
 
-    readonly List<V> tips=new List<V>();
-    void Tree(V p,float h)
-    {
-        V fork=p+new V(.11f,1.82f,.09f);
-        Tube(p,fork,.19f,.118f,14);
-        for(int k=0;k<8;k++)
-        {
-            float a=k*2.4f;
-            var radial=new V(Cos(a),0,Sin(a));
-            Tube(p+radial*.47f,fork*.18f+p*.82f,.043f,.12f);
-            V elbow=fork+radial*Rand(.36f,.82f)+V.up*Rand(.65f,1.22f);
-            Tube(fork,elbow,.082f,.045f,9);
-            for(int j=0;j<6;j++)
-            {
-                float t=a+Rand(-.96f,.96f);
-                float size=Rand(.45f,1);
-                V end=p+new V(Cos(t)*size*.36f*h,h*(1-.34f*size*size)+Rand(-.46f,.38f),Sin(t)*size*.36f*h);
-                Tube(elbow,end,.039f,.012f,7);
-                for(int m=0;m<6;m++)
-                {
-                    V tip=end+new V(Rand(-.47f,.47f),Rand(-.26f,.53f),Rand(-.49f,.49f));
-                    Tube(V.Lerp(elbow,end,.68f),tip,.014f,.004f,5);
-                    tips.Add(tip);
-                }
-            }
-        }
-    }
-
-    void Foliage()
-    {
-        foreach(V tip in tips)
-        {
-            float tone=Rand(.66f,1.1f);
-            for(int j=0;j<68;j++)
-            {
-                V dir=new V(Rand(-1,1),Rand(-1,1),Rand(-1,1));
-                V p=tip+dir*.27f;
-                V n=(dir+V.up*.8f).normalized;
-                V x=V.Cross(n,V.up).normalized*Rand(.024f,.052f);
-                V y=V.Cross(n,x).normalized*Rand(.059f,.119f);
-                int k=points.Count;
-                var c=RGB(j%5==0?0x91aa42:0x658c35,tone*Rand(.74f,1.17f));
-                Push(p-y,n,RGB(0x395625,tone));
-                Push(p+x*.82f-y*.56f,n,c); Push(p+x*.9f+y*.27f,n,c);
-                Push(p+y,n,c); Push(p-x*.9f+y*.27f,n,c); Push(p-x*.82f-y*.56f,n,c);
-                Tri(k,k+1,k+2); Tri(k,k+2,k+3);
-                Tri(k,k+3,k+4); Tri(k,k+4,k+5);
-            }
-        }
-        tips.Clear();
-    }
 }

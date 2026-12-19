@@ -52,7 +52,16 @@
 
 ### 札幌局部写实样板
 
-使用 `-sapporo-study` 进入内场凉亭，或在札幌按 F9 开关样板。Alt + 1 至 5 为凉亭、桌椅、树荫、护栏和泥地机位。F8 仍可切回游戏原场景。样板按需创建，在切换赛场时卸载。
+使用 `-sapporo-gardens` 进入榆树露台入口，或用 `-sapporo-study` 进入内场凉亭。在札幌按 F9 切换精细版和写实样板，按 F8 查看游戏原场景。样板按需创建，切换赛场时卸载。
+
+| 快捷键 | 机位 |
+| --- | --- |
+| Alt + 1 至 3 | 凉亭、长椅、树荫 |
+| Alt + 4 至 5 | 护栏、泥地 |
+| Alt + 6 至 8 | 露台入口、四人桌、赛道侧花箱 |
+| Alt + 9 | 树下花境 |
+
+露台以游戏模型的位置、屋脊和赛道侧台阶为基准。木柱、绿檐和公园侧入口参考 [JRA 场内设施照片](https://www.jra.go.jp/facilities/race/sapporo/rcmap/)，桌椅参考 [JRA 四人席说明](https://www.jra.go.jp/facilities/race/sapporo/seat/index.html)。座位数量、标牌、铺砖和花境为示意设计。仅对匹配的札幌网格实例替换局部三角形，关闭样板后还原原网格，游戏文件保持不变。
 
 模型沿用游戏里的凉亭和护栏位置，构件与树木为示意设计。用 Blender 4.5 后台执行 `Tools/sapporo_shelter.py` 可重新生成 FBX。纹理来自 Poly Haven 的 [Grass Ground](https://polyhaven.com/a/grass_ground)、[Raked Dirt](https://polyhaven.com/a/raked_dirt)、[Japanese Cedar Planks](https://polyhaven.com/a/japanese_cedar_planks) 和 [Japanese Zelkova Bark](https://polyhaven.com/a/japanese_zelkova_bark)，使用 [CC0 许可](https://polyhaven.com/license)。材质在局部着色器里计算，太阳方向固定，每块样板缓存一张 2048 像素的高度投影图。范围外沿用原有渲染。
 

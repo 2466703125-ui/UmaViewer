@@ -91,11 +91,11 @@ public sealed partial class CourseScene : MonoBehaviour
             Debug.unityLogger.logEnabled=true;
             StartCoroutine(CheckStudy());
         }
-        else if(args.Contains("-sapporo-study"))
+        else if(args.Contains("-sapporo-study") || args.Contains("-sapporo-gardens"))
         {
             studyMode=true;
             SwitchTo("10001",0);
-            StudyView(0);
+            StudyView(args.Contains("-sapporo-gardens")?5:0);
         }
         else if (args.Contains("-course-camera-test"))
         {
