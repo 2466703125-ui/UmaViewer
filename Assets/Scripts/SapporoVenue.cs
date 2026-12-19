@@ -113,25 +113,28 @@ internal sealed partial class SapporoStudy
     void Canopy(GameObject root,SapporoDetail basic)
     {
         var paint=Paint(5,0xffffff);
-        var cells=new Dictionary<Vector2Int,List<(V p,V size,int color)>>();
-        void Cluster(V p,V size,int color)
+        var cells=new Dictionary<Vector2Int,List<(V p,V size,int color,V face)>>();
+        void Cluster(V p,V size,int color,V face=default)
         {
             var cell=new Vector2Int(FloorToInt(p.x/48),FloorToInt(p.z/48));
-            if(!cells.TryGetValue(cell,out var list)) cells.Add(cell,list=new List<(V,V,int)>());
-            list.Add((p,size,color));
+            if(!cells.TryGetValue(cell,out var list)) cells.Add(cell,list=new List<(V,V,int,V)>());
+            list.Add((p,size,color,face));
         }
         foreach(var c in basic.clusters) Cluster(c.center,c.extent,c.shade);
         trees=basic.clusters.Count/90;
         foreach(var (a,b,w) in basic.hedges)
         {
             int count=CeilToInt(V.Distance(a,b)*2);
+            V side=w.normalized;
             for(int i=0;i<count;i++)
             {
                 V p=V.Lerp(a,b,(i+.5f)/count);
                 for(int s=-1;s<=1;s+=2)
                 {
-                    Cluster(p+w*.40f*s,V.one*.31f,0x59883e);
-                    Cluster(p+w*.50f*s-V.up*.51f,V.one*.29f,0x437033);
+                    // Follow the rounded shoulder on each side of the clipped hedge.
+                    V edge=p+(w*.5f-side*.16f)*s;
+                    Cluster(edge-V.up*.11f,new V(.37f,.305f,.37f),0x699644,side*s+V.up);
+                    Cluster(edge-V.up*.49f,V.one*.37f,0x487738,side*s);
                 }
             }
         }
@@ -141,20 +144,26 @@ internal sealed partial class SapporoStudy
             for(int k=0;k<30;k++)
             {
                 float y=Rand(-.68f,1);
-                Cluster(tip+Radial(2.4f*k)*(Sqrt(1-y*y)*r)-V.up*((1-y)*tip.y*.48f),V.one*.26f,0x638d40);
+                V face=Radial(2.4f*k)*Sqrt(1-y*y)+V.up*y;
+                Cluster(tip+V.Scale(face,new V(r,.48f*tip.y,r))-V.up*(tip.y*.48f),V.one*.19f,0x638d40,face);
             }
         }
         foreach(var group in cells.Values)
         {
-            foreach(var (p,size,tint) in group)
+            foreach(var (p,size,tint,face) in group)
             {
+                float phase=p.x*5.35f+p.z*1.78f;
+                float len=Clamp(.4f*size.x,.103f,.24f);
+                // Use the same leaf budget on the exposed faces. Adjacent leaves
+                // tilt away from each other rather than repeating radial spikes.
                 for(int i=0;i<8;i++)
                 {
-                    V n=(Radial(i*2.4f)+V.up*Rand(-.54f,1.4f)).normalized;
-                    V start=p+V.Scale(size,n)*.91f;
-                    float len=Clamp(.48f*size.x,.119f,.29f);
-                    Leaf(start,(n+V.up*Rand(-.69f,.43f))*len,(n+V.up*.65f).normalized,
-                        0x253f22,tint,Rand(.8f,1.38f),.27f);
+                    V n=(Radial(phase+i*2.4f)+V.up*Rand(-.91f,1.3f)+face*1.21f).normalized;
+                    V start=p+V.Scale(size,n)*.96f;
+                    V lateral=V.Cross(n,V.up)*((i&1)==0?.44f:-.44f);
+                    V along=n+lateral+V.up*Rand(-.81f,.32f);
+                    Leaf(start,along*len,(n+V.up*.86f).normalized,
+                        0x263d20,tint,Rand(.83f,1.34f),.285f);
                 }
             }
             var r=Flush(root,"Leaf detail",paint);
@@ -169,6 +178,7 @@ internal sealed partial class SapporoStudy
     Material casterMaterial,field,railPaint;
     RenderTexture grade,nearDepth;
     Bounds groundBounds;
+    MeshFilter surveyedGround;
     Vector3 prevEye=V.positiveInfinity;
 
     void CacheShadows()
@@ -294,6 +304,7 @@ internal sealed partial class SapporoStudy
             Tri(j,j+1,j+2);
         }
         var surface=Flush(ground,"Surveyed surfaces",field);
+        surveyedGround=surface.GetComponent<MeshFilter>();
         groundBounds=surface.bounds;
         grade=new RenderTexture(4096,2304,0,RenderTextureFormat.RHalf,RenderTextureReadWrite.Linear)
             {name="Turf elevations",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
@@ -303,26 +314,42 @@ internal sealed partial class SapporoStudy
         {
             cmd.SetRenderTarget(grade);
             cmd.ClearRenderTarget(false,true,Color.clear);
-            cmd.DrawMesh(surface.GetComponent<MeshFilter>().sharedMesh,Matrix4x4.identity,field,0,1);
+            cmd.DrawMesh(surveyedGround.sharedMesh,Matrix4x4.identity,field,0,1);
             Graphics.ExecuteCommandBuffer(cmd);
         }
         field.SetTexture("_Grade",grade);
         // Toroidal distribution. Move only the out-of-view outermost strip
         // as the camera travels. Every visible clump stays at its world point.
-        for(int i=0;i<46000;i++)
+        // Jitter within cells to avoid bald patches in the close, shared layer.
+        // Bend the longest blade at the knee, keeping the same anchor in every
+        // normal so that the full ribbon wraps as a unit in both grass passes.
+        const int columns=200,rows=230;
+        for(int i=0;i<columns*rows;i++)
         {
-            V p=new V(Rand(0,32),0,Rand(0,32));
-            float h=Rand(.041f,.103f);
-            Color32 tip=RGB(i%5==0?0x9bb74c:0x779b46,Rand(.72f,1.13f));
-            for(int j=0;j<3;j++)
+            V p=new V((i%columns+Rand(0,1))*32/columns,0,(i/columns+Rand(0,1))*32/rows);
+            float h=Rand(.05f,.102f);
+            float phase=Rand(0,2*PI);
+            Color32 tip=RGB(phase<1.25f?0x9bb74c:0x779b46,Rand(.72f,1.13f));
+            int count=h<.06f?2:3;
+            for(int j=0;j<count;j++)
             {
-                V n=Radial(Rand(0,2*PI));
-                V side=V.Cross(V.up,n)*Rand(.004f,.008f);
-                V q=p+n*.023f;
+                V n=Radial(phase+j*2.4f+Rand(-.4f,.4f));
+                V side=V.Cross(V.up,n)*(j==0?Rand(.0048f,.008f):Rand(.0036f,.0075f));
+                V q=p+n*.018f;
+                V lean=n*Rand(.014f,.052f);
+                V up=V.up*(j==0?h:h*Rand(.70f,.95f));
                 int k=points.Count;
-                Push(q-side,q,RGB(0x324720),8);
-                Push(q+side,q,RGB(0x324720),8);
-                Push(q+n*Rand(.012f,.059f)+V.up*h,q,tip,8);
+                Push(q-side,q,RGB(0x2b461d),8);
+                Push(q+side,q,RGB(0x2b461d),8);
+                if(j==0)
+                {
+                    V knee=q+lean*.19f+up*.57f;
+                    Push(knee-side*.69f,q,RGB(0x5b7a30),8,.57f);
+                    Push(knee+side*.69f,q,RGB(0x68893a),8,.57f);
+                    Tri(k,k+1,k+2); Tri(k+2,k+1,k+3);
+                    k+=2;
+                }
+                Push(q+lean+up,q,tip,8,1);
                 Tri(k,k+1,k+2);
             }
         }

@@ -1,5 +1,6 @@
 #pragma raytracing SapporoVisibility
 #pragma max_recursion_depth 1
+#include "CourseHit.hlsl"
 
 // Secondary rays start on URP's visible surfaces. Static scene geometry lives
 // in the acceleration structure, including off-camera occluders.
@@ -7,28 +8,46 @@ RaytracingAccelerationStructure _Course;
 Texture2D<float> _Depth;
 Texture2D<float4> _History;
 RWTexture2D<float4> _Rays;
-float4x4 _ClipToWorld;
-float4 _Origin;
-int _Frame;
-struct Visibility { float distance; };
+Texture2D<float4> _PreviousLight;
+RWTexture2D<float4> _Indirect;
+float4x4 _ClipToWorld, _PreviousVP;
+float4 _Origin, _PreviousEye, _WindowMin, _WindowMax;
+int _Frame, _Moving;
 
 [shader("miss")]
-void Miss(inout Visibility payload)
+void Miss(inout CourseHit payload)
 {
-    payload.distance = 1e4;
+    payload.travel = 1e4;
 }
 
-float Hit(float3 origin, float3 direction, float length)
+CourseHit Trace(float3 origin, float3 direction, float extent, uint mask, bool shadow)
 {
     RayDesc ray;
     ray.Origin = origin;
     ray.Direction = direction;
     ray.TMin = .003;
-    ray.TMax = length;
-    Visibility p;
-    p.distance = length;
-    TraceRay(_Course, RAY_FLAG_FORCE_OPAQUE, 255, 0, 1, 0, ray, p);
-    return p.distance;
+    ray.TMax = extent;
+    CourseHit p=(CourseHit)0;
+    uint flags=RAY_FLAG_FORCE_OPAQUE;
+    if(shadow) flags|=RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_CLOSEST_HIT_SHADER;
+    TraceRay(_Course,flags,mask,0,1,0,ray,p);
+    return p;
+}
+
+float Sun(float3 p,float3 dir)
+{
+    return Trace(p,dir,320,3,true).travel>320 ? 1:0;
+}
+
+// Incoming radiance from the material at an actual secondary intersection.
+// One extra shadow query distinguishes sunlit surfaces from shaded ones.
+float3 Reflected(CourseHit h,float3 origin,float3 dir,float3 sun)
+{
+    float3 p=origin+dir*h.travel+h.normal*.009;
+    float diffuse=saturate(dot(h.normal,sun));
+    if(diffuse>.01) diffuse*=Sun(p,sun);
+    float3 sky=float3(.20,.264,.36)*(.63+.37*h.normal.y);
+    return h.albedo*(sky+float3(1.04,.92,.73)*diffuse);
 }
 
 float3 Position(int2 pixel, uint2 resolution)
@@ -58,9 +77,10 @@ void TraceCourse()
     int2 pixel = min(2*id+1, res-1);
     float3 p=Position(pixel,res);
     float z=distance(p,_Origin.xyz);
-    if (z>210 || !isfinite(z))
+    if (z>1350 || !isfinite(z) || z<.001)
     {
-        _Rays[id]=float4(1,1,1,300);
+        _Rays[id]=float4(1,1,1,2048);
+        _Indirect[id]=0;
         return;
     }
     // Prefer the nearer pair of neighbours at silhouettes.
@@ -74,30 +94,82 @@ void TraceCourse()
     if(dot(n,v)<0) n=-n;
     float3 t=normalize(cross(n, abs(n.y)<.95?float3(0,1,0):float3(1,0,0)));
     float3 u=cross(t,n);
-    float3 start=p+(n+v*.27)*(.006+.00061*z);
+    float3 start=p+(n+v*.27)*(.005+min(.16,.00039*z));
     float2 offset=frac(float2(.06711056,.00583715)*id+float2(.3217,.6483)*id.yx);
     float seed=frac(52.982*frac(dot(id,float2(.06711056,.00583715))));
     float2 disk=Disk(frac(offset+float2(.75487767,.56984029)*_Frame+seed));
     float3 sun=normalize(float3(-.62,1,-.44));
     float3 right=normalize(cross(sun,float3(0,1,0)));
     float3 dir=normalize(sun+.009*(right*disk.x+cross(right,sun)*disk.y));
-    float visible=Hit(start,dir,184)>184 ? 1:0;
-    float nearSky=0,farSky=0;
-    for (uint k=0;k<2;k++)
+    float visible=Sun(start,dir);
+    float nearSky=1,farSky=1;
+    float4 indirect=0;
+    // Only query glazing where the linear depth agrees with a glass pane.
+    // This excludes window frames, seats and intervening foreground objects.
+    if(all(p>=_WindowMin.xyz-.05) && all(p<=_WindowMax.xyz+.05))
     {
-        float2 sample2=frac(offset.yx+seed+float2(.75487767,.56984029)*(2*_Frame+k));
+        float tolerance=.009+min(.03,z*.00014);
+        CourseHit pane=Trace(p+v*tolerance,-v,2*tolerance,2,false);
+        if(pane.travel<1)
+        {
+            float3 mirror=reflect(-v,pane.normal);
+            float3 from=p+pane.normal*(tolerance+.006);
+            CourseHit h=Trace(from,mirror,680,1,false);
+            // Misses retain the sky reflection in the raster material.
+            if(h.travel<680)
+                indirect=float4(Reflected(h,from,mirror,sun),1);
+        }
+    }
+    // Reserve expensive diffuse bounces for foreground surfaces, while the
+    // directional shadow query above still spans the entire circuit.
+    if(z<270 && indirect.a==0)
+    {
+        float2 sample2=frac(offset.yx+seed+float2(.75487767,.56984029)*_Frame);
         float2 h=Disk(sample2);
         float3 hemi=t*h.x+u*h.y+n*sqrt(1-sample2.x);
-        float dist=Hit(start,hemi,16);
-        nearSky+=.5*smoothstep(.015,1.4,dist);
-        farSky+=.5*smoothstep(.16,16,dist);
+        CourseHit bounce=Trace(start,hemi,28,3,false);
+        float strength=1-smoothstep(145,270,z);
+        nearSky=lerp(1,smoothstep(.015,1.4,bounce.travel),strength);
+        farSky=lerp(1,smoothstep(.16,16,bounce.travel),strength);
+        if(bounce.travel<28)
+            indirect.rgb=Reflected(bounce,start,hemi,sun)*strength*(1-smoothstep(12,28,bounce.travel));
     }
     float3 light=float3(visible,nearSky,farSky);
+    // Negative alpha stores the age of a diffuse sample. Positive alpha is
+    // reserved for a newly reflected view. History is local to each pixel.
+    if(indirect.a==0) indirect.a=-1;
     if (_Frame>0)
     {
-        float4 last=_History.Load(int3(id,0));
-        if(abs(last.w-z)<.018+.002*z)
-            light=lerp(last.xyz,light,rcp(min(32,_Frame+1)));
+        // Reproject the current point into the last camera instead of
+        // discarding all history on every small mouse movement.
+        float4 prev=mul(_PreviousVP,float4(p,1));
+        float2 uv=prev.xy/max(prev.w,.0001)*float2(.5,-.5)+.5;
+        int2 old=(int2)round((uv*res-1.5)*.5);
+        if(prev.w>0 && all(old>=0) && all(old<int2(DispatchRaysDimensions().xy)))
+        {
+            float4 last=_History.Load(int3(old,0));
+            float4 other=_PreviousLight.Load(int3(old,0));
+            float expected=length(p-_PreviousEye.xyz);
+            if(abs(last.w-expected)<.018+.002*z && other.a*indirect.a>0)
+            {
+                if(indirect.a<0)
+                {
+                    float age=min(_Moving==0 ? 32 : 5,1-other.a);
+                    float trust=1-rcp(age);
+                    float shadowTrust=_Moving==0 ? trust : min(.58,trust);
+                    light=lerp(light,last.xyz,float3(shadowTrust,trust,trust));
+                    indirect.rgb=lerp(indirect.rgb,other.rgb,trust);
+                    indirect.a=-age;
+                }
+                else if(_Moving==0)
+                {
+                    // Never drag a specular edge across the panes.
+                    light=lerp(light,last.xyz,.85);
+                    indirect.rgb=lerp(indirect.rgb,other.rgb,.85);
+                }
+            }
+        }
     }
     _Rays[id]=float4(light,z);
+    _Indirect[id]=indirect;
 }

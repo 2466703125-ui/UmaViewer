@@ -31,7 +31,7 @@ public sealed partial class CourseScene
         modeExpires=Time.unscaledTime+3;
     }
 
-    static bool CheckLightBuffer(SapporoRayLight pass)
+    static bool CheckLightBuffer(SapporoRayLight pass,string view)
     {
         var tex=pass.Output;
         if(!tex || pass.Samples<2) return false;
@@ -42,19 +42,40 @@ public sealed partial class CourseScene
             RenderTexture.active=tex;
             copy.ReadPixels(new Rect(0,0,tex.width,tex.height),0,0,false);
             var values=copy.GetRawTextureData<Color>();
-            int pixels=0,dark=0,open=0,partial=0;
+            int pixels=0,dark=0,open=0,partial=0,distant=0;
             for(int i=0;i<values.Length;i+=5)
             {
                 var p=values[i];
-                if(!(p.a>0 && p.a<=300 && p.r>=0 && p.g>=0 && p.b>=0 && p.r<=1 && p.g<=1 && p.b<=1)) return false;
-                if(p.a>=200) continue;
+                if(!(p.a>0 && p.a<=2048 && p.r>=0 && p.g>=0 && p.b>=0 && p.r<=1 && p.g<=1 && p.b<=1)) return false;
+                if(p.a>1350) continue;
+                if(p.a>210 && p.r<.75f) distant++;
                 pixels++;
                 if(p.r<.25f) dark++;
                 if(p.r>.75f) open++;
                 if(p.g>.025f && p.g<.975f) partial++;
             }
-            Debug.Log($"[Sun] samples={pass.Samples} pixels={pixels} shadow={dark} sun={open} partialAO={partial}");
-            return pixels>200 && dark>5 && open>5 && partial>5;
+            RenderTexture.active=pass.Indirect;
+            copy.ReadPixels(new Rect(0,0,tex.width,tex.height),0,0,false);
+            values=copy.GetRawTextureData<Color>();
+            int bounced=0,reflected=0,fresh=0,reused=0;
+            for(int i=0;i<values.Length;i+=5)
+            {
+                var p=values[i];
+                if(!(p.r>=0 && p.g>=0 && p.b>=0 && p.maxColorComponent<4 && p.a>=-32 && p.a<=1)) return false;
+                if(p.a==-1) fresh++;
+                if(p.a< -1) reused++;
+                if(p.a>.5f) reflected++;
+                else if(p.maxColorComponent>.001f) bounced++;
+            }
+            Debug.Log($"[Sun] {view} samples={pass.Samples} pixels={pixels} shadow={dark} sun={open} partialAO={partial} farShadow={distant} bounce={bounced} reflection={reflected}");
+            if(view=="circuit") return distant>50 && open>100;
+            if(view=="glass") return reflected>50;
+            if(view=="sweep")
+            {
+                Debug.Log($"[Movement] turning reuse={reused} reset={fresh}");
+                return reused>500 && fresh>10;
+            }
+            return pixels>200 && dark>5 && open>5 && partial>5 && bounced>5;
         }
         finally {RenderTexture.active=prev;Destroy(copy);}
     }
@@ -103,7 +124,7 @@ public sealed partial class CourseScene
                 do{count++;yield return null;}while(Time.realtimeSinceStartupAsDouble-t<.47 || count<26);
                 Debug.Log($"[Natural] {label} fps={count/(Time.realtimeSinceStartupAsDouble-t):F1}");
                 yield return new WaitForEndOfFrame();
-                if(active) Check(details.RayActive && CheckLightBuffer(details.LightPass),label+" GPU readback");
+                if(active) Check(details.RayActive && CheckLightBuffer(details.LightPass,label),label+" GPU readback");
                 var shot=ScreenCapture.CaptureScreenshotAsTexture();
                 File.WriteAllBytes(Path.Combine(dir,label+".png"),shot.EncodeToPNG());
                 Destroy(shot);
@@ -127,10 +148,44 @@ public sealed partial class CourseScene
         yield return null;
         yield return new WaitForEndOfFrame();
         Check(details.SummerActive && details.AudienceMatches(true) && details.RayActive==dxr,"preview restored");
-        // Start near the old Z=40 cutoff. One ordinary scroll step and a
-        // four-degree orbit cross it in opposite directions.
         var pass=details.LightPass;
         bool capture=Array.IndexOf(args,"-movement-shots")>=0;
+        bool circuit=Array.IndexOf(args,"-circuit-shots")>=0;
+        if(circuit)
+        {
+            string folder=Path.Combine(dir,"Circuit");
+            Directory.CreateDirectory(folder);
+            IEnumerator Inspect(string name)
+            {
+                for(int j=0;j<40;j++) yield return null;
+                yield return new WaitForEndOfFrame();
+                Check(details.SummerActive && details.LightPass==pass && details.RayActive==dxr,name);
+                if(dxr) Check(details.RayActive && CheckLightBuffer(pass,name),name+" GPU readback");
+                var image=ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(folder,name+".png"),image.EncodeToPNG());
+                Destroy(image);
+            }
+            foreach(int j in new[]{0,2,4,9,10,11,12,13,14,15})
+            {
+                StudyView(j);
+                yield return Inspect(StudyViews[j].name);
+            }
+            (focus,yaw,pitch,radius)=(new Vector3(24,18.8f,164.94f),-26,-4,12);
+            Place();
+            yield return Inspect("glass");
+            (focus,yaw,pitch,radius)=(new Vector3(23,10,158),-28,-6,36);
+            Place();
+            yield return Inspect("steps");
+            for(int j=0;j<24;j++)
+            {
+                yield return null;
+                Turn(new Vector2(.36f,.065f),false);
+                Place();
+                yield return new WaitForEndOfFrame();
+            }
+            Check(details.LightPass==pass && details.SummerActive,"continuous orbit");
+            if(dxr) Check(details.RayActive && CheckLightBuffer(pass,"sweep"),"moving history");
+        }
         IEnumerator CheckView(string label)
         {
             Place();
@@ -147,6 +202,8 @@ public sealed partial class CourseScene
             File.WriteAllBytes(Path.Combine(folder,label+".png"),image.EncodeToPNG());
             Destroy(image);
         }
+        // A single scroll step and a four-degree orbit cross the old Z=40
+        // cutoff in opposite directions.
         (focus,yaw,pitch,radius)=(new Vector3(40,11.27f,121),-60,12,156);
         yield return CheckView("stand");
         Zoom(cam.pixelRect.center,-1,1);
@@ -234,7 +291,7 @@ internal sealed partial class SapporoStudy
         glazing.SetTexture("_Sky",sky);
         air.SetTexture("_Sky",sky);
         if(mode<2 || !SystemInfo.supportsRayTracing || SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Direct3D12) return;
-        try {LightPass=new SapporoRayLight(cam,air,summer.transform,casters);}
+        try {LightPass=new SapporoRayLight(cam,air,summer.transform,casters,surveyedGround,glazing);}
         catch(Exception ex){Debug.LogWarning("[Sun] DXR unavailable. "+ex);}
     }
 }

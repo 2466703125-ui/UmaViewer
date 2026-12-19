@@ -65,6 +65,25 @@ Shader "Course/SapporoStudy"
                 r+=dot(r,r.yzx+33.33);
                 return frac((r.x+r.y)*r.z);
             }
+            float softNoise(float2 p)
+            {
+                float2 k=floor(p),f=frac(p);
+                f=f*f*(3-2*f);
+                return lerp(lerp(noise2(k),noise2(k+float2(1,0)),f.x),
+                            lerp(noise2(k+float2(0,1)),noise2(k+1),f.x),f.y);
+            }
+            // Leaf UVs run up the raised midrib from 0 to 1, with signed width.
+            // Filter side veins independently of the broader central vein.
+            float veins(float2 uv)
+            {
+                float x=abs(uv.x);
+                float rib=1-smoothstep(.013,.042+.46*fwidth(uv.x),x);
+                float lane=8*(uv.y-.198*x-.05*x*x);
+                float lateral=1-smoothstep(.017,.062+.44*fwidth(lane),abs(frac(lane+.5)-.5));
+                float mid=rib*(1-smoothstep(.025,.15,fwidth(uv.x)));
+                float side=lateral*(1-smoothstep(.11,.45,fwidth(lane)))*(1-x);
+                return (.14*mid+.078*side)*smoothstep(.01,.14,uv.y)*(1-smoothstep(.72,1,uv.y));
+            }
             // Paired bricks in alternating directions with a recessed mortar line.
             float3 paving(float2 pos,inout float3 n)
             {
@@ -192,10 +211,19 @@ Shader "Course/SapporoStudy"
                     float powder=(noise2(floor(uv*228))-.5)*saturate(1-pixel*135);
                     if(_Summer>.5)
                     {
-                        float foot=1-smoothstep(0,.36,i.w.y);
-                        float wear=(noise2(floor(uv*39))-.5)*saturate(1-pixel*26);
-                        color*=lerp(1,.855,saturate(color.g))*(1+.07*powder+.045*wear-.21*foot);
-                        rough=clamp(rough+.12*powder+.13*foot,.32,.7);
+                        // White coping, enamel braces and bare fasteners share one draw.
+                        float white=smoothstep(.83,.96,color.r);
+                        float metal=(1-white)*smoothstep(.35,.61,color.r);
+                        float wear=(softNoise(uv*float2(17,5))-.5)*(1-smoothstep(.016,.055,pixel));
+                        float grit=softNoise(uv*float2(196,21));
+                        float scratch=smoothstep(.78,.935,grit)*(1-smoothstep(.001,.006,pixel));
+                        float foot=1-smoothstep(.018,.37,i.w.y+.078*wear);
+                        float dust=foot*(.23+.17*wear)+.043*white*saturate(-N.y);
+                        color*=lerp(.947,.849,white)*(1+.052*powder+.076*wear-.13*scratch);
+                        color=lerp(color,float3(.265,.213,.135),dust);
+                        rough=clamp(rough+.032*white-.123*metal+.074*powder+.082*wear+.14*scratch+dust,.29,.76);
+                        // Soften distant highlights when the cylinder spans only a few pixels.
+                        rough=lerp(rough,.64,smoothstep(.018,.094,pixel));
                     }
                     else if(rough>.7 && color.r>1.2*color.g && color.g>1.3*color.b)
                     {
@@ -207,11 +235,34 @@ Shader "Course/SapporoStudy"
                 float sun=shade(i.w)*_Sun;
                 float nl=saturate(dot(N,L));
                 if(_Kind==5 || _Kind==6 || (_Kind==13 && i.col.a<.999)) nl=.47+.53*abs(dot(N,L));
-                if(_SapporoNatural>.5 && _Kind==5)
+                float3 transmitted=0;
+                if(_SapporoNatural>.5 && (_Kind==5 || (_Kind==13 && i.col.a<.999)))
                 {
-                    // Soft transmission in the flower beds and less clipping on white petals.
-                    nl=.27+.58*abs(dot(N,L))+.12*pow(saturate(dot(-V,L)),3);
-                    color*=lerp(float3(.94,.91,.87),float3(.78,.86,.84),saturate(4*(color.g-color.r)));
+                    // Use the camera-facing side for reflection and the other side for
+                    // transmission. The distant crown is thicker than an individual leaf.
+                    float leaf=saturate(6*(color.g-max(color.r,color.b)));
+                    // Blend the two sides at grazing angles to avoid popping as a leaf turns.
+                    float side=smoothstep(.01,.14,dot(N,V));
+                    float incidence=dot(N,L);
+                    float front=.5*(abs(incidence)+incidence*side);
+                    float back=(abs(incidence)-front)*(.47+.53*pow(saturate(dot(-V,L)),4));
+                    float thinness=_Kind==5?1:.64;
+                    nl=.225+.665*front+.105*abs(incidence);
+                    float vein=_Kind==5?veins(i.uv)*leaf:0;
+                    color*=lerp(float3(.961,.927,.903),float3(.79,.852,.826),leaf);
+                    if(_Kind==13)
+                    {
+                        // These outer branch clusters already contain a baked shade
+                        // gradient. Transmitted light should reach the tips as well.
+                        float tip=smoothstep(.18,.55,i.col.g);
+                        float dapple=softNoise(i.w.xz*6.2+i.w.y*float2(1.93,.68));
+                        color*=float3(1.35,1.23,1.03)*(.89+.22*dapple+.16*tip);
+                        sun=lerp(sun,1,.27+.18*tip);
+                    }
+                    color*=1+vein;
+                    transmitted=lerp(float3(.48,.39,.36),float3(1.25,.91,.32),leaf)
+                                *back*thinness*(1-2.6*vein);
+                    rough=lerp(1,lerp(.76,.56,leaf),thinness);
                 }
                 float3 H=normalize(V+L);
                 float nv=max(.03,dot(N,V)), nh=saturate(dot(N,H));
@@ -239,6 +290,7 @@ Shader "Course/SapporoStudy"
                     color*=.74+.26*smoothstep(0,.47,abs(i.w.z-40.46));
                 }
                 float3 rgb=color*color*(sky+float3(1.09,1.01,.87)*nl*sun)+min(.65,spec)*nl*sun*.43;
+                rgb+=color*color*transmitted*sun;
                 if(_Kind>=12) rgb+=color*color*float3(.21,.215,.19);
                 if(_Summer>.5 && _Kind==8)
                 {

@@ -15,11 +15,12 @@ Shader "Course/SapporoSummerTrim"
             #include "../../ThirdParty/Sapporo/SimplexNoise2D.hlsl"
             sampler2D _Sky;
             float _Style,_SapporoNatural;
-            struct Data {float4 pos:SV_POSITION;float3 world:TEXCOORD0;float2 uv:TEXCOORD1;float3 n:TEXCOORD2;float3 tint:COLOR;};
+            struct Data {float4 pos:SV_POSITION;float3 world:TEXCOORD0;float2 uv:TEXCOORD1;float3 n:TEXCOORD2;float canopy:TEXCOORD3;float3 tint:COLOR;};
             Data vert(appdata_full v)
             {
                 Data o;
                 o.uv=v.texcoord.xy;
+                o.canopy=0;
                 float3 p=v.vertex.xyz;
                 o.n=v.normal;
                 if(_Style==1)
@@ -32,13 +33,61 @@ Shader "Course/SapporoSummerTrim"
                 {
                     float a=SimplexNoise(p.xz*.34-_Time.y*float2(.51,.18));
                     // Evaluate canopy structure before deflection so the colour follows the leaves.
-                    if(_SapporoNatural>.5) o.uv.x=SimplexNoise(p.xz*.69+float2(.42,-.31)*p.y);
+                    if(_SapporoNatural>.5)
+                    {
+                        o.canopy=SimplexNoise(p.xz*.69+float2(.42,-.31)*p.y);
+                        p.y+=.017*o.uv.y*sin(p.x*4.65+p.z*7.3+_Time.y*3.28);
+                    }
                     p.xz+=float2(.092,.044)*(a+.18*sin(dot(p,float3(3,7,4))+_Time.y*3))*saturate(.15*p.y);
                 }
                 o.world=p;
                 o.pos=UnityObjectToClipPos(float4(p,1));
+                // Collapse the new structure and extra glazing in the previous
+                // summer treatment, including its depth contribution.
+                if(_SapporoNatural<.5 && (_Style>=4 || (_Style==0 && v.color.a<.5)))
+                    o.pos=float4(0,0,-1,1);
                 o.tint=v.color.rgb;
                 return o;
+            }
+            float aggregate(float2 p)
+            {
+                float3 q=frac(float3(p.x,p.y,p.x)*float3(.1031,.11369,.13787));
+                q+=dot(q,q.yzx+19.19);
+                return frac((q.x+q.y)*q.z)-.5;
+            }
+            float3 structure(Data i,float3 n,float3 v,float3 sun)
+            {
+                float3 base=i.tint;
+                float3 axis=abs(n);
+                float2 plane=axis.y>.72?i.world.xz:axis.x>.72?i.world.zy:i.world.xy;
+                float size=length(fwidth(plane));
+                float rough=.9;
+                if(_Style==4)
+                {
+                    // Board joints with sub-pixel filtering, aggregate and faint
+                    // vertical water staining on the precast cantilevers.
+                    float coarse=SimplexNoise(plane*1.6);
+                    float stain=SimplexNoise(plane*float2(5.2,.58));
+                    float pores=aggregate(floor(plane*92))*saturate(1-62*size);
+                    float seam=abs(frac((plane.x+48.81)*.80573+.5)-.5);
+                    float joint=(1-smoothstep(.002,.009+size*.5,seam))*saturate(1-5*size);
+                    base*=.98+.043*coarse+.034*stain+.22*pores-.18*joint;
+                }
+                if(_Style==5)
+                {
+                    rough=.29;
+                    float3 refl=reflect(-v,n);
+                    float3 env=lerp(float3(.29,.35,.24),float3(.79,.88,.99),smoothstep(-.18,.31,refl.y));
+                    float rim=pow(1-saturate(dot(n,v)),4);
+                    base=lerp(base,env,.074+.39*rim);
+                }
+                if(_Style==6) rough=.49;
+                float diffuse=saturate(dot(n,sun));
+                float spec=pow(saturate(dot(n,normalize(sun+v))),lerp(145,6,rough));
+                float3 fill=lerp(float3(.43,.445,.45),float3(.73,.79,.86),n.y*.5+.5);
+                float opening=saturate((166-i.world.z)*.085);
+                float3 lit=fill*lerp(.72,1,opening)+float3(.31,.28,.23)*diffuse;
+                return base*lit+.42*spec*(1-rough);
             }
             float4 frag(Data i):SV_Target
             {
@@ -47,6 +96,7 @@ Shader "Course/SapporoSummerTrim"
                 float3 n=normalize(i.n);
                 if(dot(v,n)<0)n=-n;
                 float3 col=i.tint;
+                if(_Style>=4) return float4(structure(i,n,v,l),1);
                 if(_Style==0)
                 {
                     if(_SapporoNatural>.5)
@@ -104,12 +154,22 @@ Shader "Course/SapporoSummerTrim"
                     {
                         // Keep front lighting independent of camera pitch. Thin leaves transmit sun.
                         float face=dot(normalize(i.n),l);
-                        float openSky=saturate(.19+.68*smoothstep(3.5,9.5,i.world.y)+.32*i.uv.x);
+                        float openSky=saturate(.19+.68*smoothstep(3.5,9.5,i.world.y)+.32*i.canopy);
                         float sun=openSky*(.18+.82*saturate(face));
-                        float back=pow(saturate(dot(-v,l)),3)*openSky;
+                        float back=pow(saturate(dot(-v,l)),3)*openSky*(.4+.6*saturate(-face));
+                        // Preserve the leaf-local signed width and root-to-tip
+                        // coordinates. Fade the vein detail before it aliases.
+                        float width=abs(i.uv.x);
+                        float pixel=length(fwidth(i.uv));
+                        float midrib=1-smoothstep(.014,.04+pixel,width);
+                        float side=abs(frac(8*(i.uv.y-.26*width)+.5)-.5);
+                        float vein=(midrib+.42*(1-smoothstep(.03,.09+pixel*3,side)))*saturate(1-5*pixel);
+                        float thin=saturate(.25+i.uv.y*.61+width*.33);
                         float3 shaded=i.tint*float3(.405,.595,.635);
                         float3 lit=i.tint*float3(1.075,1,.712);
-                        col=lerp(shaded,lit,sun)+i.tint*float3(.26,.212,.06)*back;
+                        col=lerp(shaded,lit,sun)*(.83+.23*thin);
+                        col+=i.tint*float3(.52,.368,.064)*back*thin;
+                        col+=float3(.128,.105,.045)*vein*(.4+.6*openSky);
                         col+=.065*sun*pow(saturate(dot(n,normalize(v+l))),16);
                     }
                     else

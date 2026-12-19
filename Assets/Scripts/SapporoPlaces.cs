@@ -386,6 +386,37 @@ internal sealed partial class SapporoStudy
         aerial.enabled=false;
     }
 
+    // Distant roadside trees share the skyline mesh. Staggered tiers of long
+    // and short boughs break up their outline without per-leaf draw calls.
+    void RoadsideTree(V p,float h)
+    {
+        float phase=p.x*1.73f+p.z*3.21f;
+        V axis=V.up+Radial(phase)*.043f;
+        Tube(p,p+axis*h*.78f,.205f,.049f,6,0x544a35,false);
+        int green=Sin(phase)>0?0x386645:0x426d49;
+        const int ends=12;
+        for(int j=0;j<4;j++)
+        {
+            float f=j/3f;
+            V q=p+axis*(h*(.30f+.46f*f));
+            float radius=h*Rand(.219f,.316f)*(1-.56f*f);
+            int start=points.Count;
+            Push(q+axis*(h*.254f),axis,RGB(green,1.19f));
+            Push(q, -axis,RGB(0x263e32));
+            for(int k=0;k<ends;k++)
+            {
+                float a=phase+j*2.4f+k*(2*PI/ends);
+                V dir=Radial(a);
+                bool longBranch=(k&1)==0;
+                float reach=(longBranch?1:.62f)+.13f*Sin(a*4+phase);
+                V tip=q+dir*(radius*reach)+V.up*h*((longBranch?-.021f:.054f)+.021f*Sin(a*3));
+                Push(tip,dir,RGB(green,longBranch?1.07f+.12f*f:.74f));
+                int b=start+2+k,c=start+2+(k+1)%ends;
+                Tri(start,c,b); Tri(start+1,b,c);
+            }
+        }
+    }
+
     void Surroundings(GameObject root)
     {
         // Generic low-rise surroundings beyond the finite course mesh. Keep
@@ -418,14 +449,7 @@ internal sealed partial class SapporoStudy
             for(float a=-half+9;a<half-9;a+=5.4f)
             {
                 V p=origin+along*a+across*(s*Rand(10,15));
-                float h=Rand(5,11);
-                Tube(p,p+V.up*h*.61f,.264f,.128f,6,0x544a35,false);
-                for(int j=0;j<4;j++)
-                {
-                    V q=p+V.up*(h*.32f+j*h*.145f);
-                    float r=h*Rand(.265f,.36f)*(1-j*.159f);
-                    Tube(q,q+V.up*h*.275f,r,r*.21f,8,j%2==0?0x486b43:0x537b45,false);
-                }
+                RoadsideTree(p,Rand(5,11));
             }
             for(float a=-half+35;a<half-25;a+=Rand(25,44))
             {

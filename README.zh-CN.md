@@ -89,9 +89,9 @@
 
 使用 `-resource-server jp -summer-check` 或 `-resource-server tw -summer-check` 输出六组实机图到 `Views/Summer`。同一机位的 old 为全场写实版，new 为盛夏高清样板。切换资源服前先保存截图。通过 `python Tools/sapporo_gallery.py --summer <截图目录> <输出文件.html>` 生成本地对比页。发布独立播放器时请一并保留两份许可文本。
 
-### 札幌终点直道写实材质与光追
+### 札幌全场光影与看台细节
 
-用 `UmaViewer.exe -force-d3d12 -sapporo-natural` 进入晴天直道。按 4 至 9 使用上表的机位。建议先按 9 看长椅下方和树根处的遮蔽，再按 6 看护栏接缝和草叶。看台观众默认隐藏。
+用 `UmaViewer.exe -force-d3d12 -sapporo-natural` 进入札幌晴天直道。按 7 查看主看台，按 9 看树荫和入口玻璃，按 6 查看护栏与草叶。Alt + Shift + 2 至 6 可依次查看全场、弯道、对面直道、起跑引道和内场。看台观众默认隐藏。
 
 | 快捷键 | 作用 |
 | --- | --- |
@@ -102,11 +102,11 @@
 
 使用 `-force-d3d11 -sapporo-natural` 可直接进入不带光追的写实版。DX12 设备未报告光追支持时也会保留写实材质。缩放和转动不会关闭写实材质或重建光追场景。光追阴影随物体距离逐渐淡出，远景保留材质和天空。切换到其他天气、离开札幌或关闭样板会释放光追资源并恢复相机设置。
 
-草坪混合不同尺度的草地纹理，泥地保留耙痕和车辙，护栏漆面、树皮、花叶、玻璃和铺砖分别处理反光与细节。天空和看台玻璃共用 Greg Zaal 和 Jarod Guest 制作的 [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) 4K 全景，使用 [CC0](https://polyhaven.com/license)。程序按场内日照方向调整天光。该素材拍摄于其他地点，仅作天空参考。
+主看台依据游戏网格的立面和坡度补上分层座椅、预制混凝土台阶、入口、窗框与钢梁。座椅数量、配色和节点构造为美术设计。外圈树木增加分叉枝梢，近景叶片带透光效果。草坪的修剪纹理随视角变化，近景草叶弯曲，泥地的车辙与堆沙由颜色和法线模拟，不改变赛道地形。天空和看台玻璃共用 Greg Zaal 和 Jarod Guest 制作的 [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) 4K 全景，使用 [CC0](https://polyhaven.com/license)。程序按场内日照方向调整天光。该素材拍摄于其他地点，仅作天空参考。
 
-现有 URP 继续渲染主画面。自定义渲染通道使用 Unity 的 [RayTracingShader](https://docs.unity3d.com/2022.3/Documentation/ScriptReference/Experimental.Rendering.RayTracingShader.html) 从相机深度还原表面位置。每帧在宽高各减半的缓冲区内，对 210 米内的有效采样点发射一条日照射线和两条环境遮蔽射线。静止时逐步累积，32 帧后采用指数平滑。镜头变动时重置积累，合成时按深度过滤轮廓。
+主画面由 URP 绘制。自定义渲染通道使用 Unity 的 [RayTracingShader](https://docs.unity3d.com/2022.3/Documentation/ScriptReference/Experimental.Rendering.RayTracingShader.html) 从相机深度还原表面位置。每帧在宽高各减半的缓冲区内追踪全场日光阴影，距相机 940 至 1,350 米逐渐淡出。环境遮蔽和一次漫反射间接光在 145 至 270 米间淡出。二次交点按顶点色、材质色或地表类型估计反照率，并单独检查能否照到太阳。主看台的玻璃反射静态场景，射线未命中时保留天空反射。
 
-加速结构使用直道附近的静态网格。树叶、草和旗帜的逐帧风动以及角色动画不更新光追几何。玻璃使用环境贴图，未实现多次反弹的路径追踪。
+静止时逐像素累积，32 帧后使用指数平滑。镜头移动时按上一帧的相机矩阵重投影，只复用深度相符的漫反射样本，玻璃倒影随视角重新计算。快速跳转机位会清空历史。加速结构收录整圈赛道、地面、看台和内场的主要静态网格。草叶、树梢和旗帜的逐帧风动以及角色动画不更新光追几何。当前不包含多次反弹路径追踪。
 
 使用 Unity 编辑器入口 `SapporoBuild.Windows` 构建 Windows 版。它在构建时同时指定 Direct3D 11 与 12，以保留 DXR 着色器，结束后恢复原来的图形 API 设置。测试命令如下。
 
@@ -115,9 +115,13 @@ UmaViewer.exe -force-d3d12 -resource-server jp -natural-check
 UmaViewer.exe -force-d3d12 -resource-server tw -natural-check
 UmaViewer.exe -force-d3d11 -resource-server jp -natural-check
 python Tools/sapporo_gallery.py --natural <DXR截图目录> <输出文件.html>
+UmaViewer.exe -force-d3d12 -resource-server jp -natural-check -circuit-shots -movement-shots
+python Tools/sapporo_gallery.py --circuit <上一版Natural目录> <新版Natural目录> <输出文件.html>
 ```
 
 每轮会覆盖 `Views/Natural` 里的 18 张图，请在下一轮前另存。测试固定风动相位，检查 GPU 回读、缩放与旋转、原景切换、天气及卸载。加上 `-movement-shots` 可将缩放和旋转过程的实机图保存到 `Views/Natural/Movement`。`old` 为盛夏样板，`material` 为写实材质，`new` 为请求光追后的画面。仅用通过 DX12 光追检查的截图生成三组对比页，DX11 下后两组应一致。
+
+`-circuit-shots` 额外保存 12 个机位到 `Views/Natural/Circuit`，在 DX12 下检查全景远处阴影、玻璃反射、间接光和连续转向时的历史采样。生成 `--circuit` 对比页时，两版需要用相同分辨率和资源服运行上述命令，分别保存含 `Circuit` 的目录。
 
 ## 界面与验证
 

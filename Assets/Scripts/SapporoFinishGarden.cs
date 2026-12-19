@@ -39,6 +39,32 @@ internal sealed partial class SapporoStudy
                 Tri(k,k+1,k+2); Tri(k+2,k+3,k);
             }
         }
+        // Keep all panes on one -Z plane per facade and on the same renderer
+        // so the reflection pass can use its silhouette as a visibility mask.
+        void Windows(float start,float z,float bottom,float top,float pitch,int count)
+        {
+            for(int j=0;j<count;j++)
+            {
+                float a=start+j*pitch+.031f, x=start+(j+1)*pitch-.031f;
+                var tint=RGB(0x24485c,.93f+.15f*Sin(a*7.56f));
+                tint.a=0; // Additional panes, only visible in the natural treatment.
+                int k=points.Count;
+                Push(new V(a,bottom,z),V.back,tint);
+                Push(new V(a,top,z),V.back,tint,0,1);
+                Push(new V(x,top,z),V.back,tint,1,1);
+                Push(new V(x,bottom,z),V.back,tint,1);
+                Tri(k,k+1,k+2); Tri(k+2,k+3,k);
+            }
+        }
+        Windows(left,164.94f,5.1f,8.16f,bay/5,70);
+        Windows(left+10*bay,156.71f,22.31f,25.27f,bay/5,5);
+        Windows(left+12*bay,156.71f,22.31f,25.27f,bay/5,5);
+        Windows(85.23f,154.29f,22.12f,23.37f,1.378f,5);
+        for(int i=0;i<3;i++)
+        {
+            Windows(86.22f+i*7.18f,149.98f,.10f,2.24f,1.2f,5);
+            Windows(86.22f+i*7.18f,159.74f,3.35f,5.74f,1.2f,5);
+        }
         Flush(summer,"Club • reflective glazing",FinishPaint(0));
 
         for(int b=0;b<14;b++)
@@ -95,6 +121,205 @@ internal sealed partial class SapporoStudy
             }
         }
         Flush(summer,"Club • summer pennants",FinishPaint(1));
+        ClubStructure(left,bay);
+        ClubSeating(left,bay);
+    }
+
+    void ClubStructure(float left,float bay)
+    {
+        // Each balcony's underside and outer lip are taken from the section
+        // of base04. The sloping precast face sits just outside Balcony().
+        var fronts=new[] {
+            (low:8.28f,high:10.02f,back:157.64f,front:156.67f),
+            (low:14.73f,high:16.14f,back:159.81f,front:158.9f),
+            (low:20.44f,high:22.02f,back:156.86f,front:155.78f)
+        };
+        for(int b=0;b<14;b++)
+        {
+            float x=left+(b+.5f)*bay;
+            foreach(var f in fronts)
+            {
+                V a=new V(x,f.low+.056f,f.back-.254f);
+                V c=new V(x,f.high-.207f,f.front-.128f);
+                for(int j=-1;j<=1;j++)
+                {
+                    V offset=V.right*(j*bay/3);
+                    Plank(a+offset,c+offset,bay/3-.045f,.094f,0xe4dfd3);
+                }
+                // Recessed soffit, a return beam at the rear of each cantilever.
+                Slab(x,f.low-.068f,f.back+.54f,bay-.025f,.147f,1.56f,0x9c9e99);
+                Slab(x,f.low-.15f,f.back+1.19f,bay-.025f,.285f,.29f,0x827f76);
+            }
+            float u=left+b*bay;
+            Slab(u,6.62f,164.59f,.49f,3.44f,.77f,0xc0beb5);
+            Slab(u,8.07f,164.4f,.78f,.4f,1.27f,0xacaea6);
+            Slab(u,5.14f,164.59f,.64f,.49f,.94f,0x868480);
+        }
+        // The outer circulation wall has a 2.39 m door in the centre.
+        foreach(var panel in new[]{(a:70.78f,b:77.66f),(a:80.05f,b:85.23f)})
+            Slab((panel.a+panel.b)/2,2.12f,159.72f,panel.b-panel.a,4.21f,.19f,0xa6988e);
+        Slab(78.855f,3.17f,159.72f,2.39f,2.11f,.19f,0xb2a698);
+        Flush(summer,"Club • precast returns",FinishPaint(4));
+
+        const int alloy=0xc7cacc, reveal=0x314550;
+        var windows=new[]{
+            (low:5.1f,high:8.16f,z:164.94f),
+            (low:11.37f,high:14.56f,z:164.94f),
+            (low:17.33f,high:20.29f,z:164.94f),
+            (low:22.31f,high:25.27f,z:156.71f)
+        };
+        for(int b=0;b<14;b++)
+        {
+            float x=left+(b+.5f)*bay;
+            foreach(var f in windows)
+            {
+                float z=f.z, y=(f.low+f.high)/2, h=f.high-f.low;
+                // Flashing, horizontal gaskets and projecting vertical caps.
+                Slab(x,f.high,z-.082f,bay-.025f,.13f,.274f,reveal);
+                Slab(x,f.low,z-.116f,bay-.025f,.15f,.335f,alloy);
+                Slab(x,f.high-.58f,z-.101f,bay-.025f,.082f,.109f,0x5e6c73);
+                for(int j=0;j<5;j++)
+                {
+                    float a=x+(j-2.5f)*bay/5;
+                    Slab(a,y,z-.117f,j==0?.193f:.094f,h,.202f,reveal);
+                    Slab(a,y,z-.23f,j==0?.162f:.058f,h,.047f,alloy);
+                }
+            }
+            foreach(var f in fronts)
+            {
+                Slab(x,f.low-.112f,f.back-.263f,bay-.024f,.122f,.203f,reveal);
+                Slab(x,f.low-.061f,f.back-.37f,bay-.024f,.044f,.06f,alloy);
+            }
+            // Tapered cantilever ribs follow both changes of roof pitch.
+            float rib=x-bay*.5f;
+            V tip=new V(rib,27.79f,144.54f),knee=new V(rib,27.05f,145.53f);
+            V heel=new V(rib,25.14f,153.08f);
+            Plank(tip,knee,.18f,.22f,alloy);
+            Plank(knee,heel,.174f,.394f,0x69797f);
+            Plank(knee-V.up*.213f,heel-V.up*.213f,.39f,.068f,alloy);
+            Plank(heel,new V(rib,25.14f,156.54f),.34f,.35f,0x97a6a7);
+            for(int j=0;j<=4;j++)
+            {
+                V at=V.Lerp(knee,heel,j*.25f);
+                Slab(rib,at.y,at.z,.263f,.395f,.101f,alloy);
+            }
+            Slab(x,27.61f,144.93f,bay-.018f,.131f,.29f,0x596775);
+            Slab(x,27.72f,144.77f,bay-.018f,.059f,.188f,alloy);
+        }
+        Slab(78.855f,2.34f,159.08f,3.32f,.168f,1.54f,reveal);
+        for(int i=-1;i<=1;i+=2)
+        {
+            Slab(78.855f+i*1.25f,1.14f,159.57f,.164f,2.28f,.177f,reveal);
+            Plank(new V(78.855f+i*1.25f,3.13f,159.58f),new V(78.855f+i*1.25f,2.4f,158.46f),
+                .057f,.057f,alloy);
+        }
+        EntranceTrim();
+        Flush(summer,"Club • curtain framing and roof steel",FinishPaint(5));
+    }
+
+    // Follow the two changes of slope beside the central entrance on base04.
+    // Leave the cross passages and the opening at the rear unobstructed.
+    void EntranceTrim()
+    {
+        const int cap=0xcac6b7,frame=0x31454a,bronze=0x95694e;
+        for(int s=-1;s<=1;s+=2)
+        {
+            float x=22.875f+5.8f*s;
+            V a=new V(x,.91f,142.93f),b=new V(x,2.16f,146.02f);
+            V c=new V(x,2.93f,147.82f),d=new V(x,6.03f,159.70f);
+            Plank(a,b,.52f,.075f,cap);
+            Plank(b,new V(x,b.y,c.z),.52f,.075f,cap);
+            Plank(c,d,.52f,.075f,cap);
+            float wall=x-s*.28f;
+            for(int i=0;i<48;i++)
+            {
+                float z=143.06f+.35f*i;
+                float h=z<147.82f ? Lerp(.88f,2.13f,(z-142.93f)/3.09f) :
+                    Lerp(2.9f,6f,(z-147.82f)/11.88f);
+                float foot=z>151.7f && z<156.12f ? 3.19f : .12f;
+                Slab(wall,(h+foot)/2,z,.074f,h-foot,.256f,i%4==0?0x78533e:bronze);
+            }
+            Slab(wall,3.19f,153.91f,.17f,.14f,4.16f,frame);
+            foreach(float z in new[]{151.8f,156.02f})
+                Slab(wall,1.58f,z,.16f,3.17f,.13f,frame);
+            Slab(22.87f+4.77f*s,2.04f,159.45f,.18f,4.08f,.23f,frame);
+            // Raised guide strips embedded in the passage floor.
+            Slab(22.87f+4.45f*s,.023f,151.42f,.11f,.027f,16.07f,0xb29962);
+        }
+        Slab(22.87f,4.03f,159.43f,9.68f,.16f,.27f,frame);
+        Slab(22.87f,4.14f,159.34f,9.86f,.08f,.58f,cap);
+        for(int i=-5;i<=5;i++)
+            Slab(22.87f+i*.843f,4.61f,159.57f,.69f,.32f,.16f,0x506560);
+    }
+
+    void ClubSeating(float left,float bay)
+    {
+        // Boundaries of the fourteen seat strips on base04. Keep every aisle
+        // clear, in particular the central tunnel and its two handrails.
+        float[] edges={-25.72f,-21.84f,-19.81f,-15.3f,-13.23f,-8.76f,-6.68f,-2.21f,
+            -.13f,4.34f,6.41f,10.87f,12.98f,16.84f,28.68f,32.46f,34.48f,38.85f,
+            40.87f,45.26f,47.25f,51.63f,53.66f,58.03f,60.05f,64.43f,66.43f,70.22f};
+        void Steps(float x,float w,float y,float z,float height,float run,int count)
+        {
+            float rise=height/count, tread=run/count;
+            for(int r=0;r<count;r++)
+                Slab(x,y+(r+.5f)*rise+.069f,z+(r+.5f)*tread,w,rise+.019f,tread,0xaaa9a0);
+        }
+        for(int i=0;i<2;i++)
+        {
+            float a=edges[14*i],b=edges[14*i+13];
+            Steps((a+b)/2,b-a,0,142.93f,1.25f,3.31f,8);
+            Steps((a+b)/2,b-a,1.25f,147.82f,3.65f,12.22f,14);
+        }
+        float center=left+bay*7;
+        Steps(center,bay*14,10.19f,157.12f,2.51f,8.13f,9);
+        Steps(center,bay*14,16.3f,159.19f,1.11f,4.57f,5);
+        Flush(summer,"Club • stepped terraces",FinishPaint(4));
+
+        // Shared folded shell profile, eight triangles per seat. A continuous
+        // plinth at the back of the row supports the cantilevered seats.
+        void Row(float a,float b,float y,float z,int paint)
+        {
+            int count=FloorToInt((b-a)/.535f);
+            float pitch=(b-a)/count;
+            Slab((a+b)/2,y+.176f,z+.093f,b-a-.13f,.36f,.169f,0x37474b);
+            for(int s=0;s<count;s++)
+            {
+                float x=a+(s+.5f)*pitch;
+                int k=points.Count;
+                void Edge(float h,float depth,float half,V n,float value)
+                {
+                    var color=RGB(paint,value);
+                    Push(new V(x-half,y+h,z+depth),n,color);
+                    Push(new V(x+half,y+h,z+depth),n,color);
+                }
+                Edge(.312f,-.216f,.203f,V.back,.63f);
+                Edge(.385f,-.197f,.238f,V.up,1.06f);
+                Edge(.348f,.158f,.237f,V.up,.67f);
+                Edge(.665f,.213f,.233f,V.back,.98f);
+                Edge(.714f,.228f,.188f,V.up,1.17f);
+                for(int j=k;j<k+8;j+=2)
+                {
+                    Tri(j,j+2,j+1);
+                    Tri(j+1,j+2,j+3);
+                }
+            }
+        }
+        for(int i=0;i<edges.Length;i+=2)
+            for(int r=0;r<14;r++)
+                Row(edges[i],edges[i+1],1.319f+(r+1)*3.65f/14,147.82f+(r+.5f)*12.22f/14,
+                    (i/2+r/4)%3==0?0x996353:0x44707c);
+        for(int b=0;b<14;b++)
+        {
+            float a=left+bay*b+.87f, end=a+bay-1.74f;
+            // Leave the front row open as a walkway. The back row stops
+            // short of the glazed wall and the projecting mullion caps.
+            for(int r=1;r<8;r++)
+                Row(a,end,10.259f+(r+1)*2.51f/9,157.12f+(r+.5f)*8.13f/9,0x466677);
+            for(int r=1;r<5;r++)
+                Row(a,end,16.369f+(r+1)*1.11f/5,159.19f+(r+.5f)*4.57f/5,0x965443);
+        }
+        Flush(summer,"Club • moulded seats",FinishPaint(6));
     }
 
     static readonly Vector4[] Aprons={new Vector4(100,134,12.5f,8),new Vector4(130,138,10,4)};

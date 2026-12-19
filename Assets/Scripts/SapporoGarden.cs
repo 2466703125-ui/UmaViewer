@@ -98,14 +98,18 @@ internal sealed partial class SapporoStudy
 
     void Leaf(V p,V along,V n,int baseColor,int tint,float scale,float width)
     {
-        V across=V.Cross(along,n).normalized*(along.magnitude*width);
-        V mid=p+along*.44f;
+        V side=V.Cross(along,n).normalized;
+        float radius=along.magnitude*width;
+        V across=side*radius;
+        V mid=p+along*.44f+n*(radius*.19f);
         int k=points.Count;
-        Push(p,n,RGB(baseColor,scale));
-        Push(mid+across,n,RGB(tint,scale*.87f));
-        Push(mid+V.up*(across.magnitude*.25f),n,RGB(tint,scale*1.14f));
-        Push(mid-across,n,RGB(tint,scale*.75f));
-        Push(p+along,n,RGB(tint,scale));
+        // A raised midrib and two differently angled halves catch light as
+        // the view changes. UV.x is signed distance from the midrib.
+        Push(p,n,RGB(baseColor,scale),0,0);
+        Push(mid+across,n+side*.31f,RGB(tint,scale*.94f),1,.44f);
+        Push(mid+n*(radius*.26f),n,RGB(tint,scale*1.09f),0,.44f);
+        Push(mid-across*.93f,n-side*.26f,RGB(tint,scale*.83f),-1,.44f);
+        Push(p+along,n,RGB(tint,scale),0,1);
         Tri(k,k+1,k+2); Tri(k,k+2,k+3);
         Tri(k+4,k+1,k+2); Tri(k+4,k+2,k+3);
     }

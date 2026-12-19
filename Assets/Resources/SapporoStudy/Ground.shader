@@ -11,6 +11,7 @@ Shader "Course/SapporoGround"
         _Shade ("Far sun",2D)="black"{}
         _Sun ("Sun",Float)=1
         _Summer ("Summer",Float)=0
+        _DxrSun ("Traced sunlight",Float)=0
         _Fill ("Short blades",Float)=0
         _Eye ("Shadow centre",Vector)=(0,0,0,0)
     }
@@ -31,7 +32,7 @@ Shader "Course/SapporoGround"
             #pragma fragment frag
             sampler2D _Albedo,_Soil,_Grade,_Bump,_SoilBump,_Shade,_Near;
             #include "../../ThirdParty/Sapporo/SimplexNoise2D.hlsl"
-            float _Sun,_Summer,_Fill,_SapporoNatural;
+            float _Sun,_Summer,_Fill,_SapporoNatural,_DxrSun;
             float hash(float2 p)
             {
                 float3 q=frac(p.xyx*float3(.1031,.103,.0973));
@@ -41,6 +42,15 @@ Shader "Course/SapporoGround"
             float breeze(float2 p)
             {
                 return SimplexNoise(p*float2(.155,.306)-float2(_Time.y*.62,.13*_Time.y));
+            }
+            // Match the mower's direction on both the straights and the bends.
+            float2 courseOffset(float2 p)
+            {
+                return p-float2(clamp(p.x,-201,116),-80);
+            }
+            float nap(float across)
+            {
+                return clamp(2.1*sin(across*1.12),-1,1);
             }
             float4 _Eye,_Plaza,_East;
             struct Data {float4 pos:SV_POSITION; float3 world:TEXCOORD0; float kind:TEXCOORD1; float3 tint:COLOR; float verge:TEXCOORD2;};
@@ -72,18 +82,25 @@ Shader "Course/SapporoGround"
                         float t=saturate(p.y*17);
                         if(_SapporoNatural>.5)
                         {
-                            // The stored root stays fixed as the patch wraps or bends.
+                            // Sample at the root so the knee and tip bend together.
+                            t=o.verge;
                             float seed=hash(v.normal.xz*43.71);
+                            float vigour=tex2Dlod(_Albedo,float4(anchor*.141,0,4)).g-.378;
+                            float2 radial=courseOffset(anchor);
+                            float across=length(radial);
+                            float cut=nap(across);
+                            float2 along=float2(-radial.y,radial.x)/max(.1,across);
                             float2 lean=p.xz-anchor;
                             float facing=dot(lean,float2(-.816,-.579))*rsqrt(max(1e-6,dot(lean,lean)));
-                            p.xz+=lean*lerp(.08,.46,smoothstep(2,8,length(delta)));
-                            p.xz+=p.y*float2(gust*.66+.13*seed,.025*wind.y);
-                            p.y*=1.03-.31*_Fill+.19*seed;
-                            float age=saturate(.32+seed+v.color.r-.54);
-                            float3 tip=lerp(float3(.365,.623,.212),float3(.685,.703,.341),age);
-                            // A shaded base, varying blade aspect and some transmission at the tips.
-                            tip*=.94+.14*abs(facing)+.062*wave+.048*wind.z-.09*_Fill;
-                            o.tint=lerp(float3(.113,.226,.094),tip,t);
+                            p.xz+=lean*(.17+.37*(1-t)+.23*smoothstep(2,9,length(delta)));
+                            p.xz+=p.y*(along*cut*.18+float2(gust*.73+.11*seed,.025*wind.y)*t);
+                            p.y*=(1-.29*_Fill+.12*seed)*clamp(1+vigour*1.8,.81,1.14);
+                            float age=saturate(.32+seed+v.color.r-.54-2.1*vigour);
+                            float3 tip=lerp(float3(.319,.566,.232),float3(.706,.701,.332),age);
+                            tip*=.92+.15*abs(facing)+.056*wave+.041*wind.z-.085*_Fill+.047*cut;
+                            // Damp the contrast of the last few subpixel blades as the patch ends.
+                            o.tint=lerp(float3(.288,.461,.179),lerp(float3(.104,.203,.089),tip,t),fade);
+                            o.verge=t*fade;
                         }
                         else
                         {
@@ -126,15 +143,25 @@ Shader "Course/SapporoGround"
                 float k=round(i.kind);
                 float dist=length(_WorldSpaceCameraPos-i.world);
                 float lit=visibility(i.world);
+                // The shadow atlas still supplies contact detail under grass,
+                // but the DXR pass already shades the direct sun.
+                lit=lerp(lit,1,.73*_DxrSun*(1-smoothstep(940,1350,dist)));
                 float3 light=lerp(float3(.72,.81,.91),float3(1.02,1,.97),_Sun)*lit;
                 if(k>7.5)
                 {
                     clip(i.world.y+1);
+                    if(_Summer>.5 && _SapporoNatural>.5)
+                    {
+                        float3 view=normalize(_WorldSpaceCameraPos-i.world);
+                        float back=pow(saturate(dot(view,normalize(float3(.62,-1,.44)))),3);
+                        float tip=smoothstep(.57,1,i.verge);
+                        i.tint+=tip*float3(.06,.047,.017)*(.45+back)*_Sun;
+                    }
                     return float4(i.tint*light,1);
                 }
                 float3 col=0;
                 float alpha=.75;
-                float2 link=p-float2(clamp(p.x,-201,116),-80);
+                float2 link=courseOffset(p);
                 float across=length(link);
                 float2 q=p*.033;
                 float n=tex2D(_Albedo,q).g-.41;
@@ -165,13 +192,21 @@ Shader "Course/SapporoGround"
                             // Break up repeats of the scanned sward with a second, rotated sample.
                             float2 rotated=float2(.8*p.x-.6*p.y,.6*p.x+.8*p.y);
                             float3 clumps=tex2D(_Albedo,rotated*.141).rgb;
-                            float straw=saturate(.31+.19*variation+2.4*(clumps.r-clumps.g-.053));
-                            col=lerp(float3(.199,.414,.145),float3(.485,.594,.231),straw);
+                            float density=tex2D(_Albedo,p*.141).g-.378;
+                            float straw=saturate(.34+.23*variation+2.4*(clumps.r-clumps.g-.053)-2.1*density);
+                            col=lerp(float3(.188,.37,.157),float3(.514,.592,.252),straw);
                             float3 relief=normalize(float3(bump.x*.58,max(.45,bump.z),bump.y*.58));
                             float diffuse=dot(relief,normalize(float3(-.62,1,-.44)));
-                            float3 mottling=.8*(turf-float3(.431,.378,.243))+.73*(clumps-.38);
-                            float mow=bands*(k==1?.062:.026)*(1-smoothstep(.45,1.8,pixel));
-                            col*=max(.4,1+mottling+detail*.58+.36*(diffuse-.79)+mow+.033*gust);
+                            float3 mottling=.93*(turf-float3(.431,.378,.243))+.73*(clumps-.38);
+                            // Opposite passes lean in opposite directions. The stripes reverse
+                            // as the viewer moves to the other end of the straight.
+                            float2 along=k==1?float2(-link.y,link.x)/max(.1,across):float2(-.486,.874);
+                            float2 view=(_WorldSpaceCameraPos.xz-p)/max(.01,dist);
+                            float cut=nap(axis+.045*variation);
+                            float mow=cut*(.056+.089*dot(view,along))*(k==1?1:.42)*(1-smoothstep(.45,1.8,pixel));
+                            float pile=tex2D(_Bump,rotated*1.62).x-.5;
+                            float sheen=dot(view,view)*(.021+.067*pile);
+                            col*=max(.4,1+mottling+.63*pile+.38*(diffuse-.79)+mow+.033*gust+sheen);
                             col*=lerp(.84,1,smoothstep(2,9,dist));
                         }
                         else
@@ -196,11 +231,32 @@ Shader "Course/SapporoGround"
                     if(_Summer>.5 && _SapporoNatural>.5)
                     {
                         float3 layer=tex2D(_Soil,float2(-p.y,p.x)*.093).rgb;
-                        float3 relief=normalize(float3(normal.x,1,normal.y));
+                        // Two tracks per maintenance pass, with a compressed bed and
+                        // displaced sand on each shoulder. All dimensions are in metres.
+                        float drift=SimplexNoise(p*.072);
+                        float lane=across+.088*drift+.12*(layer.g-.39);
+                        float width=max(.0001,fwidth(across));
+                        float pair=(frac(lane/3.83+.5)-.5)*3.83;
+                        float tyre=abs(pair)-.84;
+                        float d=abs(tyre);
+                        float wear=saturate(.57+3.4*(layer.g-.39)+.32*drift);
+                        float tracks=wear*(1-smoothstep(.056,.31,width));
+                        float rut=tracks*(1-smoothstep(.066,.144+.38*width,d));
+                        float lip=tracks*(1-smoothstep(.009,.047+.31*width,abs(d-.144)));
+                        float slope=sign(pair*tyre)*tracks*(smoothstep(.055,.121,d)-smoothstep(.121,.166,d));
+                        float phase=lane*72+1.12*n;
+                        float teeth=(1-smoothstep(.012,.046,width))*(1-rut);
+                        float2 radial=link/max(across,.1);
+                        // Keep grain relief local and filter it through the normal map's mip chain.
+                        float2 grainUV=p*1.68+float2(.29,.47);
+                        float2 grit=tex2D(_SoilBump,grainUV).xy*2-1;
+                        float grain=tex2D(_Soil,grainUV).g-.388;
+                        float2 tilt=(normal+.56*grit)*(1-.48*rut)-radial*(.31*slope+.132*cos(phase)*teeth);
+                        float3 relief=normalize(float3(tilt.x,1,tilt.y));
                         float diffuse=dot(relief,normalize(float3(-.62,1,-.44)));
-                        float rut=wheel*saturate(1-pixel*2);
                         float3 earth=lerp(soil,layer,.36)*float3(1.34,1.28,1.22);
-                        col=earth*(1+.63*(diffuse-.79)+comb*.057-.076*rut+.084*SimplexNoise(p*.072));
+                        earth*=1+.056*lip-.149*rut+.048*sin(phase)*teeth;
+                        col=earth*(1+.79*(diffuse-.79)+1.34*grain+.088*drift);
                         alpha=.97;
                     }
                     else if(_Summer>.5) col=lerp(col,col*float3(1.15,1.038,.94),.86);

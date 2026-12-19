@@ -71,7 +71,17 @@ NATURAL = {
     "OLD": "上一版盛夏",
     "NEW": "写实材质＋光追",
     "FIRST": "4",
-    "NOTE": "查看器内按 F3 切换材质，F4 切换硬件光追。光追仅用于阳光阴影和环境遮蔽，玻璃反射使用实拍天空。",
+    "NOTE": "查看器内按 F3 切换材质，F4 切换光追。开启后可观察全场日照阴影、近处间接光、环境遮蔽和主看台窗中的赛场倒影。",
+}
+
+CIRCUIT = {
+    **VENUE,
+    "MODE": "venue circuit",
+    "TITLE": "札幌竞马场 · 写实直道与全场光影实机对照",
+    "HEADING": "札幌 · 全场光影",
+    "OLD": "上一版 · 直道光追",
+    "NEW": "新版 · 全场光影",
+    "NOTE": "两版均开启 DX12 光追，使用相同天气、机位和风动相位。切换到「近景细节」查看窗中倒影、阶梯座椅与草叶。",
 }
 
 HTML = """<!doctype html>
@@ -166,7 +176,7 @@ function view(i){
   $('sourceLeft').href=left
   $('sourceRight').href=right
  }else $('original').href=large
- const prefix=grouped?(offset?'Alt + Shift + ':'Alt + '):''
+ const prefix=grouped && !document.body.classList.contains('circuit')?(offset?'Alt + Shift + ':'Alt + '):''
  $('caption').textContent=prefix+(active-offset+firstKey)+'　'+desc
  if(grouped){
   $('tour').setAttribute('aria-pressed',offset>0)
@@ -206,11 +216,22 @@ else{view(grouped?groupSize:0);cut(34)}
 </script></body></html>"""
 
 
-def build(folder, output, summer=False, natural=False):
+def build(folder, output, summer=False, natural=False, circuit=None):
     shots = []
     modes = ("old", "new", "material") if natural else ("old", "new")
-    for key, label, desc in (SUMMER_VIEWS if summer or natural else VIEWS):
-        images = [folder / f"{key}-{mode}.png" for mode in modes]
+    settings = NATURAL if natural else SUMMER if summer else VENUE
+    views = SUMMER_VIEWS if summer or natural else VIEWS
+    if circuit:
+        settings = CIRCUIT
+        views = [("glass", "窗边席", "窗框、看台倒影与座椅"),
+                 ("steps", "阶梯席", "座椅、过道和层间挑檐"), VIEWS[4],
+                 *SUMMER_VIEWS, *VIEWS[9:16], VIEWS[0], VIEWS[2]]
+    for key, label, desc in views:
+        if circuit:
+            path = Path(f"{key}-new.png") if (folder / f"{key}-new.png").exists() else Path("Circuit", key+".png")
+            images = [circuit / path, folder / path]
+        else:
+            images = [folder / f"{key}-{mode}.png" for mode in modes]
         data = [image.read_bytes() for image in images]
         if any(len(img) < 24 or not img.startswith(b"\x89PNG\r\n\x1a\n") for img in data):
             raise ValueError(f"Unreadable capture for {key}")
@@ -218,13 +239,15 @@ def build(folder, output, summer=False, natural=False):
         if len(set(shapes)) != 1 or len(set(data)) != len(data):
             raise ValueError(f"Invalid comparison for {key}")
         large = folder.parent / "QHD" / images[1].name
-        images.insert(2, large if not natural and large.exists() else images[1])
+        images.insert(2, large if not natural and not circuit and large.exists() else images[1])
         shots.append([label, desc, *(Path(os.path.relpath(p, output.parent)).as_posix() for p in images)])
     encoded = json.dumps(shots, ensure_ascii=False).replace("<", r"\u003c")
     links = ('<div id="sources"><a id="sourceLeft" target="_blank" rel="noopener">左侧原图</a>'
              '<a id="sourceRight" target="_blank" rel="noopener">右侧原图</a></div>')
     page = HTML.replace("__LINKS__", links if natural else "")
-    for key, value in (NATURAL if natural else SUMMER if summer else VENUE).items():
+    if circuit:
+        page = page.replace("cut(34)", "cut(50)").replace("按 __FIRST__ 至 9 直接选择", "按 1 至 9 选择本页机位")
+    for key, value in settings.items():
         page = page.replace(f"__{key}__", value)
     output.write_text(page.replace("__SHOTS__", encoded), encoding="utf-8")
 
@@ -234,7 +257,8 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--summer", action="store_true", help="compare six -summer-check views")
     mode.add_argument("--natural", action="store_true", help="compare six -natural-check triplets")
+    mode.add_argument("--circuit", type=Path, metavar="BEFORE", help="compare two -natural-check -circuit-shots runs")
     parser.add_argument("captures", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    build(args.captures, args.output, args.summer, args.natural)
+    build(args.captures, args.output, args.summer, args.natural, args.circuit)

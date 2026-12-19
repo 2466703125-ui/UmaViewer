@@ -1,6 +1,11 @@
 Shader "Course/SapporoSummerLight"
 {
-    Properties { _Sky ("Sky",2D)="white"{} _RayLight ("Sun and sky",2D)="white"{} }
+    Properties
+    {
+        _Sky ("Sky",2D)="white"{}
+        _RayLight ("Sun and sky",2D)="white"{}
+        _Indirect ("Diffuse bounce and window reflection",2D)="black"{}
+    }
     SubShader
     {
         Tags { "Queue"="Transparent+20" }
@@ -12,7 +17,7 @@ Shader "Course/SapporoSummerLight"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            sampler2D _CameraOpaqueTexture, _Sky, _RayLight;
+            sampler2D _CameraOpaqueTexture, _Sky, _RayLight, _Indirect;
             float4 _RayLight_TexelSize;
             float _SapporoNatural,_Trace,_MistScale;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
@@ -30,7 +35,13 @@ Shader "Course/SapporoSummerLight"
             {
                 float2 uv=float2(atan2(dir.x,dir.z)*.15915494+.5+(_SapporoNatural>.5?0:_Time.y*.00028),
                     asin(max(.001,dir.y))*.63661977);
-                return tex2Dlod(_Sky,float4(uv,0,0)).rgb;
+                float3 clouds=tex2Dlod(_Sky,float4(uv,0,0)).rgb;
+                if(_SapporoNatural>.5)
+                {
+                    float blue=smoothstep(.028,.26,clouds.b-clouds.r);
+                    clouds*=lerp(float3(.998,.994,.985),float3(.76,.906,1.04),blue);
+                }
+                return clouds;
             }
             float depthAt(float2 uv)
             {
@@ -39,36 +50,52 @@ Shader "Course/SapporoSummerLight"
             float3 colorAt(float2 uv) {return tex2Dlod(_CameraOpaqueTexture,float4(uv,0,0)).rgb;}
             // Bilateral reconstruction keeps the half-resolution lighting off
             // foreground rails, leaf silhouettes and the skyline.
-            float3 lighting(float2 uv, float distanceToEye)
+            float3 lighting(float2 uv, float distanceToEye, out float4 radiance)
             {
-                if(_Trace<.5 || distanceToEye>210) return 1;
+                radiance=0;
+                if(_Trace<.5 || distanceToEye>1350) return 1;
                 float3 value=0;
+                float4 gathered=0;
                 float weight=0;
+                float2 pixel=uv*_ScreenParams.xy*.5-.75;
+                float2 cell=floor(pixel+.5);
                 [unroll] for(int j=-1;j<=1;j++)
                 [unroll] for(int i=-1;i<=1;i++)
                 {
-                    float4 q=tex2Dlod(_RayLight,float4(uv+float2(i,j)*_RayLight_TexelSize.xy,0,0));
-                    float diff=abs(q.a-distanceToEye)/(.026+distanceToEye*.019);
-                    float w=exp2(-diff*diff-.67*(i*i+j*j));
+                    float2 tap=cell+float2(i,j);
+                    float2 lookup=(tap+.5)*_RayLight_TexelSize.xy;
+                    float4 q=tex2Dlod(_RayLight,float4(lookup,0,0));
+                    float4 light=tex2Dlod(_Indirect,float4(lookup,0,0));
+                    light.a=saturate(light.a);
+                    float diff=abs(q.a-distanceToEye)/(.021+distanceToEye*.011);
+                    float2 delta=tap-pixel;
+                    float w=exp2(-diff*diff-.86*dot(delta,delta));
                     value+=w*q.xyz;
+                    gathered+=w*light;
                     weight+=w;
                 }
-                return lerp(1,value/max(.001,weight),saturate(weight*4)*(1-smoothstep(155,208,distanceToEye)));
+                float strength=saturate(weight*4)*(1-smoothstep(940,1350,distanceToEye));
+                radiance=gathered*(strength/max(.001,weight));
+                return lerp(1,value/max(.001,weight),strength);
             }
 
             float3 natural(float3 base, float2 uv, float z, float range, float glare)
             {
-                float3 visibility=lighting(uv,range);
+                float4 radiance;
+                float3 visibility=lighting(uv,range,radiance);
                 float3 col=pow(max(0,base),2.2);
                 // Existing surfaces include baked direct light. Keep a diffuse
                 // sky floor under eaves, and vary its tint with sky visibility.
                 float sun=visibility.x;
                 float bounce=visibility.y*.65+visibility.z*.35;
-                float3 fill=lerp(float3(.36,.411,.476),float3(.58,.657,.742),bounce);
-                float3 direct=float3(.50,.40,.289)*sun;
+                float3 fill=lerp(float3(.32,.37,.445),float3(.50,.58,.665),bounce);
+                float3 direct=float3(.64,.50,.37)*sun;
                 float3 light=(fill+direct)*lerp(.61,1,bounce);
-                if(_Trace<.5) light=float3(1.04,1.02,.99);
-                col*=light;
+                if(_Trace<.5) light=float3(1.09,1.035,.987);
+                float mirror=smoothstep(.25,.88,radiance.a);
+                col*=light+1.14*radiance.rgb*(1-mirror);
+                float3 reflected=radiance.rgb*float3(.61,.76,.91);
+                col=lerp(col,reflected/(1+.86*reflected),.54*mirror);
                 float lum=dot(col,float3(.2126,.7152,.0722));
                 col=lerp(lum.xxx,col,.93);
                 float3 glint=0;
@@ -83,11 +110,11 @@ Shader "Course/SapporoSummerLight"
                     float3 c=colorAt(uv+r*(.0015+.00165*k));
                     glint+=max(0,c-.775)*.125;
                 }
-                col=col*(1-ao*.046)+glint*.184;
-                col=col*1.19+float3(.002,.004,.008);
+                col=col*(1-ao*.054)+glint*.116;
+                col=col*1.16+float3(.001,.002,.0035);
                 float path=range*_MistScale;
-                float haze=1-exp2(-lerp(.00079,.00252,smoothstep(74,340,path))*max(0,path-15));
-                float3 fog=lerp(float3(.29,.453,.64),float3(.74,.789,.87),glare*.45+smoothstep(150,560,path)*.51);
+                float haze=1-exp2(-lerp(.00024,.00127,smoothstep(80,520,path))*max(0,path-22));
+                float3 fog=lerp(float3(.23,.361,.532),float3(.67,.753,.854),glare*.39+smoothstep(240,920,path)*.51);
                 col=lerp(col,fog,haze);
                 col+=float3(1,.81,.53)*glare*.037;
                 float2 q=uv-.5;

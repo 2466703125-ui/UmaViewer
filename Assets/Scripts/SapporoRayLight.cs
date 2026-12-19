@@ -7,28 +7,35 @@ using UnityEngine.Rendering.Universal;
 using Acceleration = UnityEngine.Experimental.Rendering.RayTracingAccelerationStructure;
 
 // A camera-local URP pass. The normal camera remains rasterized. DXR queries
-// just the light transport from the visible points back toward sun and sky.
+// sunlight, one diffuse bounce and the view reflected in the stand windows.
 internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
 {
     readonly Camera camera;
     readonly Material composite;
+    readonly Material terrain;
     readonly RenderTexture[] lighting=new RenderTexture[2];
+    readonly RenderTexture[] radiance=new RenderTexture[2];
     readonly RayTracingShader rays;
     Material hit;
     Acceleration scene;
     GameObject geometry;
     Matrix4x4 previous;
+    Vector3 previousEye;
+    Bounds panes;
     int samples,index;
     bool disposed;
     public bool Failed {get; private set;}
     public int Samples => samples;
     public RenderTexture Output => lighting[index];
+    public RenderTexture Indirect => radiance[index];
 
-    public SapporoRayLight(Camera cam,Material output,Transform root,List<MeshFilter> casters)
+    public SapporoRayLight(Camera cam,Material output,Transform root,List<MeshFilter> casters,
+        MeshFilter ground,Material glazing)
     {
         renderPassEvent=RenderPassEvent.BeforeRenderingTransparents-1;
         camera=cam;
         composite=output;
+        terrain=ground.GetComponent<Renderer>().sharedMaterial;
         rays=Resources.Load<RayTracingShader>("SapporoStudy/SapporoSun");
         var material=Resources.Load<Shader>("SapporoStudy/SapporoVisibility");
         if(!rays || !material) throw new InvalidOperationException("Missing DXR shaders");
@@ -40,15 +47,29 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             scene=new Acceleration(new Acceleration.RASSettings {
                 managementMode=Acceleration.ManagementMode.Manual,
                 rayTracingModeMask=Acceleration.RayTracingModeMask.Everything,layerMask=-1});
-            var area=new Bounds(new Vector3(45,20,120),new Vector3(382,145,242));
+            // All sectors participate, including geometry behind the camera.
+            // Ground is a receiver in the height map, but a reflector for DXR.
+            Add(ground,1,1);
             foreach(var f in casters)
             {
                 if(!f || !f.gameObject.activeInHierarchy || !f.sharedMesh ||
                    !f.TryGetComponent<Renderer>(out var renderer) || !renderer.enabled ||
-                   renderer.forceRenderingOff || !area.Intersects(renderer.bounds)) continue;
-                Add(f);
+                   renderer.forceRenderingOff) continue;
+                var mat=renderer.sharedMaterial;
+                if(mat==glazing)
+                {
+                    panes=renderer.bounds;
+                    Add(f,2,2);
+                    continue;
+                }
+                // InstanceID carries 24 bits of material tint. The hit shader
+                // combines it with each triangle's own vertex colours.
+                Color32 c=mat && mat.HasProperty("_Paint") ? mat.GetColor("_Paint") :
+                    f.sharedMesh.HasVertexAttribute(VertexAttribute.Color) ? Color.white : Color.gray;
+                uint tint=(uint)((c.r<<16)|(c.g<<8)|c.b);
+                Add(f,1,Math.Max(3u,tint));
             }
-            if(scene.GetInstanceCount()==0) throw new InvalidOperationException("Empty light geometry");
+            if(scene.GetInstanceCount()<2) throw new InvalidOperationException("Empty light geometry");
             scene.Build();
             Debug.Log($"[Sun] DXR instances={scene.GetInstanceCount()} bytes={scene.GetSize()}");
             RenderPipelineManager.beginCameraRendering+=BeforeCamera;
@@ -58,7 +79,7 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
 
     // The stock course shaders have no DXR hit group. Reference their meshes
     // from shadow-only renderers so the player never replaces game materials.
-    void Add(MeshFilter f)
+    void Add(MeshFilter f,uint mask,uint id)
     {
         var mesh=f.sharedMesh;
         if(mesh.subMeshCount==0) return;
@@ -83,7 +104,7 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
         r.sharedMaterials=materials;
         r.shadowCastingMode=ShadowCastingMode.ShadowsOnly;
         r.rayTracingMode=RayTracingMode.Static;
-        scene.AddInstance(r,flags,false);
+        scene.AddInstance(r,flags,false,false,mask,id);
     }
 
     void BeforeCamera(ScriptableRenderContext context,Camera cam)
@@ -96,16 +117,21 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
     {
         if(Output && Output.width==w && Output.height==h) return;
         samples=0;
-        for(int i=0;i<2;i++)
+        void Create(RenderTexture[] pair,string name,int i)
         {
-            if(lighting[i]) UnityEngine.Object.Destroy(lighting[i]);
+            if(pair[i]) UnityEngine.Object.Destroy(pair[i]);
             var image=new RenderTexture(w,h,0,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear)
             {
-                name="Sapporo DXR "+i,enableRandomWrite=true,
+                name=name+" "+i,enableRandomWrite=true,
                 filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp
             };
-            lighting[i]=image;
+            pair[i]=image;
             if(!image.Create()) throw new InvalidOperationException("DXR image allocation failed");
+        }
+        for(int i=0;i<2;i++)
+        {
+            Create(lighting,"Sapporo visibility",i);
+            Create(radiance,"Sapporo indirect",i);
         }
     }
 
@@ -119,27 +145,40 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             int w=(desc.width+1)/2,h=(desc.height+1)/2;
             Allocate(w,h);
             Matrix4x4 vp=data.cameraData.GetGPUProjectionMatrix()*data.cameraData.GetViewMatrix();
-            if(previous!=vp) samples=0;
-            previous=vp;
+            Vector3 eye=camera.transform.position;
+            bool moving=previous!=vp;
+            if((eye-previousEye).sqrMagnitude>32*32) samples=0;
             cmd.SetRayTracingShaderPass(rays,"SapporoVisibility");
             cmd.SetRayTracingAccelerationStructure(rays,"_Course",scene);
             cmd.SetRayTracingMatrixParam(rays,"_ClipToWorld",vp.inverse);
-            cmd.SetRayTracingVectorParam(rays,"_Origin",camera.transform.position);
+            cmd.SetRayTracingMatrixParam(rays,"_PreviousVP",previous);
+            cmd.SetRayTracingVectorParam(rays,"_PreviousEye",previousEye);
+            cmd.SetRayTracingVectorParam(rays,"_Origin",eye);
+            cmd.SetRayTracingVectorParam(rays,"_WindowMin",panes.min);
+            cmd.SetRayTracingVectorParam(rays,"_WindowMax",panes.max);
+            cmd.SetRayTracingIntParam(rays,"_Moving",moving?1:0);
             cmd.SetRayTracingIntParam(rays,"_Frame",samples);
             rays.SetTextureFromGlobal("_Depth","_CameraDepthTexture");
             cmd.SetRayTracingTextureParam(rays,"_History",lighting[index]);
             cmd.SetRayTracingTextureParam(rays,"_Rays",lighting[1-index]);
+            cmd.SetRayTracingTextureParam(rays,"_PreviousLight",radiance[index]);
+            cmd.SetRayTracingTextureParam(rays,"_Indirect",radiance[1-index]);
             cmd.DispatchRays(rays,"TraceCourse",(uint)w,(uint)h,1,camera);
             context.ExecuteCommandBuffer(cmd);
+            previous=vp;
+            previousEye=eye;
             index=1-index;
             samples=samples>=65535?32:samples+1;
             composite.SetTexture("_RayLight",Output);
+            composite.SetTexture("_Indirect",Indirect);
             composite.SetFloat("_Trace",1);
+            terrain.SetFloat("_DxrSun",1);
         }
         catch(Exception ex)
         {
             Failed=true;
             composite.SetFloat("_Trace",0);
+            terrain.SetFloat("_DxrSun",0);
             Debug.LogWarning("[Sun] DXR dispatch failed, keeping materials. "+ex);
         }
         finally {CommandBufferPool.Release(cmd);}
@@ -150,13 +189,16 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
         if(disposed) return;
         disposed=true;
         RenderPipelineManager.beginCameraRendering-=BeforeCamera;
+        if(terrain) terrain.SetFloat("_DxrSun",0);
         if(composite)
         {
             composite.SetFloat("_Trace",0);
             composite.SetTexture("_RayLight",null);
+            composite.SetTexture("_Indirect",null);
         }
         scene?.Dispose();
         foreach(var image in lighting) if(image) UnityEngine.Object.Destroy(image);
+        foreach(var image in radiance) if(image) UnityEngine.Object.Destroy(image);
         if(geometry)
         {
             geometry.SetActive(false);

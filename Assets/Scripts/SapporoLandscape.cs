@@ -293,6 +293,38 @@ internal sealed partial class SapporoDetail
         }
     }
 
+    // A twig ends in overlapping, split sprays. Their lower faces stay
+    // dark, while the gaps between tips let the sky show through the edge.
+    void Twig(V basePoint,V tip,V extent,float phase,int tint)
+    {
+        Tube(basePoint,tip,.034f,.009f,0x684e35,4);
+        for(int j=0;j<9;j++)
+        {
+            float y=(j+.5f)*2/9-1;
+            float a=phase+j*2.4f;
+            V dir=At(Cos(a),0,Sin(a)),side=At(-dir.z,0,dir.x);
+            V n=dir*Sqrt(1-y*y)+V.up*y;
+            V ray=V.Scale(n,extent)*R(.86f,1.24f);
+            V wing=V.Scale((side+V.Cross(side,n)*R(-.67f,.67f)),extent)*R(.35f,.61f);
+            float tone=.87f+.22f*y-.09f*n.x+R(-.09f,.09f);
+            int first=vertices.Count;
+            void Point(float length,float width,float light)
+            {
+                var color=Tint(tint,tone*light);
+                color.a=254;
+                Add(tip+ray*length+wing*width,color);
+            }
+            Point(0,0,.63f);
+            Point(.54f,-1,.87f);
+            Point(.98f,-.53f,1.09f);
+            Point(.73f,-.16f,.92f);
+            Point(1.06f,.23f,1.14f);
+            Point(.79f,.87f,.94f);
+            Point(.41f,.94f,.84f);
+            for(int i=1;i<=5;i++) Tri(first,first+i,first+i+1);
+        }
+    }
+
     void Tree(V p,float h,float width)
     {
         // Tall columnar and broad spreading crowns follow the aspect ratio
@@ -308,11 +340,11 @@ internal sealed partial class SapporoDetail
         }
         int green=R(0,1)<.5f?0x416e3e:0x376847;
         int sun=R(0,1)<.5f?0x628a45:0x53854c;
-        Crown(p+lean*.622f,At(r*.73f,h*.31f,r*.73f),green);
+        Crown(p+lean*.622f,At(r*.57f,h*.28f,r*.57f),green);
         float start=R(0,PI);
         for(int i=0;i<18;i++)
         {
-            float t=(i+.5f)/18, angle=start+i*2.4f;
+            float t=(i+.5f)/18, angle=start+i*2.4f+R(-.22f,.22f);
             float reach=r*R(.59f,.79f)*Sqrt(1-Pow(1.62f*(t-.39f),2));
             V dir=At(Cos(angle),0,Sin(angle));
             float level=tall?.32f+.61f*t:.48f+.41f*t;
@@ -323,17 +355,16 @@ internal sealed partial class SapporoDetail
             Tube(fork,end,trunk*.32f,trunk*.115f,0x75523c,5);
             float radius=r*R(.36f,.52f);
             V size=At(radius,h*(tall?.11f:.132f),radius);
-            Crown(end,size,t>.6f?sun:green,7,4);
+            Crown(end,size*.76f,t>.6f?sun:green,7,4);
             for(int j=0;j<5;j++)
             {
-                float a=angle+j*1.257f;
+                float a=angle+j*1.257f+R(-.3f,.3f);
                 var step=At(Cos(a)*.79f,R(-.63f,.75f),Sin(a)*.79f);
                 V cluster=end+V.Scale(step,size);
-                float scale=R(.34f,.61f);
+                float scale=R(.46f,.71f);
                 bool lit=t+step.y*.38f>.56f;
                 clusters.Add((cluster,size*scale,lit?sun:green));
-                Crown(cluster,size*scale,lit?sun:green,7,4);
-                Sprigs(cluster,Min(radius,size.y)*scale,lit?0x799f54:0x528443,4);
+                Twig(end,cluster,size*scale,a,lit?sun:green);
             }
         }
         shadows.Add((p.x,p.z,1.7f,1.45f));
