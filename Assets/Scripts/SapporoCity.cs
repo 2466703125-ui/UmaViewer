@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static UnityEngine.Mathf;
@@ -18,6 +19,10 @@ internal sealed partial class SapporoStudy
         int buildings=0,trees=0,sectors=0;
         var city=new Material(SummerShader("City"));
         owned.Add(city);
+        var fronts=new List<(V c,float w,float d,int floors)>();
+        var lamps=new List<V>();
+        var parking=new V(-76,0,286.5f);
+        bool InParking(V c)=>Abs(c.x-parking.x)<37 && Abs(c.z-parking.z)<37;
 
         // Reuse the course's orthographic occluder pass. Only static blocks
         // and street trees participate. No extra per-frame camera or DXR work.
@@ -53,6 +58,8 @@ internal sealed partial class SapporoStudy
                 bool near=Abs(x+75)<586 && Abs(z+37)<395;
                 if(near)
                 {
+                    // Leave the rest of the seeded district unchanged.
+                    if(InParking(p)) return;
                     int trunk=points.Count;
                     Push(p+V.up*h*.63f,V.up,RGB(0x58442e),4);
                     for(int j=0;j<5;j++)
@@ -109,11 +116,23 @@ internal sealed partial class SapporoStudy
                 V c=new V(x,y,z);
                 int wall=Pick(walls), roof=pitched?Pick(roofs):0x939b9b;
                 float h=floors*3.12f+.31f;
+                float plantHeight=!pitched && floors>3?R(1.4f,2.8f):0;
+                if(InParking(c)) return;
                 CityBuilding(c,width,depth,h,wall,roof,pitched,floors>5?2:1);
-                if(!pitched && floors>3)
+                if(plantHeight>0)
                     CityBuilding(c+new V(.12f*width,h-.02f,-.19f*depth),width*.29f,depth*.37f,
-                        R(1.4f,2.8f),0x8d9696,0xa3a7a6,false,4);
+                        plantHeight,0x8d9696,0xa3a7a6,false,4);
+                fronts.Add((c,width,depth,floors));
                 buildings++;
+            }
+            void Lamp(V basePoint,V arm)
+            {
+                V pole=basePoint-.11f*V.up;
+                CityBuilding(pole,.15f,.15f,6.2f,0x61696c,0x737777,false,4);
+                V head=pole+6.04f*V.up;
+                CityBuilding(head+arm*.78f,.24f+Abs(arm.x)*1.55f,.24f+Abs(arm.z)*1.55f,
+                    .16f,0x595d62,0x706e6b,false,4);
+                lamps.Add(head+arm*1.38f);
             }
             // Grid coordinates match the ring roads in City.shader. The centre
             // eleven by six blocks contain the stock geometry and the new stand.
@@ -127,6 +146,18 @@ internal sealed partial class SapporoStudy
                     float cx=-560+(i+.5f)*88,cz=-318+(j+.5f)*93;
                     float range=new Vector2(cx+42,cz+80).magnitude;
                     if(range>1240) continue;
+                    // Fixtures stand on the outside verge, never on the course.
+                    if(range<1050)
+                    {
+                        bool ringX=j==6 || j==-1,ringZ=i==11 || i==-1;
+                        for(int k=-1;k<=1;k+=2)
+                        {
+                            if(ringX || j%3==0 && j!=0)
+                                Lamp(new V(cx+k*22,0,cz-(j==-1?-40: ringX?40:42.5f)),j==-1?V.forward:V.back);
+                            if(ringZ || i%3==0 && i!=0)
+                                Lamp(new V(cx-(i==-1?-37.5f:ringZ?37.5f:40),0,cz+k*23),i==-1?V.right:V.left);
+                        }
+                    }
                     float edge=SmoothStep(0,1,InverseLerp(866,1230,range+72*Sin(i*1.4f+j*.68f)));
                     float centre=Clamp01(1-new Vector2(cx+436,cz-369).magnitude/650);
                     bool open=R(0,1)<.1f+.77f*edge;
@@ -178,6 +209,13 @@ internal sealed partial class SapporoStudy
                 if(x< -273 || x> -52) Tree(x,R(224,229),R(4,10));
                 if(i<64) Tree(R(396,399),-294+i*8,R(5,10));
             }
+            CityParking(parking);
+            for(int k=-1;k<=1;k+=2)
+            {
+                Lamp(parking+new V(k*31,0,-14),-k*V.right);
+                Lamp(parking+new V(k*31,0,14),-k*V.right);
+                for(int t=-3;t<=3;t++) Tree(parking.x+k*38,parking.z+t*10,6+Cos(t));
+            }
             Batch();
             if(shadows)
             {
@@ -202,7 +240,109 @@ internal sealed partial class SapporoStudy
             Tri(n-count-2,n-1,n); Tri(n-count-2,n,n-count-1);
         }
         Flush(parent,"Sapporo city • streets",city);
-        Debug.Log($"[City] buildings={buildings} trees={trees} batches={sectors+1}");
+        int lit=CityLights(parent,fronts,lamps);
+        Debug.Log($"[City] buildings={buildings} trees={trees} batches={sectors+2} windows={lit} lamps={lamps.Count}");
+    }
+
+    // A public car park across the avenue behind the stand. All markings
+    // and vehicle silhouettes share the existing opaque city batch.
+    void CityParking(V centre)
+    {
+        var random=new System.Random(914);
+        var paint=new[]{0xd8d7ce,0x777e86,0xb2b6b8,0x3c536a,0x9d4e42,0x343c42,0xe1e1da};
+        void Surface(V p,float width,float depth,int tint)
+        {
+            int n=points.Count;
+            V a=V.right*(width*.5f),b=V.forward*(depth*.5f);
+            var color=RGB(tint);
+            Push(p-a-b,V.up,color,6); Push(p+a-b,V.up,color,6);
+            Push(p+a+b,V.up,color,6); Push(p-a+b,V.up,color,6);
+            Tri(n,n+2,n+1); Tri(n,n+3,n+2);
+        }
+        const int asphalt=0x53585b,line=0xe0dfcd;
+        Surface(centre-.055f*V.up,66,68,asphalt);
+        Surface(centre+new V(0,-.055f,38.7f),8,9.4f,asphalt);
+        Surface(centre+new V(0,-.055f,-37.4f),8,6.8f,asphalt);
+        for(int row=-1;row<=1;row++)
+        for(int side=-1;side<=1;side+=2)
+        {
+            V band=centre+new V(4*side,-.026f,row*20);
+            Surface(band+side*12.15f*V.right,24.3f,.14f,line);
+            for(int j=0;j<=9;j++)
+            {
+                V lane=band+side*j*2.7f*V.right;
+                Surface(lane,.105f,10.6f,line);
+                if(j==9) continue;
+                for(int dir=-1;dir<=1;dir+=2)
+                {
+                    if(random.NextDouble()>.58) continue;
+                    int color=paint[random.Next(paint.Length)];
+                    float length=3.55f+.95f*(float)random.NextDouble();
+                    V p=lane+new V(side*1.35f,-.055f,dir*2.78f);
+                    CityBuilding(p,1.59f,length-.54f,.29f,0x25292b,0x25292b,false,4);
+                    CityBuilding(p+V.up*.27f,1.81f,length,.64f,color,color,false,4);
+                    CityBuilding(p+new V(0,.9f,-dir*.17f),1.57f,length*.63f,
+                        random.NextDouble()<.25?.84f:.57f,0x34404a,color,false,4);
+                }
+            }
+        }
+    }
+
+    // Sparse panes, the fixtures and their pools of light share one additive
+    // draw. They receive depth from the scene and don't enter its shadow map.
+    int CityLights(GameObject parent,List<(V c,float w,float d,int floors)> fronts,List<V> lamps)
+    {
+        var random=new System.Random(5157);
+        var shades=new[]{0xffc27b,0xffcf96,0xffe1b7,0xffad62,0xc6e0fa};
+        void Patch(V p,V right,V up,V normal,Color32 color)
+        {
+            int n=points.Count;
+            Push(p-right-up,normal,color,-1,-1); Push(p+right-up,normal,color,1,-1);
+            Push(p+right+up,normal,color,1,1); Push(p-right+up,normal,color,-1,1);
+            Tri(n,n+1,n+2); Tri(n,n+2,n+3);
+        }
+        foreach(var (c,w,d,floors) in fronts)
+        {
+            bool office=floors>5;
+            float pitch=office?2.18f:3.06f;
+            float halfPane=office?.90f:.78f;
+            float occupancy=.38f+.56f*(float)random.NextDouble();
+            for(int side=0;side<4;side++)
+            {
+                bool alongX=side<2;
+                V right=alongX?V.right:V.forward;
+                V normal=(side%2==0?1:-1)*(alongX?V.forward:V.right);
+                float mid=alongX?c.x:c.z,extent=(alongX?w:d)*.5f;
+                // The glass in City.shader is aligned to world-space bays.
+                int first=CeilToInt((mid-extent+halfPane)/pitch-.5f);
+                int end=FloorToInt((mid+extent-halfPane)/pitch-.5f);
+                if(first>end) continue;
+                V face=c+normal*((alongX?d:w)*.5f+.035f);
+                for(int floor=0;floor<floors;floor++)
+                {
+                    if(random.NextDouble()>occupancy) continue;
+                    int start=random.Next(first,end+1);
+                    int last=office?Min(end,start+random.Next(0,3)):start;
+                    var color=RGB(shades[random.Next(shades.Length)],.43f+.57f*(float)random.NextDouble());
+                    color.a=(byte)random.Next(256);
+                    for(int bay=start;bay<=last;bay++)
+                    {
+                        V p=face+right*((bay+.5f)*pitch-mid)+V.up*((floor+.5f)*3.12f);
+                        Patch(p,right*halfPane,V.up*(office?.91f:.65f),normal,color);
+                    }
+                }
+            }
+        }
+        int windows=points.Count/4;
+        foreach(V lamp in lamps)
+        {
+            Patch(lamp,V.zero,V.zero,V.down,RGB(0xffd59a));
+            Patch(new V(lamp.x,-.012f,lamp.z),V.right*7,V.forward*7,V.up,RGB(0xffbe75));
+        }
+        var material=new Material(SummerShader("CityLights"));
+        owned.Add(material);
+        Flush(parent,"Sapporo city • evening lights",material);
+        return windows;
     }
 
     void CityBuilding(V c,float w,float d,float h,int wall,int roof,bool pitched,int kind)

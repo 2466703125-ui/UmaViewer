@@ -108,6 +108,17 @@ WEATHER = {
     "NOTE": "独立预览版中按 0 轮换天气，按 Ctrl + Alt + 1 至 9 前往对应机位。远处的楼群和山脊为简化示意。",
 }
 
+DAY = {
+    **WEATHER,
+    "MODE": "weather day",
+    "TITLE": "札幌竞马场 · 昼夜与天气实机对照",
+    "HEADING": "札幌 · 从清晨到夜晚",
+    "NAV": '<nav id="hours" aria-label="时段">'
+           '<button>清晨</button><button>正午</button><button>黄昏</button><button>夜晚</button></nav>'
+           + WEATHER["NAV"],
+    "NOTE": "光追实机截图　·　独立预览版中按 Ctrl + T 自动循环，按 Ctrl + Alt + 1 至 9 切换机位。",
+}
+
 HTML = """<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -153,6 +164,13 @@ a{color:#bce795}
 .weather button[aria-pressed=true],.weather #right{background:#abe6ff;color:#10273a}
 .weather #weather button{min-width:70px}.weather a,.weather small{color:#a9d8ef}.weather p{color:#b2c6d1}
 .weather #singleLeft,.weather #singleRight{display:none}
+.day{background:radial-gradient(ellipse at 20% 0,#242d42,transparent 67%),#0b1220}
+.day #hours{border:1px solid #846952;padding:4px;gap:3px;border-radius:9px}
+.day #hours button{min-width:66px;background:transparent;color:#f9dbbb}
+.day #hours button:hover{background:#504039}
+.day #hours button[aria-pressed=true],.day #right{background:#ffd29c;color:#412407}
+.day #tabs button{font-size:13px}
+@media(max-width:990px){.day header>div{width:100%}.day nav#hours,.day nav#weather{flex:auto}.day header button{flex:1}}
 @media(max-width:720px){body{font-size:13px}h1{font-size:21px}#tabs button{flex-basis:18%;font-size:13px}button{padding:6px 8px}}
 @media(max-width:720px){.summer #tabs button{flex-basis:30%}.summer footer nav{width:100%}.summer footer button{flex:1}
  .summer header>small{display:none}span{font-size:11px;top:6px;left:6px;padding:4px 6px}#right{right:6px}}
@@ -177,13 +195,20 @@ __LINKS__</footer>
 const shots=__SHOTS__, $=id=>document.getElementById(id), range=$('split')
 const firstKey=__FIRST__, groupSize=10-firstKey, grouped=shots.length>groupSize
 let active=0, pairing=0
-const weather=$('weather')
+const weather=$('weather'), hours=$('hours')
+let hour=2
+function reference(){return hour===1?2:1}
+function daylight(i){
+ hour=i
+ Array.from(hours.children).forEach((b,j)=>b.setAttribute('aria-pressed',j===i))
+ forecast(pairing)
+}
 function forecast(i){
  pairing=i
  const buttons=weather.children
  for(let b=0;b<4;b++) buttons[b].setAttribute('aria-pressed',b===i)
- $('old').alt=$('left').textContent=buttons[i?0:3].textContent
- $('fresh').alt=$('right').textContent=buttons[i].textContent
+ $('old').alt=$('left').textContent=hours?hours.children[reference()].textContent:buttons[i?0:3].textContent
+ $('fresh').alt=$('right').textContent=hours?hours.children[hour].textContent:buttons[i].textContent
  view(active)
  cut(0)
 }
@@ -209,8 +234,8 @@ function view(i){
  active=(i+shots.length)%shots.length
  const offset=active-active%groupSize
  const [name,desc,a,b,large,material]=shots[active]
- const left=weather?shots[active][pairing?2:5]:pairing===2?material:a
- const right=weather?shots[active][2+pairing]:pairing===1?material:b
+ const left=hours?shots[active][2+4*pairing+reference()]:weather?shots[active][pairing?2:5]:pairing===2?material:a
+ const right=hours?shots[active][2+4*pairing+hour]:weather?shots[active][2+pairing]:pairing===1?material:b
  $('old').src=left
  $('fresh').src=right
  if(weather) $('original').href=right
@@ -250,25 +275,32 @@ range.onpointerdown=e=>{
 range.onpointermove=e=>{if(range.hasPointerCapture(e.pointerId))drag(e)}
 window.onkeydown=e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
+ if(hours&&e.key.toLowerCase()==='t')daylight((hour+(e.shiftKey?3:1))%4)
  if(weather&&e.key==='0')forecast((pairing+1)%4)
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();view(active+(e.key==='ArrowLeft'?-1:1))}
  if(/^[1-9]$/.test(e.key)&&Number(e.key)>=firstKey)view(active-active%groupSize+Number(e.key)-firstKey)
 }
 if(weather){
  Array.from(weather.children).forEach((b,i)=>b.onclick=()=>forecast(i))
- forecast(0)
+ if(hours){
+  Array.from(hours.children).forEach((b,i)=>b.onclick=()=>daylight(i))
+  daylight(hour)
+ }else forecast(0)
 }else if(shots[0][5]){compare(0);cut(50)}
 else{view(grouped?groupSize:0);cut(34)}
 </script></body></html>"""
 
 
-def build(folder, output, summer=False, natural=False, circuit=None, weather=False):
+def build(folder, output, summer=False, natural=False, circuit=None, weather=False, day=False):
     shots = []
     modes = ("old", "new", "material") if natural else ("old", "new")
     settings = NATURAL if natural else SUMMER if summer else VENUE
     views = SUMMER_VIEWS if summer or natural else VIEWS
-    if weather:
+    if weather or day:
         settings, views, modes = WEATHER, WEATHER_VIEWS, ("clear", "overcast", "rain", "snow")
+        if day:
+            settings = DAY
+            modes = [f"{w}-{h}" for w in modes for h in ("dawn", "noon", "dusk", "night")]
     if circuit:
         settings = CIRCUIT
         views = [("glass", "窗边席", "窗框、看台倒影与座椅"),
@@ -286,7 +318,7 @@ def build(folder, output, summer=False, natural=False, circuit=None, weather=Fal
         shapes = [struct.unpack(">II", image[16:24]) for image in data]
         if len(set(shapes)) != 1 or len(set(data)) != len(data):
             raise ValueError(f"Invalid comparison for {key}")
-        if not weather:
+        if not (weather or day):
             large = folder.parent / "QHD" / images[1].name
             images.insert(2, large if not natural and not circuit and large.exists() else images[1])
         shots.append([label, desc, *(Path(os.path.relpath(p, output.parent)).as_posix() for p in images)])
@@ -294,9 +326,10 @@ def build(folder, output, summer=False, natural=False, circuit=None, weather=Fal
     links = ('<div id="sources"><a id="sourceLeft" target="_blank" rel="noopener">左侧原图</a>'
              '<a id="sourceRight" target="_blank" rel="noopener">右侧原图</a></div>')
     page = HTML.replace("__LINKS__", links if natural else "")
-    if weather:
+    if weather or day:
         page = page.replace('onclick="cut(50)"', 'id="half" onclick="cut(range.value>0?0:50)"')
-        page = page.replace("左右拖动分隔线比较两版。", "点选天气，或按 0 轮换。左右拖动图片对比。")
+        tip = "按 T 切换时段，按 0 切换天气。" if day else "点选天气，或按 0 轮换。"
+        page = page.replace("左右拖动分隔线比较两版。", tip+"左右拖动图片对比。")
         page = page.replace("查看__NEW__原图", "查看当前原图")
     if circuit:
         page = page.replace("cut(34)", "cut(50)").replace("按 __FIRST__ 至 9 直接选择", "按 1 至 9 选择本页机位")
@@ -312,7 +345,8 @@ if __name__ == "__main__":
     mode.add_argument("--natural", action="store_true", help="compare six -natural-check triplets")
     mode.add_argument("--circuit", type=Path, metavar="BEFORE", help="compare two -natural-check -circuit-shots runs")
     mode.add_argument("--weather", action="store_true", help="compare -weather-check -weather-shots forecasts")
+    mode.add_argument("--day", action="store_true", help="compare -day-check -day-shots times and weather")
     parser.add_argument("captures", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    build(args.captures, args.output, args.summer, args.natural, args.circuit, args.weather)
+    build(args.captures, args.output, args.summer, args.natural, args.circuit, args.weather, args.day)

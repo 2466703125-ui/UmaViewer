@@ -21,6 +21,7 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
     GameObject geometry;
     Matrix4x4 previous;
     Vector3 previousEye;
+    Vector3 previousSun;
     Bounds panes;
     int samples,index;
     bool disposed;
@@ -147,6 +148,9 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             Matrix4x4 vp=data.cameraData.GetGPUProjectionMatrix()*data.cameraData.GetViewMatrix();
             Vector3 eye=camera.transform.position;
             bool moving=previous!=vp;
+            var sun=(Vector3)Shader.GetGlobalVector(SapporoStudy.SunId);
+            // Do not drag long evening shadows across the track as the sun moves.
+            bool sunlightChanged=(sun-previousSun).sqrMagnitude>.0000001f;
             if((eye-previousEye).sqrMagnitude>32*32) samples=0;
             cmd.SetRayTracingShaderPass(rays,"SapporoVisibility");
             cmd.SetRayTracingAccelerationStructure(rays,"_Course",scene);
@@ -154,6 +158,8 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             cmd.SetRayTracingMatrixParam(rays,"_PreviousVP",previous);
             cmd.SetRayTracingVectorParam(rays,"_PreviousEye",previousEye);
             cmd.SetRayTracingVectorParam(rays,"_Origin",eye);
+            cmd.SetRayTracingVectorParam(rays,"_SunDirection",sun);
+            cmd.SetRayTracingIntParam(rays,"_SunMoved",sunlightChanged?1:0);
             cmd.SetRayTracingVectorParam(rays,"_WindowMin",panes.min);
             cmd.SetRayTracingVectorParam(rays,"_WindowMax",panes.max);
             cmd.SetRayTracingIntParam(rays,"_Moving",moving?1:0);
@@ -171,6 +177,7 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             context.ExecuteCommandBuffer(cmd);
             previous=vp;
             previousEye=eye;
+            previousSun=sun;
             index=1-index;
             samples=samples>=65535?32:samples+1;
             composite.SetTexture("_RayLight",Output);

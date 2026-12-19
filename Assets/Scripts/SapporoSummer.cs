@@ -77,12 +77,12 @@ internal sealed partial class SapporoDetail
 {
     internal bool SummerActive => study && study.SummerActive;
     internal bool ClimateActive => study && study.ClimateActive;
-    internal void SetSummer(bool requested,Camera cam,GameObject sky,int mode,int weather)
+    internal void SetSummer(bool requested,Camera cam,GameObject sky,int mode,int weather,SapporoLight light)
     {
         if(!study) return;
         // Orbiting a fixed target can take the eye outside the home straight.
         // Keep the selected look alive. Only individual effects fade with distance.
-        study.Summer(requested && study.isActiveAndEnabled,cam,sky,mode,weather);
+        study.Summer(requested && study.isActiveAndEnabled,cam,sky,mode,weather,light);
     }
 }
 
@@ -166,7 +166,7 @@ internal sealed partial class SapporoStudy
         finally { RenderTexture.active=saved; }
     }
 
-    internal void Summer(bool active,Camera cam,GameObject sky,int mode,int weather)
+    internal void Summer(bool active,Camera cam,GameObject sky,int mode,int weather,SapporoLight light)
     {
         if(!active || summerFailed) {EndSummer();return;}
         if(!summer)
@@ -193,6 +193,7 @@ internal sealed partial class SapporoStudy
         }
         SetClimate(cam,mode>0,weather);
         SetLighting(cam,mode);
+        if(mode>0) SetSun(light);
         atmosphere.position=cam.transform.position;
         // Preserve haze near the track without washing out an aerial view.
         float separation=Sqrt(groundBounds.SqrDistance(cam.transform.position));

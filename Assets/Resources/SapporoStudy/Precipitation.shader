@@ -13,6 +13,7 @@ Shader "Course/SapporoPrecipitation"
             #pragma fragment frag
             #include "UnityCG.cginc"
             float4 _SapporoWeather;
+            #include "Cycle.hlsl"
             struct Data {float4 pos:SV_POSITION; float2 corner:TEXCOORD0; float3 kind:TEXCOORD1;};
             Data vert(float4 p:POSITION,float2 uv:TEXCOORD0,float4 c:COLOR)
             {
@@ -51,7 +52,9 @@ Shader "Course/SapporoPrecipitation"
                 float streak=(1-abs(i.corner.x))*(1-i.corner.y*i.corner.y);
                 float flake=1-smoothstep(.13,1,dot(i.corner,i.corner));
                 float alpha=i.kind.y*lerp(.31*streak,.89*flake,k)*(.65+.35*i.kind.z);
-                return float4(lerp(float3(.716,.826,.92),float3(.968,.986,1),k),alpha);
+                float3 drops=lerp(float3(.716,.826,.92),float3(.968,.986,1),k);
+                drops*=1-_SapporoTime.z*float3(.486,.418,.294)-_SapporoTime.y*float3(.04,.19,.28);
+                return float4(drops,alpha);
             }
             ENDCG
         }

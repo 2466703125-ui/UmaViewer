@@ -12,7 +12,8 @@ Texture2D<float4> _PreviousLight;
 RWTexture2D<float4> _Indirect;
 float4x4 _ClipToWorld, _PreviousVP;
 float4 _Origin, _PreviousEye, _WindowMin, _WindowMax;
-int _Frame, _Moving;
+float4 _SunDirection;
+int _Frame, _Moving, _SunMoved;
 
 [shader("miss")]
 void Miss(inout CourseHit payload)
@@ -98,7 +99,7 @@ void TraceCourse()
     float2 offset=frac(float2(.06711056,.00583715)*id+float2(.3217,.6483)*id.yx);
     float seed=frac(52.982*frac(dot(id,float2(.06711056,.00583715))));
     float2 disk=Disk(frac(offset+float2(.75487767,.56984029)*_Frame+seed));
-    float3 sun=normalize(float3(-.62,1,-.44));
+    float3 sun=normalize(_SunDirection.xyz);
     float3 right=normalize(cross(sun,float3(0,1,0)));
     float3 dir=normalize(sun+.009*(right*disk.x+cross(right,sun)*disk.y));
     float visible=Sun(start,dir);
@@ -156,12 +157,12 @@ void TraceCourse()
                 {
                     float age=min(_Moving==0 ? 32 : 5,1-other.a);
                     float trust=1-rcp(age);
-                    float shadowTrust=_Moving==0 ? trust : min(.58,trust);
+                    float shadowTrust=_SunMoved ? min(.32,trust) : _Moving==0 ? trust : min(.58,trust);
                     light=lerp(light,last.xyz,float3(shadowTrust,trust,trust));
                     indirect.rgb=lerp(indirect.rgb,other.rgb,trust);
                     indirect.a=-age;
                 }
-                else if(_Moving==0)
+                else if(_Moving==0 && _SunMoved==0)
                 {
                     // Never drag a specular edge across the panes.
                     light=lerp(light,last.xyz,.85);

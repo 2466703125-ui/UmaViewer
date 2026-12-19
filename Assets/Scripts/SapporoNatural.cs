@@ -255,15 +255,15 @@ public sealed partial class CourseScene
         {
             string status=!trace?"关":details.RayActive?"开":"不可用";
             text=!details.SummerActive ? "札幌   /   写实预览已关闭" : !natural ? "札幌   /   盛夏" :
-                $"{WeatherNames[DisplayWeather]}    /    0   切换天气    /    F4   光追{status}";
+                $"T   {(timeLapse?"自动循环":DayLabel(period))}     /     0   {WeatherNames[DisplayWeather]}     /     F4   光追{status}";
         }
         else
         {
             string status=!trace?"off":details.RayActive?"on":"unavailable";
             text=!details.SummerActive ? "Sapporo   /   Preview off" : !natural ? "Sapporo   /   Summer" :
-                $"{ForecastNames[DisplayWeather]}    /    0   Weather    /    F4   DXR {status}";
+                $"T   {(timeLapse?"Time lapse":DayLabel(period))}     /     0   {ForecastNames[DisplayWeather]}     /     F4   DXR {status}";
         }
-        GUI.Box(new Rect(Screen.width*.5f-179,Screen.height-67,358,35),text,courseStatus);
+        GUI.Box(new Rect(Screen.width*.5f-207,Screen.height-67,414,35),text,courseStatus);
     }
 }
 

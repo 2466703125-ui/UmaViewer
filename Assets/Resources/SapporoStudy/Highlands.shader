@@ -11,6 +11,7 @@ Shader "Course/SapporoHighlands"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "Cycle.hlsl"
             #include "../../ThirdParty/Sapporo/SimplexNoise2D.hlsl"
             float4 _SapporoWeather;
             struct Data {float4 pos:SV_POSITION;float3 p:TEXCOORD0;float3 n:TEXCOORD1;};
@@ -42,7 +43,7 @@ Shader "Course/SapporoHighlands"
                 float cap=smoothstep(.48,.93,n.y+groves*.11);
                 float powder=lerp(.36+.53*cap,.65+.35*cap,treeline);
                 ground=lerp(ground,float3(.75,.8,.84)+groves*.09,snow*powder);
-                float light=saturate(dot(n,normalize(float3(-.62,1,-.44))));
+                float light=saturate(dot(n,courseSun()));
                 ground*=lerp(.56+light*.62,1,cover*.72);
                 ground.b+=.07*(1-light);
                 // Cloud strips over the uplands separate the three distant ridges.

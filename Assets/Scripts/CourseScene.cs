@@ -85,7 +85,8 @@ public sealed partial class CourseScene : MonoBehaviour
         int index = Array.IndexOf(args,"-course");
         if (panelTest || index >= 0) panel.Show();
         int liveTest = Array.IndexOf(args, "-live-test");
-        bool climateCheck=args.Contains("-weather-check");
+        bool lightCheck=args.Contains("-day-check");
+        bool climateCheck=args.Contains("-weather-check") || lightCheck;
         natural=trace=climateCheck || args.Contains("-sapporo-natural") || args.Contains("-natural-check");
         if(natural || args.Contains("-sapporo-hd") || args.Contains("-summer-check"))
         {
@@ -96,7 +97,7 @@ public sealed partial class CourseScene : MonoBehaviour
             {
                 testing=true;
                 Debug.unityLogger.logEnabled=true;
-                StartCoroutine(climateCheck?CheckWeather():natural?CheckNatural():CheckSummer());
+                StartCoroutine(climateCheck?CheckWeather(lightCheck):natural?CheckNatural():CheckSummer());
             }
             else
             {
@@ -406,7 +407,7 @@ public sealed partial class CourseScene : MonoBehaviour
         bool trackside = cam.transform.position.y < 230 && cam.transform.position.magnitude < 700;
         if(details)
         {
-            details.SetSummer(summerRequested && weather==0,cam,sky,!natural?0:trace?2:1,previewWeather);
+            details.SetSummer(summerRequested && weather==0,cam,sky,!natural?0:trace?2:1,previewWeather,CurrentLight());
             details.SetAerial(!trackside && !details.ClimateActive);
             float clip=details.ClimateActive?9200:5000;
             if(cam.farClipPlane!=clip) cam.farClipPlane=clip;
@@ -464,6 +465,7 @@ public sealed partial class CourseScene : MonoBehaviour
         {
             if (Input.GetKeyDown(KeyCode.F8)) ToggleDetails();
             SetLightingMode();
+            ClockInput();
             if(NaturalPreview && (Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0)))
             {
                 bool backwards=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);

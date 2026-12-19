@@ -76,9 +76,9 @@ public sealed partial class CourseScene
     }
 
     // Exercise the same switching path as both the course panel and the 0 key.
-    IEnumerator CheckWeather()
+    IEnumerator CheckWeather(bool day)
     {
-        var dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../Views/Weather"));
+        var dir=Path.GetFullPath(Path.Combine(Application.dataPath,day?"../Views/Day":"../Views/Weather"));
         Directory.CreateDirectory(dir);
         bool dxr=SystemInfo.supportsRayTracing && SystemInfo.graphicsDeviceType==GraphicsDeviceType.Direct3D12;
         int failures=0;
@@ -90,7 +90,7 @@ public sealed partial class CourseScene
         }
         var args=System.Environment.GetCommandLineArgs();
         Expect(System.Array.IndexOf(args,"-force-d3d12")<0 || dxr,"requested DXR");
-        bool full=System.Array.IndexOf(args,"-weather-shots")>=0;
+        bool full=System.Array.IndexOf(args,day?"-day-shots":"-weather-shots")>=0;
         QualitySettings.vSyncCount=0;
         Application.targetFrameRate=-1;
         summerRequested=true;
@@ -125,12 +125,39 @@ public sealed partial class CourseScene
             Expect(details && details.ClimateActive && DisplayWeather==w && course==loaded &&
                 cam.transform.position==position && details.LightPass==pass,"panel "+w);
         }
-        Expect(panel.Misses==0,"weather button hit");
+        if(day)
+        {
+            panel.Click("Time2");
+            start=Time.time;
+            blending=false;
+            while(Time.time-start<1.7f && Time.timeScale>0)
+            {
+                yield return null;
+                Place();
+                float dusk=Shader.GetGlobalVector("_SapporoTime").y;
+                blending|=dusk>0 && dusk<1;
+            }
+            Expect(blending && Shader.GetGlobalVector("_SapporoTime").y==1 &&
+                DisplayWeather==3 && details.LightPass==pass && cam.transform.position==position,"dusk transition");
+            panel.Click("CycleTime");
+            yield return null;
+            Expect(timeLapse && LapseAt(SecondsPerPeriod).Tint.z==1 &&
+                LapseAt(SecondsPerPeriod*4).Tint.y==1,"day cycle");
+            for(int k=0;k<4;k++)
+            {
+                panel.Click("Time"+k);
+                yield return null;
+                Expect(!timeLapse && period==k && course==loaded && DisplayWeather==3,"clock button "+k);
+            }
+        }
+        Expect(panel.Misses==0,"panel buttons");
         foreach(var c in FindObjectsOfType<Canvas>()) c.enabled=false;
         float scale=Time.timeScale;
         Time.timeScale=0; // Identical phase for flags, rain, clouds and trees.
+        for(int hour=day?0:1;hour<(day?4:2);hour++)
         for(int view=0;view<(full?WeatherViews.Length:1);view++)
         {
+            if(day && view==0) ChangeTime(hour);
             WeatherView(view);
             var eye=cam.transform.position;
             for(int w=0;w<4;w++)
@@ -144,6 +171,12 @@ public sealed partial class CourseScene
                 yield return new WaitForEndOfFrame();
                 var state=Shader.GetGlobalVector("_SapporoWeather");
                 string name=WeatherViews[view].name+"-"+ForecastNames[w].ToLowerInvariant();
+                if(day)
+                {
+                    name+="-"+TimesEn[hour].ToLowerInvariant();
+                    Expect(Shader.GetGlobalVector("_SapporoTime")==SapporoLight.At(hour).Tint &&
+                        (V)Shader.GetGlobalVector(SapporoStudy.SunId)==SapporoLight.At(hour).Sun,name+" solar state");
+                }
                 // A submitted dispatch can still fail on the GPU. The panorama
                 // includes near and far surfaces under every weather preset.
                 if(dxr && view==0) Expect(details.RayActive && CheckLightBuffer(pass,name),name+" GPU readback");
@@ -157,12 +190,14 @@ public sealed partial class CourseScene
                 Destroy(shot);
             }
         }
-        bool Cleared()=>Shader.GetGlobalVector("_SapporoWeather")==Vector4.zero && !details.ClimateActive;
+        bool Cleared()=>Shader.GetGlobalVector("_SapporoWeather")==Vector4.zero && !details.ClimateActive &&
+            Shader.GetGlobalVector("_SapporoTime")==Vector4.zero && Shader.GetGlobalVector(SapporoStudy.SunId)==Vector4.zero;
         WeatherView(0);
         ToggleDetails();
         Expect(Cleared() && flatsShown && !details.SummerActive && details.LightPass==null,"stock restore");
         ToggleDetails();
-        Expect(details.ClimateActive && DisplayWeather==3 && !flatsShown,"restore snow");
+        Expect(details.ClimateActive && DisplayWeather==3 && !flatsShown &&
+            (!day || Shader.GetGlobalVector("_SapporoTime").z==1),"restore snow");
         natural=false; Place();
         Expect(Cleared() && details.SummerActive && flatsShown,"summer restore");
         natural=true; Place();
@@ -172,7 +207,8 @@ public sealed partial class CourseScene
         Expect(!flatsShown && details.ClimateActive,"aerial");
         SwitchTo("10009",0);
         yield return null;
-        Expect(course && !details && Shader.GetGlobalVector("_SapporoWeather")==Vector4.zero,"exit course");
+        Expect(course && !details && Shader.GetGlobalVector("_SapporoWeather")==Vector4.zero &&
+            Shader.GetGlobalVector(SapporoStudy.SunId)==Vector4.zero,"exit course");
         Time.timeScale=scale;
         Close();
         Debug.Log("[WeatherCheck] failed="+failures);
@@ -204,6 +240,7 @@ internal sealed partial class SapporoStudy
         BuildCity(district);
         MountainBasin();
         BuildPrecipitation();
+        BuildLamps(district);
     }
 
     void SetClimate(Camera cam,bool active,int target)
@@ -214,6 +251,7 @@ internal sealed partial class SapporoStudy
             district.SetActive(false);
             skyline.enabled=true;
             Shader.SetGlobalVector(weatherId,Vector4.zero);
+            ResetSun();
             forecast=-1;
             return;
         }

@@ -141,6 +141,7 @@ public sealed partial class CourseScene
             }
             int height = folded ? 50 : page == Page.Main ? 505 : 532;
             if (!folded && page==Page.Main && scene.details) height+=49;
+            if (!folded && page==Page.Main && scene.NaturalPreview) height+=86;
             if (!folded && page==Page.Gates && scene.Choices.Length<=PerPage)
                 height = 121 + 45*scene.Choices.Length;
             if (!folded && page==Page.Routes)
@@ -211,6 +212,18 @@ public sealed partial class CourseScene
                 Button("DetailToggle",mode+" F8",14,499,104,40,scene.ToggleDetails,scene.detailed?chosen:pale,18);
                 Button("Grandstand",UiLocale.Chinese?"看台":"Stand",124,499,92,40,()=>scene.DetailView(0),pale,19);
                 Button("Screen",UiLocale.Chinese?"内场":"Infield",222,499,96,40,()=>scene.DetailView(1),pale,19);
+            }
+            if (scene.NaturalPreview)
+            {
+                Label(UiLocale.Chinese?"时段   T":"Time   T",16,546,120,34,19,muted,true,true);
+                Button("CycleTime",UiLocale.Chinese?"自动循环":"Time lapse",171,546,147,34,
+                    ()=>scene.ChangeTime(scene.NearestPeriod,!scene.timeLapse),scene.timeLapse?green:pale,17,scene.timeLapse);
+                for(int i=0;i<4;i++)
+                {
+                    int slot=i;
+                    Button("Time"+slot,DayLabel(slot),14+78*i,586,70,40,()=>scene.ChangeTime(slot),
+                        !scene.timeLapse && scene.period==slot?chosen:pale,19);
+                }
             }
         }
 

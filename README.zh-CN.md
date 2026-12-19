@@ -89,22 +89,28 @@
 
 使用 `-resource-server jp -summer-check` 或 `-resource-server tw -summer-check` 输出六组实机图到 `Views/Summer`。同一机位的 old 为全场写实版，new 为盛夏高清样板。切换资源服前先保存截图。通过 `python Tools/sapporo_gallery.py --summer <截图目录> <输出文件.html>` 生成本地对比页。发布独立播放器时请一并保留两份许可文本。
 
-### 札幌全场光影、城市与天气
+### 札幌全场光影、城市、昼夜与天气
 
-用 `UmaViewer.exe -force-d3d12 -sapporo-natural` 进入札幌晴天全景。看台观众默认隐藏。在“场景”面板选晴天、阴天、雨天或雪天，天空、能见度和地表会在约 1.25 秒内过渡。切换时保留相机、赛场和光追场景。
+用 `UmaViewer.exe -force-d3d12 -sapporo-natural` 进入札幌晴天正午全景。看台观众默认隐藏。在“场景”面板可单独选择时段和天气。手动切换时段约需 1.6 秒，晴天、阴天、雨天和雪天之间的过渡约需 1.25 秒。切换时保留当前机位、赛场和光追场景。
 
 | 快捷键 | 作用 |
 | --- | --- |
-| 0 或 Shift + 0 | 正向或反向切换天气 |
+| T 或 Shift + T | 按清晨、正午、黄昏、夜晚正向或反向切换，手动选时段会停止循环 |
+| Ctrl + T | 开关“自动循环”，每 96 秒一轮，停止时过渡到最近的时段 |
+| 0 或 Shift + 0 | 正向或反向切换天气，自动循环时也可使用 |
 | Ctrl + Alt + 1 至 9 | 依次查看看台全景、远山、街区、终点直道、屋盖、主楼背面、东配楼、入口树列、跑道近景 |
 | 7、9、6 | 查看主看台、入口玻璃、护栏与草叶 |
 | Alt + Shift + 2 至 6 | 依次查看全场、弯道、对面直道、起跑引道和内场 |
 | F3 | 在盛夏样板与写实材质间切换，保留光追偏好 |
 | F4 | 在写实材质上开关 DXR，屏幕下方短暂显示状态 |
 | F5 | 开关终点直道样板 |
-| F8 | 从写实版切到游戏晴天原景，再按一次恢复写实版和之前的天气 |
+| F8 | 从写实版切到游戏晴天原景，再按一次恢复写实版、天气和时段设置 |
 
 使用 `-force-d3d11 -sapporo-natural` 可直接进入不带光追的写实版。DX12 设备未报告光追支持时也会保留写实材质。缩放和转动不会关闭写实材质或重建光追场景。光追阴影随物体距离逐渐淡出，远景保留材质和天空。离开札幌或关闭样板会释放光追资源。其他赛场仍使用游戏自带的天气资源。从原版雨雪场景切进写实版时，需要先载入一次晴天的基础模型。
+
+日月方位按画面构图设置，未按札幌当地日期和天文数据校准。主光方向随时段变化，DXR 模式实时追踪主光阴影，非光追版在低角度光照下使用额外的投影贴图。看台檐灯、入口路灯、内场照明和城市窗灯在傍晚逐步亮起。屋顶板缝、玻璃反光和铺砖湿润度随光照或天气变化。灯下的光斑、雨夜路面的灯影由着色器近似计算。
+
+大气散射相函数、沿视线的大气密度积分和月面投影改编自 ysm6666 的 [Sky-Rendering](https://github.com/ysm6666/Sky-Rendering/tree/eda313c7ef3fb187aeaa02cebb53d4738095743f/Assets/SkySystem/Shaders)。改编代码和 MIT 许可位于 `Assets/ThirdParty/Sapporo/SkyRendering.hlsl` 和 `Assets/ThirdParty/Sapporo/SkyRendering.LICENSE.txt`。运行时无需额外安装该项目。
 
 看台补齐了顶棚、背面和东侧配楼。外围街区、道路、行道树和三层山脊用于远景构图，采用程序生成的概略布局，未经实地测绘。街区使用独立的静态阴影贴图，不加入赛场的光追加速结构。雨丝、雪花随视点覆盖近景，湿地反光、雨滴和积雪由着色器模拟，不改变地形或碰撞。
 
@@ -125,7 +131,11 @@ UmaViewer.exe -force-d3d12 -resource-server jp -natural-check -circuit-shots -mo
 python Tools/sapporo_gallery.py --circuit <上一版Natural目录> <新版Natural目录> <输出文件.html>
 UmaViewer.exe -force-d3d12 -resource-server jp -weather-check -weather-shots
 python Tools/sapporo_gallery.py --weather <Views/Weather目录> <输出文件.html>
+UmaViewer.exe -force-d3d12 -resource-server jp -day-check -day-shots
+python Tools/sapporo_gallery.py --day <Views/Day目录> <输出文件.html>
 ```
+
+`-day-check` 额外检查手动过渡、自动循环和主光方向，默认保存 4 个时段与 4 种天气组合的 16 张全景到 `Views/Day`。加上 `-day-shots` 后拍摄 9 个机位共 144 张图。用同一轮完整的光追截图生成昼夜对比页。在网页中按 T 切换时段、0 切换天气、1 至 9 选机位，横向拖动图片与相同机位和天气的正午画面对比。选中正午时，参照图改为黄昏。
 
 `-weather-check` 检查面板切换、相机位置、光追资源复用、原景还原和跨场景清理，默认拍摄四张全景。加上 `-weather-shots` 后拍摄九个机位共 36 张图，保存在 `Views/Weather`。每轮会覆盖同名图。对比页按相对路径引用图片，移动时请保留相对目录结构。
 

@@ -12,6 +12,7 @@ Shader "Course/SapporoCity"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
+            #include "Cycle.hlsl"
             float4 _SapporoWeather;
             sampler2D _Shade;
             struct Data {float4 pos:SV_POSITION;float3 w:TEXCOORD0;float2 kind:TEXCOORD1;float3 tint:COLOR;};
@@ -83,7 +84,15 @@ Shader "Course/SapporoCity"
                     col=lerp(col,powder,weather.z*(.94-.48*asphalt));
                     float edge=smoothstep(1030,1400,length(origin)+38*grain);
                     col=lerp(col,lerp(meadow,powder,weather.z),edge);
-                    col*=1-shadeAmount*(.42-.31*weather.x);
+                    // The static atlas was projected at noon. Soften it as
+                    // the key light falls towards either horizon.
+                    float daylight=smoothstep(.06,.76,courseSun().y)*(1-_SapporoTime.z);
+                    col*=1-shadeAmount*(.42-.31*weather.x)*daylight;
+                }
+                else if(kind==6)
+                {
+                    col*=1-.18*weather.y;
+                    col=lerp(col,float3(.761,.796,.816),.54*weather.z);
                 }
                 else
                 {
@@ -112,7 +121,7 @@ Shader "Course/SapporoCity"
                     col*=1-weather.y*.102;
                     float snow=(kind==5?.47:1)*saturate(n.y*1.37-.28);
                     col=lerp(col,float3(.81,.844,.864),snow*weather.z);
-                    float sun=saturate(dot(n,normalize(float3(-.62,1,-.44))));
+                    float sun=saturate(dot(n,courseSun()));
                     col*=lerp(float3(.659,.731,.804)+float3(.466,.377,.284)*sun,
                               float3(.798,.823,.846)+.082*sun,weather.x);
                 }

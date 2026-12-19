@@ -73,6 +73,20 @@ Shader "Course/SapporoSummerTrim"
                 float trail=(1-smoothstep(.014,.048,abs(d.x)))*saturate(d.y*17)*(1-smoothstep(.1,.48,d.y));
                 return float3(bulb*drop,.29*drop+.16*trail)*fade;
             }
+            // GGX with Schlick Fresnel and a wider lobe on unresolved edges.
+            float sunHighlight(float3 n,float3 v,float3 light,float rough,float f0)
+            {
+                float3 h=(v+light)*rsqrt(max(.000001,dot(v+light,v+light)));
+                float nl=saturate(dot(n,light)),nv=saturate(dot(n,v)),nh=saturate(dot(n,h));
+                float alpha=rough*rough;
+                float3 delta=fwidth(n);
+                float a2=min(1,alpha*alpha+.24*dot(delta,delta));
+                float d=1+nh*nh*(a2-1);
+                float k=(rough+1)*(rough+1)*.125;
+                float fresnel=lerp(f0,1,pow(1-saturate(dot(h,v)),5));
+                float g=lerp(k,1,nl)*lerp(k,1,nv);
+                return min(.72,fresnel*nl*a2/max(.000001,12.566*d*d*g));
+            }
             float3 structure(Data i,float3 n,float3 v,float3 sun)
             {
                 float3 base=i.tint;
@@ -80,6 +94,7 @@ Shader "Course/SapporoSummerTrim"
                 float2 plane=axis.y>.72?i.world.xz:axis.x>.72?i.world.zy:i.world.xy;
                 float size=length(fwidth(plane));
                 float rough=.9;
+                float3 weather=courseWeather();
                 if(_Style==4)
                 {
                     // Board joints with sub-pixel filtering, aggregate and faint
@@ -87,27 +102,36 @@ Shader "Course/SapporoSummerTrim"
                     float coarse=SimplexNoise(plane*1.6);
                     float stain=SimplexNoise(plane*float2(5.2,.58));
                     float pores=aggregate(floor(plane*92))*saturate(1-62*size);
-                    float seam=abs(frac((plane.x+48.81)*.80573+.5)-.5);
-                    float joint=(1-smoothstep(.002,.009+size*.5,seam))*saturate(1-5*size);
-                    base*=.98+.043*coarse+.034*stain+.22*pores-.18*joint;
+                    // Nine formwork panels in each 11.17 m bay. Recessed edges
+                    // pick up the low sun on one side and shade the other.
+                    float u=frac((plane.x+48.81)*(9/11.17)+.5)-.5;
+                    float seam=abs(u);
+                    float joint=(1-smoothstep(.004,.013+size*.43,seam))/(1+size*17);
+                    float lip=sign(u)*(1-smoothstep(.008,.029,seam))*saturate(1-size*23);
+                    float3 across=axis.x>.72?float3(0,0,1):float3(1,0,0);
+                    n=normalize(n-across*lip*.23);
+                    float2 tie=float2(seam-.136,frac(plane.y*1.35)-.5);
+                    float recess=(1-smoothstep(.011,.02+.35*size,length(tie)))*saturate(1-size*23);
+                    base*=.98+.057*coarse+.047*stain+.24*pores-.32*joint-.31*recess*(1-axis.y);
+                    rough=clamp(.84+.095*coarse+.08*pores,.66,.96);
                 }
                 if(_Style==5)
                 {
-                    rough=.29;
+                    float brush=aggregate(floor(plane*float2(8,356)))*saturate(1-size*228);
+                    rough=.295+.084*brush;
                     float3 refl=reflect(-v,n);
-                    float3 env=lerp(float3(.29,.35,.24),float3(.79,.88,.99),smoothstep(-.18,.31,refl.y));
+                    float3 env=lerp(float3(.25,.319,.23),surfaceSky(refl,weather.x),smoothstep(-.16,.23,refl.y));
                     float rim=pow(1-saturate(dot(n,v)),4);
-                    base=lerp(base,env,.074+.39*rim);
+                    base=lerp(base*(1+.078*brush),env,.122+.47*rim);
                 }
                 if(_Style==6) rough=.49;
                 float diffuse=saturate(dot(n,sun));
-                float spec=pow(saturate(dot(n,normalize(sun+v))),lerp(145,6,rough));
+                float spec=sunHighlight(n,v,sun,rough,_Style==5?.26:.04);
                 float3 fill=lerp(float3(.43,.445,.45),float3(.73,.79,.86),n.y*.5+.5);
                 float opening=saturate((166-i.world.z)*.085);
                 float3 lit=fill*lerp(.72,1,opening)+float3(.31,.28,.23)*diffuse;
-                float3 weather=courseWeather();
                 lit=lerp(lit,fill*(1+.11*opening),weather.x*.64);
-                float3 col=base*lit+.42*spec*(1-rough)*(1-.61*weather.x);
+                float3 col=base*lit+.59*spec*(1-.83*weather.x)*(1-.77*_SapporoTime.z);
                 if(weather.y>0 || weather.z>0)
                 {
                     float exposure=skyOpening(i.world);
@@ -124,7 +148,7 @@ Shader "Course/SapporoSummerTrim"
             }
             float4 frag(Data i):SV_Target
             {
-                float3 l=normalize(float3(-.62,1,-.44));
+                float3 l=courseSun();
                 float3 v=normalize(_WorldSpaceCameraPos-i.world);
                 float3 n=normalize(i.n);
                 if(dot(v,n)<0)n=-n;
@@ -137,8 +161,9 @@ Shader "Course/SapporoSummerTrim"
                     if(_SapporoNatural>.5)
                     {
                         // Small changes of slope from pane to pane break up the sky reflection.
-                        float2 bow=(i.uv-.5)*.031;
+                        float2 bow=(i.uv-.5)*.034;
                         bow+=float2(.14,-.062)*(i.tint.g-.27);
+                        bow.x+=.0036*sin(i.world.y*3.2+i.tint.g*58);
                         n=normalize(n+float3(bow,0));
                         if(weather.y>0)
                         {
@@ -155,17 +180,22 @@ Shader "Course/SapporoSummerTrim"
                         clouds=forecastSky(ray,clouds);
                         float3 reflected=lerp(float3(.255,.343,.226),clouds,smoothstep(-.09,.065,ray.y));
                         float2 edge=min(i.uv,1-i.uv);
-                        float seal=smoothstep(.003,.034,min(edge.x,edge.y));
+                        float perimeter=min(edge.x,edge.y);
+                        float width=length(fwidth(i.uv));
+                        float seal=smoothstep(.004,.021+width*.22,perimeter);
+                        float spacer=(1-smoothstep(.001,.005+width*.34,abs(perimeter-.018)))/(1+width*89);
                         float overhang=smoothstep(.68,.99,i.uv.y);
                         float3 inside=i.tint*float3(1.25,.87,.72)*(1-.49*overhang);
                         // Blue solar-control glass reflects bright sky even under the canopy.
                         reflected*=float3(.795,.989,1.133);
-                        float f=.364+.636*pow(fresnel,5);
-                        float slat=frac(i.world.y*4.3);
-                        float blind=(1-smoothstep(.06,.21,slat))*saturate(1-4.3*fwidth(i.world.y));
+                        float f=lerp(.424+.072*weather.y+.54*(i.tint.g-.27),1,pow(fresnel,5));
+                        float slat=abs(frac(i.world.y*4.3+.5)-.5);
+                        float blind=(1-smoothstep(.023,.115,slat))*saturate(1-5.7*fwidth(i.world.y));
                         inside+=float3(.22,.19,.125)*blind*smoothstep(.203,.34,i.tint.g);
                         col=sqrt(lerp(inside*inside,reflected*reflected,f));
-                        col*=lerp(.64,1,seal)*(1-.19*overhang);
+                        col+=sunHighlight(n,v,l,.124,.05)*(1-.96*weather.x)*(1-.88*_SapporoTime.z);
+                        col*=lerp(.48,1,seal)*(1-.22*overhang);
+                        col+=float3(.132,.159,.168)*spacer;
                         col+=drops.z*float3(.55,.64,.69)-drops.y;
                         if(weather.z>0)
                         {

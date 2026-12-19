@@ -46,7 +46,7 @@ Shader "Course/SapporoStudy"
                 o.col=v.color;
                 return o;
             }
-            float shade(float3 w)
+            float shade(float3 w,float fade)
             {
                 float2 p=project(w);
                 float occ=0;
@@ -58,7 +58,7 @@ Shader "Course/SapporoStudy"
                     float h=tex2Dlod(_Shade,float4(p+float2(i,j)*stride*_Shade_TexelSize.xy,0,0)).r;
                     occ+=smoothstep(.026,.095,h-w.y);
                 }
-                return 1-occ/9;
+                return 1-occ/9*(1-fade*smoothstep(.09,.85,gap));
             }
             float noise2(float2 q)
             {
@@ -86,8 +86,9 @@ Shader "Course/SapporoStudy"
                 return (.14*mid+.078*side)*smoothstep(.01,.14,uv.y)*(1-smoothstep(.72,1,uv.y));
             }
             // Paired bricks in alternating directions with a recessed mortar line.
-            float3 paving(float2 pos,inout float3 n)
+            float3 paving(float2 pos,inout float3 n,out float channel)
             {
+                channel=0;
                 float2 p=pos*2.74;
                 float px=max(.001,length(fwidth(p)));
                 float weather=tex2D(_Albedo,pos*.36).g-.39;
@@ -111,11 +112,13 @@ Shader "Course/SapporoStudy"
                 {
                     // Preserve bevels up close and filter the mortar at grazing angles.
                     float2 grit=tex2D(_Bump,pos*1.43).xy*2-1;
-                    n=normalize(n+float3(grit.x,0,grit.y)*.31*saturate(1-px));
+                    float2 tilt=float2(hue-.5,noise2(block)-.5)*.038;
+                    n=normalize(n+float3(grit.x,0,grit.y)*.31*saturate(1-px)+float3(tilt.x,0,tilt.y)*saturate(1-px*2));
                     float joints=1-smoothstep(.005,.019+.46*px,joint);
                     seam=joints/(1+px*11);
+                    channel=saturate(.78*seam+.26*(.5-hue)-1.42*fine)*saturate(1-px);
                     clay*=lerp(float3(.86,.84,.82),float3(1.04,1.08,1.12),hue);
-                    clay*=.98+.061*(noise2(block)-.5);
+                    clay*=.98+.061*(noise2(block)-.5)-.083*seam;
                     grain=1+clamp(1.12*weather+1.76*fine,-.24,.24);
                 }
                 return grain*lerp(.94,lerp(clay,float3(.57,.60,.61),seam),saturate(1-px*1.65));
@@ -123,7 +126,7 @@ Shader "Course/SapporoStudy"
             float4 frag(Data i):SV_Target
             {
                 float3 V=normalize(_WorldSpaceCameraPos-i.w);
-                float3 L=normalize(float3(-.62,1,-.44));
+                float3 L=courseSun();
                 float3 N=normalize(i.n);
                 if(_Kind>=12) N=normalize(cross(ddy(i.w),ddx(i.w)));
                 if(dot(N,V)<0) N=-N;
@@ -185,7 +188,8 @@ Shader "Course/SapporoStudy"
                     else if(color.b>color.r*1.12 && color.g>color.r && axis.y<.2)
                     {
                         float3 ray=reflect(-V,N);
-                        color=lerp(color,float3(.47,.64,.72),.16+.48*saturate(ray.y*1.9));
+                        float3 glass=_SapporoNatural>.5?surfaceSky(ray,_SapporoWeather.x):float3(.47,.64,.72);
+                        color=lerp(color,glass,.16+.48*saturate(ray.y*1.9));
                         color*=.81+.19*smoothstep(-.02,.06,ray.y);
                         rough=.32;
                     }
@@ -193,9 +197,10 @@ Shader "Course/SapporoStudy"
                         color*=.49+1.25*tex.g;
                     else color*=.94+.16*tex.g;
                 }
+                float channel=0;
                 if(_Kind==9 || _Kind==11)
                 {
-                    color*=paving(i.w.xz,N);
+                    color*=paving(i.w.xz,N,channel);
                     if(_Kind==11)
                     {
                         float2 edge=_Center.zw-abs(i.w.xz-_Center.xy);
@@ -203,7 +208,17 @@ Shader "Course/SapporoStudy"
                     }
                 }
                 if(_Kind==10)
+                {
                     color*=1+clamp((tex2D(_Albedo,(i.w.xz+i.w.y)*1.6).g-.39)*.9,-.17,.17);
+                    if(_SapporoNatural>.5)
+                    {
+                        float2 plane=abs(N.y)>.69?i.w.xz:(abs(N.x)>.69?i.w.zy:i.w.xy);
+                        float grit=tex2D(_Albedo,plane*3.8).g-.39;
+                        color*=1+clamp(grit*1.27,-.14,.16);
+                        rough=clamp(.77+grit,.6,.94);
+                    }
+                }
+                float metal=0;
                 if(_SapporoNatural>.5 && _Kind==8)
                 {
                     // The tubes and slats use metre-scale UVs. Fade grain before it shimmers.
@@ -214,7 +229,7 @@ Shader "Course/SapporoStudy"
                     {
                         // White coping, enamel braces and bare fasteners share one draw.
                         float white=smoothstep(.83,.96,color.r);
-                        float metal=(1-white)*smoothstep(.35,.61,color.r);
+                        metal=(1-white)*smoothstep(.35,.61,color.r);
                         float wear=(softNoise(uv*float2(17,5))-.5)*(1-smoothstep(.016,.055,pixel));
                         float grit=softNoise(uv*float2(196,21));
                         float scratch=smoothstep(.78,.935,grit)*(1-smoothstep(.001,.006,pixel));
@@ -232,8 +247,30 @@ Shader "Course/SapporoStudy"
                         float ring=sin(phase)*saturate(1-pixel*62);
                         color*=float3(.88,.89,.93)*(1+.097*ring+.087*powder);
                     }
+                    else if(i.w.z>140 && abs(N.y)<.25 && rough>.61)
+                    {
+                        // Annex walls and their inset blue panes are batched together.
+                        float2 face=abs(N.z)>.7?i.w.xy:i.w.zy;
+                        if(color.b>1.52*color.r && color.b>color.g && color.r>.22)
+                        {
+                            float3 ray=reflect(-V,N);
+                            float rim=pow(1-saturate(dot(N,V)),5);
+                            float3 skyline=lerp(float3(.18,.235,.25),surfaceSky(ray,_SapporoWeather.x),
+                                                smoothstep(-.09,.14,ray.y));
+                            color=lerp(color,skyline,.44+.42*rim);
+                            rough=.23;
+                        }
+                        else if(color.r>.55 && abs(color.b-color.r)<.11)
+                        {
+                            float2 d=abs(frac(face/float2(3.12,1.97)+.5)-.5)*float2(3.12,1.97);
+                            float size=length(fwidth(face));
+                            float gap=(1-smoothstep(.007,.018+.41*size,min(d.x,d.y)))/(1+size*22);
+                            color*=1-.21*gap+.046*powder+.056*(softNoise(face*float2(4,.63))-.5);
+                            rough=.84;
+                        }
+                    }
                 }
-                float exposure=shade(i.w);
+                float exposure=shade(i.w,retireNoonShadow(L));
                 float sun=exposure*_Sun;
                 float nl=saturate(dot(N,L));
                 if(_Kind==5 || _Kind==6 || (_Kind==13 && i.col.a<.999)) nl=.47+.53*abs(dot(N,L));
@@ -271,13 +308,13 @@ Shader "Course/SapporoStudy"
                 if(weather.y>0 || weather.z>0)
                 {
                     opening=skyOpening(i.w);
-                    rough=lerp(rough,max(.26,rough*.68),opening*weather.y);
+                    rough=lerp(rough,max(.26,rough*(.68-.36*channel)),opening*weather.y);
                 }
-                float3 H=normalize(V+L);
+                float3 H=(V+L)*rsqrt(max(.000001,dot(V+L,V+L)));
                 float nv=max(.03,dot(N,V)), nh=saturate(dot(N,H));
                 float r2=pow(rough,4), d=nh*nh*(r2-1)+1;
                 float k=(rough+1)*(rough+1)/8;
-                float F=.04+.96*pow(1-saturate(dot(V,H)),5);
+                float F=lerp(.04+.32*metal,1,pow(1-saturate(dot(V,H)),5));
                 float spec=F*r2/(4*d*d*(nv*(1-k)+k)*(nl*(1-k)+k));
                 float3 sky=lerp(float3(.19,.159,.116),float3(.247,.278,.334),.5+.5*N.y);
                 // Move light from the directional lobe to the whole sky under cloud.
@@ -310,8 +347,10 @@ Shader "Course/SapporoStudy"
                     float3 env=lerp(float3(.071,.153,.076),float3(.259,.49,.84),smoothstep(-.18,.14,y));
                     if(_SapporoNatural>.5)
                     {
-                        float silk=.044+(.91-.74*rough)*pow(1-saturate(nv),5);
-                        env+=.43*exp(-abs(y)*(11-10*rough));
+                        float3 reflected=surfaceSky(reflect(-V,N),weather.x);
+                        env=lerp(float3(.071,.153,.076),reflected*reflected,smoothstep(-.18,.14,y));
+                        float silk=lerp(.042+.28*metal,1-.59*rough,pow(1-saturate(nv),5));
+                        env+=.31*exp(-abs(y)*(13-10*rough))*(1-.77*_SapporoTime.z);
                         rgb=lerp(rgb,env*(.58+.42*sun),silk);
                     }
                     else
@@ -336,8 +375,8 @@ Shader "Course/SapporoStudy"
                         float pool=0;
                         if(pavingStone)
                         {
-                            float basin=softNoise(p*.66)+.41*patch;
-                            pool=smoothstep(.52,.86,basin)*smoothstep(.88,1,up)*opening;
+                            float basin=softNoise(p*.66)+.41*patch+.26*channel;
+                            pool=smoothstep(.43,.79,basin)*smoothstep(.88,1,up)*opening;
                         }
                         display=rainFilm(display,N,V,wet,pool,i.w.xz);
                     }
@@ -370,12 +409,13 @@ Shader "Course/SapporoStudy"
             CGPROGRAM
             #pragma vertex depthVert
             #pragma fragment depthFrag
+            float2 _SunSlope;
             struct ShadowVertex { float4 pos:SV_POSITION; float h:TEXCOORD0; };
             ShadowVertex depthVert(float4 vertex:POSITION)
             {
                 ShadowVertex o;
                 float3 w=mul(unity_ObjectToWorld,vertex).xyz;
-                o.pos=float4(project(w)*2-1,.5,1);
+                o.pos=float4((project(w)+_SunSlope*w.y/_Span)*2-1,.5,1);
                 #if UNITY_UV_STARTS_AT_TOP
                     o.pos.y=-o.pos.y;
                 #endif

@@ -93,7 +93,8 @@ Shader "Course/SapporoGround"
                             float cut=nap(across);
                             float2 along=float2(-radial.y,radial.x)/max(.1,across);
                             float2 lean=p.xz-anchor;
-                            float facing=dot(lean,float2(-.816,-.579))*rsqrt(max(1e-6,dot(lean,lean)));
+                            float2 heading=courseSun().xz;
+                            float facing=dot(lean,heading)*rsqrt(max(1e-8,dot(lean,lean)*dot(heading,heading)));
                             p.xz+=lean*(.17+.37*(1-t)+.23*smoothstep(2,9,length(delta)));
                             p.xz+=p.y*(along*cut*.18+float2(gust*.73+.11*seed,.025*wind.y)*t);
                             p.y*=(1-.29*_Fill+.12*seed)*clamp(1+vigour*1.8,.81,1.14);
@@ -130,12 +131,13 @@ Shader "Course/SapporoGround"
                 o.pos=UnityObjectToClipPos(float4(p,1));
                 return o;
             }
-            float visibility(float3 w)
+            float visibility(float3 w,float fade)
             {
                 float2 q=w.xz+w.y*float2(.62,.44);
                 float2 uv=(q-_Eye.xy)/96;
                 float blend=smoothstep(.34,.49,max(abs(uv.x),abs(uv.y)));
-                float farOcc=smoothstep(.19,.48,tex2Dlod(_Shade,float4((q+float2(60,32))/1024+.5,0,0)).r-w.y);
+                float gap=tex2Dlod(_Shade,float4((q+float2(60,32))/1024+.5,0,0)).r-w.y;
+                float farOcc=smoothstep(.19,.48,gap)*(1-fade*smoothstep(.19,1.2,gap));
                 float occ=0;
                 if(blend<1)
                 {
@@ -143,7 +145,7 @@ Shader "Course/SapporoGround"
                     [unroll] for(int b=-1;b<=1;b++)
                     {
                         float h=tex2Dlod(_Near,float4(.5+uv+float2(a,b)/2048,0,0)).r;
-                        occ+=smoothstep(.047,.155,h-w.y);
+                        occ+=smoothstep(.047,.155,h-w.y)*(1-fade*smoothstep(.096,.72,h-w.y));
                     }
                 }
                 return 1-lerp(occ/9,farOcc,blend)*.55*_Sun;
@@ -154,7 +156,8 @@ Shader "Course/SapporoGround"
                 // Perspective interpolation can leave an integer ID one ULP off.
                 float k=round(i.kind);
                 float dist=length(_WorldSpaceCameraPos-i.world);
-                float lit=visibility(i.world);
+                float3 sun=courseSun();
+                float lit=visibility(i.world,retireNoonShadow(sun));
                 float3 weather=courseWeather();
                 // The shadow atlas still supplies contact detail under grass,
                 // but the DXR pass already shades the direct sun.
@@ -167,9 +170,10 @@ Shader "Course/SapporoGround"
                     if(_Summer>.5 && _SapporoNatural>.5)
                     {
                         float3 view=normalize(_WorldSpaceCameraPos-i.world);
-                        float back=pow(saturate(dot(view,normalize(float3(.62,-1,.44)))),3);
+                        float back=pow(saturate(dot(view,-sun)),3);
                         float tip=smoothstep(.57,1,i.verge);
-                        i.tint+=tip*float3(.06,.047,.017)*(.45+back)*_Sun*(1-.8*weather.x);
+                        float fibre=smoothstep(.08,.84,i.verge)*back*(1-.85*_SapporoTime.z);
+                        i.tint+=(tip*float3(.038,.033,.015)+fibre*float3(.165,.126,.043))*_Sun*(1-.8*weather.x);
                     }
                     return float4(i.tint*light,1);
                 }
@@ -213,7 +217,7 @@ Shader "Course/SapporoGround"
                             col=lerp(float3(.188,.37,.157),float3(.514,.592,.252),straw);
                             float3 relief=normalize(float3(bump.x*.58,max(.45,bump.z),bump.y*.58));
                             wetSlope=relief.xz;
-                            float diffuse=dot(relief,normalize(float3(-.62,1,-.44)));
+                            float diffuse=dot(relief,sun)-sun.y;
                             float3 mottling=.93*(turf-float3(.431,.378,.243))+.73*(clumps-.38);
                             // Opposite passes lean in opposite directions. The stripes reverse
                             // as the viewer moves to the other end of the straight.
@@ -222,8 +226,11 @@ Shader "Course/SapporoGround"
                             float cut=nap(axis+.045*variation);
                             float mow=cut*(.056+.089*dot(view,along))*(k==1?1:.42)*(1-smoothstep(.45,1.8,pixel));
                             float pile=tex2D(_Bump,rotated*1.62).x-.5;
-                            float sheen=dot(view,view)*(.021+.067*pile);
-                            col*=max(.4,1+mottling+.63*pile+.38*(diffuse-.79)+mow+.033*gust+sheen);
+                            float back=pow(saturate(dot(-view,sun.xz)),4);
+                            float sheen=dot(view,view)*(.021+.067*pile)+back*(.087+.047*cut)*(1-weather.x);
+                            // Keep the average brightness independent of solar elevation.
+                            // Only the surface relief and the direction of the nap respond here.
+                            col*=max(.4,1+mottling+.63*pile+.43*diffuse+mow+.033*gust+sheen);
                             col*=lerp(.84,1,smoothstep(2,9,dist));
                         }
                         else
@@ -272,10 +279,10 @@ Shader "Course/SapporoGround"
                         float3 relief=normalize(float3(tilt.x,1,tilt.y));
                         wetSlope=relief.xz;
                         rutDepth=rut;
-                        float diffuse=dot(relief,normalize(float3(-.62,1,-.44)));
+                        float diffuse=dot(relief,sun)-sun.y;
                         float3 earth=lerp(soil,layer,.36)*float3(1.34,1.28,1.22);
                         earth*=1+.056*lip-.149*rut+.048*sin(phase)*teeth;
-                        col=earth*(1+.79*(diffuse-.79)+1.34*grain+.088*drift);
+                        col=earth*max(.29,1+.79*diffuse+1.34*grain+.088*drift);
                         alpha=.97;
                     }
                     else if(_Summer>.5) col=lerp(col,col*float3(1.15,1.038,.94),.86);
