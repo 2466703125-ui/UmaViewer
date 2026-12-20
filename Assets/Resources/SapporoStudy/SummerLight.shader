@@ -24,6 +24,8 @@ Shader "Course/SapporoSummerLight"
             #include "WeatherSurface.hlsl"
             #include "ForecastSky.hlsl"
             #include "TrackLighting.hlsl"
+            #include "WalkerProjection.hlsl"
+            sampler2D _WalkerMask;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             float3 _Right,_Up,_Forward;
             struct Data {float4 pos:SV_POSITION; float4 screen:TEXCOORD0; float3 ray:TEXCOORD1;};
@@ -42,7 +44,7 @@ Shader "Course/SapporoSummerLight"
                 float2 uv=float2(atan2(dir.x,dir.z)*.15915494+.5+(_SapporoNatural>.5?0:_Time.y*.00028),
                     asin(max(.001,dir.y))*.63661977);
                 float3 clouds=tex2Dlod(_Sky,float4(uv,0,0)).rgb;
-                if(_SapporoNatural>.5) clouds=forecastSky(dir,clouds);
+                if(_SapporoNatural>.5) clouds=forecastSky(dir,clouds,_WorldSpaceCameraPos);
                 return clouds;
             }
             float depthAt(float2 uv)
@@ -99,7 +101,8 @@ Shader "Course/SapporoSummerLight"
                 if(dot(normal,dir)>0) normal=-normal;
                 float footprint=length(abs(dx.xz)+abs(dy.xz));
                 float gateGlow=0;
-                [branch] if(_SapporoWeather.y>.001)
+                float water=courseWetness();
+                [branch] if(water>.001)
                     base=puddleColor(base,w,dir,normal,z,footprint,gateGlow);
                 float3 col=pow(max(0,base),2.2);
                 float3 times=_SapporoTime.xyz;
@@ -120,12 +123,32 @@ Shader "Course/SapporoSummerLight"
                 diffuse*=1-times.x*float3(.172,.245,.259)-times.y*float3(.391,.543,.576)-
                     night*float3(.953,.927,.862);
                 light=lerp(light,diffuse,.91*weather.x);
+                // Clouds attenuate daylight on the track and stand before
+                // adding local emitters. Existing occlusion softens the effect.
+                float shadow=cloudShadow(w,range);
+                light*=1-shadow*(.054+.277*sun)*float3(1.10,1,.83);
                 float mirror=smoothstep(.25,.88,radiance.a);
                 // A still exposure separates sky light and local emitters at
                 // each hit. Only the tour buffer needs the time tint here.
                 float3 energy=skyEnergy(times);
                 float3 indirect=_ExposureLighting>.5 ? radiance.rgb : energy*radiance.rgb;
-                if(_SapporoTime.w>.001) light+=venueLight(w,dir,weather.y)*_SapporoTime.w;
+                if(_SapporoTime.w>.001) light+=venueLight(w,dir,water)*_SapporoTime.w;
+                float3 local=w-_WalkerOrigin.xyz;
+                [branch] if(_WalkerOrigin.w>.5 && abs(local.y)<.38 && dot(local.xz,local.xz)<49)
+                {
+                    // Receiver and skinned caster use the same sun projection.
+                    // Fade the contact component out on rises, steps and shoes.
+                    float2 p=walkerUV(w);
+                    float2 stepUV=float2(.0034,.0017);
+                    float silhouette=.25*(tex2Dlod(_WalkerMask,float4(p+stepUV,0,0)).r+
+                                          tex2Dlod(_WalkerMask,float4(p-stepUV,0,0)).r+
+                                          tex2Dlod(_WalkerMask,float4(p+stepUV.yx*float2(-1,1),0,0)).r+
+                                          tex2Dlod(_WalkerMask,float4(p-stepUV.yx*float2(-1,1),0,0)).r);
+                    float ground=1-smoothstep(.09,.38,abs(local.y));
+                    float contactShade=.38*exp2(-9*dot(local,local));
+                    float caster=silhouette*(.56-.38*weather.x)*(1-.7*night)*lerp(.48,1,sun);
+                    light*=1-ground*max(contactShade,caster);
+                }
                 col*=light+(1.14-.69*weather.x)*indirect*(1-mirror);
                 float3 reflected=indirect*float3(.61,.76,.91)*(1-.32*weather.x);
                 float paneAngle=1-saturate(abs(dot(dir,normal)));

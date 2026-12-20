@@ -43,7 +43,8 @@ Shader "Course/SapporoGround"
             }
             float breeze(float2 p)
             {
-                return SimplexNoise(p*float2(.155,.306)-float2(.62,.13)*courseSeconds());
+                float2 uv=_SapporoNatural>.5?gustCoordinates(p):p*float2(.155,.306)-float2(.62,.13)*courseSeconds();
+                return SimplexNoise(uv);
             }
             // Match the mower's direction on both the straights and the bends.
             float2 courseOffset(float2 p)
@@ -107,7 +108,8 @@ Shader "Course/SapporoGround"
                             return o;
                         }
                         float wave=breeze(anchor);
-                        float3 wind=SimplexNoiseGrad(anchor*.914-float2(courseSeconds()*1.41,.19));
+                        float2 drift=natural ? courseDrift()*2.16 : float2(courseSeconds()*1.41,.19);
+                        float3 wind=SimplexNoiseGrad(anchor*.914-drift);
                         float gust=.283+.4*wave+.127*wind.z;
                         float t=saturate(p.y*17);
                         if(natural)
@@ -125,7 +127,10 @@ Shader "Course/SapporoGround"
                             float weight=1-.17*weather.y-.48*weather.z;
                             // A gust bends the whole tuft. The shorter leaves stay stiffer,
                             // and the random flex and crosswind are fixed at the root.
-                            float2 windLean=float2(.86*gust+.041*wind.x,.119*wind.z+.034*wind.y);
+                            float2 axis=courseWindDirection();
+                            float2 windLean=axis*clamp(.35+.36*wave+.09*wind.z,.024,.69);
+                            windLean+=float2(-axis.y,axis.x)*(.106*wind.z+.024*dot(wind.xy,axis));
+                            windLean*=_SapporoWind.z;
                             float flex=(.93+.53*seed-.27*_Fill)*weight;
                             float mid=smoothstep(2,8,distanceXZ);
                             p.xz+=lean*(.12+.18*(1-t)+.23*mid+.18*seed);
@@ -134,7 +139,7 @@ Shader "Course/SapporoGround"
                             p.y*=1-.16*dot(windLean,windLean)*flex*t;
                             float age=saturate(.32+seed+v.color.r-.54-2.1*vigour);
                             float3 tip=lerp(float3(.328,.593,.219),float3(.724,.704,.337),age);
-                            tip*=.975+.07*wave+.053*wind.z-.059*_Fill+.054*cut;
+                            tip*=.975+(.07*wave+.053*wind.z)*_SapporoWind.z-.059*_Fill+.054*cut;
                             // The exposed tip catches skylight. Soften dark roots as the
                             // geometry thins out, matching the colour of the mown surface.
                             float3 root=lerp(float3(.112,.216,.079),float3(.191,.32,.119),mid);
@@ -277,7 +282,8 @@ Shader "Course/SapporoGround"
                             float cluster=tex2D(_Albedo,tuftUV).g-.378;
                             float straw=saturate(.30+.238*variation+2.4*(clumps.r-clumps.g-.053)-2.1*density-1.72*cluster);
                             col=lerp(float3(.172,.365,.145),float3(.503,.594,.249),straw);
-                            float2 lay=.13*stripe*along+float2(.094,.027)*gust*(1-.49*weather.z);
+                            gust*=_SapporoWind.z;
+                            float2 lay=.13*stripe*along+.143*courseWindDirection()*gust*(1-.49*weather.z);
                             float2 slope=.58*bump.xy+.57*tuft-lay;
                             float3 relief=normalize(float3(slope.x,max(.49,bump.z),slope.y));
                             wetSlope=relief.xz;

@@ -28,20 +28,44 @@ Shader "Course/SapporoSummerTrim"
                 o.n=v.normal;
                 if(_Style==1)
                 {
-                    float s=p.x*3.4-courseSeconds()*4.6+p.y;
-                    p.z+=o.uv.x*(sin(s)*.18+sin(1.48*s)*.054);
-                    p.y+=o.uv.x*(.068*sin(s*.97)-.22);
+                    if(_SapporoNatural>.5)
+                    {
+                        // Pennants are modelled along +X. Recover each fixed hoist
+                        // before rotating the free cloth towards the local wind.
+                        float u=o.uv.x,span=3.42*u;
+                        float2 pole=p.xz-float2(span,0);
+                        float2 axis=courseWindDirection();
+                        float2 side=float2(-axis.y,axis.x);
+                        float gust=courseGust(pole);
+                        float pull=saturate(_SapporoWind.z*(1.05+.68*gust));
+                        float slack=1-pull;
+                        float phase=span*3.21+.73*o.uv.y+pole.x*.24-courseSeconds()*5.27;
+                        float ripple=sin(phase)+.37*sin(phase*1.96+o.uv.y*1.42);
+                        float curl=.16*sin(phase*.49+.16*pole.x)+.23*gust;
+                        float stretch=.94-.32*slack*slack-.047*ripple*ripple*u;
+                        p.xz=pole+axis*(span*stretch)+side*u*(curl+.236*ripple*(.43+.57*pull));
+                        p.y+=u*(.117*sin(phase+.69)+.065*gust-.14-.98*slack*slack-.12*courseWetness());
+                    }
+                    else
+                    {
+                        float s=p.x*3.4-courseSeconds()*4.6+p.y;
+                        p.z+=o.uv.x*(sin(s)*.18+sin(1.48*s)*.054);
+                        p.y+=o.uv.x*(.068*sin(s*.97)-.22);
+                    }
                 }
                 if(_Style==2)
                 {
-                    float a=SimplexNoise(p.xz*.34-courseSeconds()*float2(.51,.18));
                     // Evaluate canopy structure before deflection so the colour follows the leaves.
                     if(_SapporoNatural>.5)
                     {
                         o.canopy=SimplexNoise(p.xz*.69+float2(.42,-.31)*p.y);
-                        p.y+=.017*o.uv.y*sin(p.x*4.65+p.z*7.3+courseSeconds()*3.28);
+                        p+=leafSway(p,o.uv.y);
                     }
-                    p.xz+=float2(.092,.044)*(a+.18*sin(dot(p,float3(3,7,4))+courseSeconds()*3))*saturate(.15*p.y);
+                    else
+                    {
+                        float a=SimplexNoise(p.xz*.34-courseSeconds()*float2(.51,.18));
+                        p.xz+=float2(.092,.044)*(a+.18*sin(dot(p,float3(3,7,4))+courseSeconds()*3))*saturate(.15*p.y);
+                    }
                 }
                 o.world=p;
                 o.pos=UnityObjectToClipPos(float4(p,1));
@@ -170,9 +194,9 @@ Shader "Course/SapporoSummerTrim"
                         bow+=float2(.14,-.062)*(i.tint.g-.27);
                         bow.x+=.0036*sin(i.world.y*3.2+i.tint.g*58);
                         n=normalize(n+float3(bow,0));
-                        if(weather.y>0)
+                        if(_SapporoWeather.y>0)
                         {
-                            drops=glassDrops(i.world.xy)*weather.y*(.47+.53*skyOpening(i.world));
+                            drops=glassDrops(i.world.xy)*_SapporoWeather.y*(.47+.53*skyOpening(i.world));
                             n=normalize(n+float3(drops.xy,0));
                         }
                     }
@@ -182,7 +206,7 @@ Shader "Course/SapporoSummerTrim"
                     float fresnel=1-saturate(dot(n,v));
                     if(_SapporoNatural>.5)
                     {
-                        clouds=forecastSky(ray,clouds);
+                        clouds=forecastSky(ray,clouds,i.world);
                         float3 reflected=lerp(float3(.255,.343,.226),clouds,smoothstep(-.09,.065,ray.y));
                         float2 edge=min(i.uv,1-i.uv);
                         float perimeter=min(edge.x,edge.y);

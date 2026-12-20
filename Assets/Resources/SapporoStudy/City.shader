@@ -13,7 +13,7 @@ Shader "Course/SapporoCity"
             #pragma fragment frag
             #include "UnityCG.cginc"
             #include "Cycle.hlsl"
-            float4 _SapporoWeather;
+            #include "Wind.hlsl"
             sampler2D _Shade;
             struct Data {float4 pos:SV_POSITION;float3 w:TEXCOORD0;float2 kind:TEXCOORD1;float3 tint:COLOR;};
             Data vert(appdata_full v)
@@ -21,6 +21,11 @@ Shader "Course/SapporoCity"
                 Data o;
                 o.pos=UnityObjectToClipPos(v.vertex);
                 o.w=mul(unity_ObjectToWorld,v.vertex).xyz;
+                if(v.texcoord.x==5)
+                {
+                    o.w+=leafSway(o.w,0);
+                    o.pos=mul(UNITY_MATRIX_VP,float4(o.w,1));
+                }
                 o.kind=v.texcoord.xy;
                 o.tint=v.color.rgb;
                 return o;
@@ -55,6 +60,7 @@ Shader "Course/SapporoCity"
             float4 frag(Data i):SV_Target
             {
                 float3 weather=saturate(_SapporoWeather.xyz);
+                weather.y=courseWetness();
                 float2 p=i.w.xz;
                 float2 origin=p+float2(42,80);
                 float3 dpdx=ddx(i.w),dpdy=ddy(i.w);

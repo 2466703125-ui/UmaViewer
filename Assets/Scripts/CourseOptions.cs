@@ -131,6 +131,7 @@ public sealed partial class CourseScene
     void SetStart(bool visible)
     {
         if (CurrentRoute==null) return;
+        StopWalk();
         startVisible = visible;
         if (course) ApplyStart();
         else SwitchTo(selected,weather);
@@ -147,6 +148,7 @@ public sealed partial class CourseScene
     void StartView()
     {
         if (!startObject) return;
+        StopWalk();
         var route = CurrentRoute;
         var bounds = new Bounds(route.startPoint,Vector3.zero);
         foreach (var mesh in startObject.GetComponentsInChildren<MeshRenderer>())
@@ -161,6 +163,7 @@ public sealed partial class CourseScene
 
     void SetGate(int index, bool visible)
     {
+        StopWalk();
         if (gateIndex!=index) routeIndex=-1;
         gateIndex = index;
         gateVisible = visible;
@@ -172,6 +175,7 @@ public sealed partial class CourseScene
 
     void GateView()
     {
+        StopWalk();
         // Longchamp includes the taller race sign behind the finish post.
         bool longchamp = selected=="10201";
         focus = goal + Vector3.up * (longchamp ? 3.1f : 2.1f);

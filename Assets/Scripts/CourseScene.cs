@@ -79,7 +79,8 @@ public sealed partial class CourseScene : MonoBehaviour
         bool panelTest = args.Contains("-panel-test");
         bool qualityCheck=args.Contains("-quality-check");
         bool photoCheck=args.Contains("-photo-check");
-        testing = args.Contains("-course-test") || panelTest || qualityCheck || photoCheck || args.Contains("-measure-quality");
+        bool exploreCheck=args.Contains("-explore-check"), explore=args.Contains("-sapporo-explore");
+        testing = args.Contains("-course-test") || panelTest || qualityCheck || photoCheck || exploreCheck || args.Contains("-measure-quality");
         gates = JsonUtility.FromJson<GateList>(Resources.Load<TextAsset>("CourseGates").text).items;
         panel = new CoursePanel(this);
         UmaAssetManager.OnLoadedBundleClear += ExitCourse;
@@ -89,7 +90,7 @@ public sealed partial class CourseScene : MonoBehaviour
         int liveTest = Array.IndexOf(args, "-live-test");
         bool lightCheck=args.Contains("-day-check");
         bool climateCheck=args.Contains("-weather-check") || lightCheck;
-        natural=climateCheck || qualityCheck || photoCheck || args.Contains("-sapporo-natural") || args.Contains("-natural-check");
+        natural=explore || exploreCheck || climateCheck || qualityCheck || photoCheck || args.Contains("-sapporo-natural") || args.Contains("-natural-check");
         InitializeQuality(args,testing || climateCheck || args.Contains("-natural-check") || args.Contains("-summer-check"));
         if(natural || args.Contains("-sapporo-hd") || args.Contains("-summer-check"))
         {
@@ -111,7 +112,9 @@ public sealed partial class CourseScene : MonoBehaviour
                 {
                     if(natural) WeatherView(0);
                     else SummerView(0);
-                    if(photoCheck) StartCoroutine(CheckPhotos(args));
+                    if(exploreCheck) StartCoroutine(CheckExplore());
+                    else if(explore) StartCoroutine(BeginWalk());
+                    else if(photoCheck) StartCoroutine(CheckPhotos(args));
                     else if(qualityCheck) StartCoroutine(CheckQuality());
                     else if(testing && args.Contains("-measure-quality")) StartCoroutine(MeasureQuality(args));
                 }
@@ -387,6 +390,7 @@ public sealed partial class CourseScene : MonoBehaviour
 
     void Overview()
     {
+        StopWalk();
         focus = center;
         yaw = 180; pitch = 59;
         radius = Mathf.Max(850,1300 / cam.aspect)*viewScale;
@@ -394,12 +398,14 @@ public sealed partial class CourseScene : MonoBehaviour
 
     void Finish()
     {
+        StopWalk();
         focus = goal;
         yaw = 110; pitch = 14; radius = 78;
     }
 
     void Place()
     {
+        if(walking && !NaturalPreview) StopWalk();
         if (NaturalPreview && weather!=0)
         {
             // Entering from a stock rain/snow scene requires removing its
@@ -427,11 +433,13 @@ public sealed partial class CourseScene : MonoBehaviour
             flatsShown=flatsVisible;
         }
         UpdatePhotography();
+        UpdateEnvironment();
     }
 
     void DetailView(int i)
     {
         if (!details) return;
+        StopWalk();
         var view = DetailViews[i];
         (focus,yaw,pitch,radius) = (view.point,view.heading,view.angle,view.distance);
         Place();
@@ -479,6 +487,9 @@ public sealed partial class CourseScene : MonoBehaviour
             ClockInput();
             if(NaturalPreview)
             {
+                if(Input.GetKeyDown(KeyCode.V)) ToggleWalk();
+                if(walking && Input.GetKeyDown(KeyCode.B)) Travel((walkSpot+1)%WalkSpots.Length);
+                if(Input.GetKeyDown(KeyCode.G)) SetWind((windMode+1)%3);
                 if(Input.GetKeyDown(KeyCode.P)) TogglePhoto();
                 if(Input.GetKeyDown(KeyCode.J)) SelectReconstruction((reconstructionMode+1)%4);
                 if(Input.GetKeyDown(KeyCode.F11)) RequestStill();
@@ -550,7 +561,8 @@ public sealed partial class CourseScene : MonoBehaviour
                 }
             }
         }
-        NavigateCourse();
+        if(walking) NavigateWalk();
+        else NavigateCourse();
         Place();
     }
 
@@ -562,6 +574,8 @@ public sealed partial class CourseScene : MonoBehaviour
     }
     void Close()
     {
+        StopWalk();
+        ResetEnvironment();
         EndPhotography();
         materialView=-1;
         meter.Reset();

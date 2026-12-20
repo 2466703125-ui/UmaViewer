@@ -1,0 +1,232 @@
+using System.Collections;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using V=UnityEngine.Vector3;
+
+public sealed partial class CourseScene
+{
+    // Deterministic capture for inspecting gait and camera motion in the
+    // standalone player. Explicit opt-in only, never used for frame timings.
+    IEnumerator ExploreReel(CheckFrames frames,string output)
+    {
+        const int fps=30;
+        int oldRate=Time.captureFramerate,frameIndex=0;
+        string dir=Path.Combine(output,"Frames");
+        Directory.CreateDirectory(dir);
+        Time.captureFramerate=fps;
+        try
+        {
+            for(int sequence=0;sequence<5;sequence++)
+            {
+                if(sequence==4) RoadView();
+                else Travel(sequence);
+                SwitchTo(selected,sequence==3?2:0);
+                ChangeTime(sequence==1?2:sequence==4?3:1);
+                float direction=yaw;
+                int length=sequence==0?150:sequence==1?120:90;
+                for(int f=-55;f<length;f++)
+                {
+                    yield return null;
+                    float u=Mathf.Clamp01(f/(float)(length-1));
+                    float blend=Mathf.SmoothStep(0,1,u);
+                    if(walking)
+                    {
+                        bool running=sequence==1 || (sequence==0 && f>=36);
+                        float arc=sequence==0?23*blend:sequence==1?-48*(1-blend):sequence==2?22*blend:-66*blend;
+                        yaw=direction+arc;
+                        pitch=sequence==1?5:sequence==3?10:8;
+                        walkRadius=sequence==1?3.75f:4.5f;
+                        var d=Quaternion.Euler(0,-arc,0)*V.forward;
+                        Vector2 move=new Vector2(d.x,d.z);
+                        if((sequence==0 && f<4) || (sequence>1 && f<0) || (sequence==3 && f>44))
+                            move=Vector2.zero;
+                        MoveWalk(move,running,1f/fps);
+                    }
+                    else yaw=-64+14*blend;
+                    Place();
+                    frames.Draw();
+                    if(f<0) continue;
+                    var shot=frames.Capture();
+                    File.WriteAllBytes(Path.Combine(dir,$"shot-{frameIndex++:D4}.jpg"),shot.EncodeToJPG(96));
+                    Destroy(shot);
+                }
+            }
+            Debug.Log($"[ExploreCheck] captured {frameIndex} frames at {fps} fps");
+        }
+        finally { Time.captureFramerate=oldRate; }
+    }
+
+    IEnumerator CheckExplore()
+    {
+        QualitySettings.vSyncCount=0;
+        Application.targetFrameRate=-1;
+        yield return new WaitForSecondsRealtime(.6f);
+        int failed=0;
+        void Expect(bool ok,string label)
+        {
+            if(!ok) failed++;
+            Debug.Log($"[ExploreCheck] {(ok?"PASS":"FAIL")} {label}");
+        }
+        var loaded=course;
+        V saved=cam.transform.position;
+        panel.Show();
+        yield return null;
+        panel.Click("Explore");
+        yield return null;
+        panel.Click("Walk");
+        yield return null;
+        Expect(walking && walker!=null && walker.Animated,"walk button + clips");
+        if(!walking || walker==null) { Application.Quit(3); yield break; }
+        using var frames=new CheckFrames(cam,true);
+        string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../Views/Explore8"));
+        Directory.CreateDirectory(dir);
+        void Shot(string name)
+        {
+            frames.Draw();
+            var frame=frames.Capture();
+            File.WriteAllBytes(Path.Combine(dir,name+".png"),frame.EncodeToPNG());
+            Destroy(frame);
+            Debug.Log($"[Explore] {name} eye={cam.transform.position} feet={feet} actor={walker?.Model.transform.position} time={worldSeconds:F2} water={residualWater:F2}");
+        }
+        V start=feet;
+        var wall=surface.Move(start,V.forward*24);
+        var inside=surface.Move(start,V.back*24);
+        var gate=surface.Move(new V(85,0,103),V.forward*30);
+        float boom=surface.CameraDistance(start+V.up,V.down,5);
+        Expect(wall.z>114 && wall.z<115.72f && inside.z>89.74f && inside.z<91,$"rails z={wall.z}/{inside.z}");
+        Expect(gate.z>129,$"passage {gate}");
+        Expect(boom>.4f && boom<1,$"camera clearance {boom}");
+        for(int i=0;i<4;i++)
+        {
+            panel.Click("Travel"+i);
+            yield return null;
+            Expect(walkSpot==i && V.Distance(feet,WalkSpots[i].point)<.4f,$"landing {i} {feet}");
+        }
+        panel.Click("Wind2");
+        yield return null;
+        panel.Click("PauseWorld");
+        yield return null;
+        V car=details.LeadCar;
+        float frozen=worldSeconds;
+        for(int i=0;i<6;i++) { yield return null; Place(); }
+        Expect(pauseWorld && worldSeconds==frozen && car==details.LeadCar && windMode==2,"environment hold");
+        panel.Click("PauseWorld");
+        yield return null;
+        panel.Click("Wind1");
+        yield return null;
+        panel.Click("Travel0");
+        yield return null;
+        Expect(panel.Misses==0,$"UI misses={panel.Misses}");
+        foreach(var canvas in FindObjectsOfType<Canvas>()) canvas.enabled=false;
+        if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-explore-reel")>=0)
+        {
+            yield return ExploreReel(frames,dir);
+            ExitCourse();
+            Application.Quit(failed==0?0:3);
+            yield break;
+        }
+        var ankle=walker.Model.GetComponentsInChildren<Transform>().FirstOrDefault(t=>t.name=="Ankle_L");
+        IEnumerator Advance(int steps,bool run=false,bool move=false)
+        {
+            float low=float.PositiveInfinity,high=float.NegativeInfinity;
+            for(int i=0;i<steps;i++)
+            {
+                yield return null;
+                if(walking) MoveWalk(move?Vector2.up:Vector2.zero,run,1f/60);
+                Place();
+                frames.Draw();
+                if(move && ankle && i>10)
+                {
+                    yield return new WaitForEndOfFrame();
+                    float z=walker.Model.transform.InverseTransformPoint(ankle.position).z;
+                    low=Mathf.Min(low,z);
+                    high=Mathf.Max(high,z);
+                }
+            }
+            if(move && steps>44) Expect(high-low>.22f,$"ankle Z run={run} [{low:F2},{high:F2}]");
+        }
+        yield return Advance(18);
+        Shot("turf");
+        yield return Advance(54,false,true);
+        Expect(feet.x<start.x-1 && walker.Gait>.9f && walker.Gait<1.1f,"walk + blend");
+        Shot("walk");
+        yield return Advance(52,true,true);
+        Expect(feet.x<start.x-5 && walker.Gait>1.9f && course==loaded,"run + blend");
+        Shot("run");
+        float follow=yaw;
+        yaw+=67;
+        MoveWalk(Vector2.zero,false,0);
+        Place();
+        Shot("profile");
+        yaw=follow;
+        Expect(details.CarsOnRoad==110 && details.LeadCar!=car && worldSeconds>frozen,"traffic + clock advance");
+        yaw+=130;
+        yield return Advance(16);
+        Shot("turn");
+        Travel(1);
+        ChangeTime(2);
+        yield return new WaitForSecondsRealtime(1.7f);
+        yield return Advance(34,true,true);
+        Shot("dirt");
+        Travel(2);
+        ChangeTime(1);
+        yield return new WaitForSecondsRealtime(1.7f);
+        yield return Advance(18,false,true);
+        Shot("infield");
+        Travel(3);
+        yaw=-20;
+        SwitchTo(selected,2);
+        yield return new WaitForSecondsRealtime(1.4f);
+        yield return Advance(18);
+        Shot("plaza-rain");
+        SwitchTo(selected,0);
+        yield return new WaitForSecondsRealtime(1.4f);
+        yield return Advance(12);
+        Shot("plaza-drying");
+        Expect(residualWater>.2f && residualWater<1 && Shader.GetGlobalVector(ClimateId).y==0,"drying after rain");
+        if(details.LightPass!=null && !details.LightPass.Failed)
+        {
+            TogglePhoto();
+            yield return new WaitForSecondsRealtime(.5f);
+            yield return Advance(3);
+            frozen=worldSeconds;
+            car=details.LeadCar;
+            var drift=Shader.GetGlobalVector(DriftId);
+            yield return Advance(9);
+            Expect(photoActive && frozen==worldSeconds && car==details.LeadCar && drift==Shader.GetGlobalVector(DriftId),"photo holds weather, cars, wind");
+            TogglePhoto();
+        }
+        V location=feet;
+        var previous=walker.Model;
+        var ui=UmaViewerUI.Instance;
+        var option=ui.CharactersList.content.GetComponentsInChildren<UmaUIContainer>(true).First(x=>x.Id=="1002");
+        option.Button.onClick.Invoke();
+        yield return null;
+        ui.CostumeList.content.GetChild(0).GetComponent<UmaUIContainer>().Button.onClick.Invoke();
+        yield return null;
+        Expect(walking && AttachWalker() && walker.Model!=previous && course==loaded && feet==location,"change character in place");
+        if(walker==null) { Application.Quit(3); yield break; }
+        yield return Advance(15);
+        Shot("plaza");
+        ToggleWalk();
+        var restored=UmaViewerBuilder.Instance.CurrentUMAContainer;
+        Expect(!walking && walker==null && surface==null && cam.transform.position==saved &&
+            restored && restored.UmaAnimator.runtimeAnimatorController && restored.transform.position.sqrMagnitude<.01f,"restore camera + model");
+        RoadView();
+        ChangeTime(3);
+        yield return new WaitForSecondsRealtime(1.7f);
+        yield return Advance(16);
+        Shot("ring-night");
+        ToggleWalk();
+        ToggleDetails();
+        Expect(!walking && surface==null && !worldReady && Shader.GetGlobalVector(WindId)==Vector4.zero &&
+            details.CarsOnRoad==0,"stock restore");
+        ToggleDetails();
+        Expect(details.CarsOnRoad>0 && course==loaded,"reactivate");
+        ExitCourse();
+        Expect(!course && !worldReady && Shader.GetGlobalVector(DriftId)==Vector4.zero,"cleanup");
+        Debug.Log("[ExploreCheck] failed="+failed);
+        Application.Quit(failed==0?0:3);
+    }
+}

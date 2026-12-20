@@ -46,7 +46,9 @@ internal sealed partial class SapporoStudy
             }
             Debug.Log($"[Study] {src.name} replaced triangles={removed}");
             if(removed!=(elm?3504:62*Shelters.Length)) continue;
-            cut.UploadMeshData(true);
+            // Keep these two cut meshes available for the optional walking
+            // colliders. Retain the exact openings used by the terrace.
+            cut.UploadMeshData(false);
             replacements.Add((filter,src,cut));
         }
         if(replacements.Count!=2)

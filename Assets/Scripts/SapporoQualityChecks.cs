@@ -10,6 +10,7 @@ public sealed partial class CourseScene
     IEnumerator MeasureQuality(string[] args)
     {
         bool tour=Array.IndexOf(args,"-quality-tour")>=0;
+        bool walk=Array.IndexOf(args,"-measure-walk")>=0;
         bool rain=Array.IndexOf(args,"-measure-rain")>=0;
         if(rain)
         {
@@ -17,25 +18,36 @@ public sealed partial class CourseScene
             ChangeTime(2);
             MaterialView(0);
         }
+        if(walk)
+        {
+            ToggleWalk();
+            if(!walking) { Application.Quit(3); yield break; }
+        }
         int flag=Array.IndexOf(args,"-measure-quality");
         if(flag+1>=args.Length || !int.TryParse(args[flag+1],out int duration)) duration=12;
         duration=Mathf.Clamp(duration,5,120);
-        float ready=Time.unscaledTime+4;
-        while(Time.unscaledTime<ready)
+        // The first frame can include an entire cold shader compilation.
+        // The weather and daylight transitions run on scaled simulation time.
+        yield return null;
+        float ready=Time.time+4,deadline=Time.realtimeSinceStartup+15;
+        while(Time.time<ready && Time.realtimeSinceStartup<deadline)
         {
             yield return null;
-            if(rain) Place();
+            if(walk) MoveWalk(Vector2.zero,false,Time.deltaTime);
+            Place();
         }
         if(rain && (Shader.GetGlobalVector("_SapporoWeather").y!=1 || Shader.GetGlobalVector("_SapporoTime").y!=1))
         {
-            Debug.LogError("[Measure] Rain or sunset did not settle");
+            Debug.LogError($"[Measure] Weather {Shader.GetGlobalVector(ClimateId)} or sunset {Shader.GetGlobalVector("_SapporoTime")} did not settle");
+            StopWalk();
+            yield return null;
             Application.Quit(3);
             yield break;
         }
         double start=Time.realtimeSinceStartupAsDouble,previous=start;
         var timings=new System.Collections.Generic.List<double>(duration*120);
         var initial=(focus,yaw,pitch,radius);
-        Debug.Log($"[Measure] start {Screen.width}x{Screen.height} {QualityNames[qualityIndex]} tour={tour} rain={rain} limit={Application.targetFrameRate} sync={QualitySettings.vSyncCount}");
+        Debug.Log($"[Measure] start {Screen.width}x{Screen.height} {QualityNames[qualityIndex]} tour={tour} rain={rain} walk={walk} limit={Application.targetFrameRate} sync={QualitySettings.vSyncCount}");
         double now;
         do
         {
@@ -43,20 +55,31 @@ public sealed partial class CourseScene
             now=Time.realtimeSinceStartupAsDouble;
             timings.Add((now-previous)*1000);
             previous=now;
-            if(tour)
+            if(walk)
+            {
+                float t=(float)(now-start)*Mathf.PI*2/duration;
+                yaw=initial.yaw+22*Mathf.Sin(t);
+                MoveWalk(Vector2.up,true,Mathf.Min(.09f,Time.deltaTime));
+            }
+            else if(tour)
             {
                 float t=(float)(now-start)*Mathf.PI*2/duration;
                 yaw=initial.yaw+32*Mathf.Sin(t);
                 pitch=initial.pitch+7*Mathf.Sin(t*2);
                 radius=initial.radius*(.72f+.28f*Mathf.Cos(t));
-                Place();
             }
+            Place();
         } while(now-start<duration);
         timings.Sort();
         double P(float p)=>timings[Mathf.CeilToInt(p*timings.Count)-1];
         var output=details.LightPass?.Output;
         Debug.Log($"[Reconstruction] mode={reconstructionMode} TAA={reconstruction?.Temporal} FSR={reconstruction?.Upscaled}");
         Debug.Log($"[Measure] frames={timings.Count} s={now-start:F3} fps={timings.Count/(now-start):F2} p95={P(.95f):F2} p99={P(.99f):F2} sectors={details.ReducedCitySectors} rays={output?.width}x{output?.height}");
+        if(walk)
+        {
+            StopWalk();
+            yield return null;
+        }
         Application.Quit();
     }
 

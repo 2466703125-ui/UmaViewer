@@ -28,6 +28,7 @@ public sealed partial class CourseScene
 
     void StudyView(int i)
     {
+        StopWalk();
         if(!details) return;
         var v=StudyViews[i];
         (focus,yaw,pitch,radius)=(v.point,v.heading,v.angle,v.distance);

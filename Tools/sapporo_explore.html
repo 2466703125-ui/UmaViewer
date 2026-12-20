@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>札幌赛场 · 自由探索</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--lime:#d4f87f;--quiet:#a2b4af;--line:#31423e}
+body{margin:0;background:#101b19;color:#f4f5ef;font:15px/1.6 "Microsoft YaHei UI",sans-serif}
+main{max-width:1350px;margin:auto;padding:26px clamp(16px,4vw,62px) 42px}
+header,nav,.tools,.index{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:14px}
+small,.time,.number{font:600 12px/1.5 Consolas,monospace;letter-spacing:.08em;color:var(--lime)}
+svg{width:72px;color:var(--lime)}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,3.2vw,45px);letter-spacing:.075em;line-height:1.32}
+h2{font-size:20px}p{color:var(--quiet);font-size:14px}
+.tools{justify-content:space-between;margin:22px 0 18px;flex-wrap:wrap}
+nav{border:1px solid var(--line);border-radius:36px;padding:4px;gap:3px}
+button{font:inherit;font-size:14px;cursor:pointer;border:0;color:#d4ddda;background:none;border-radius:30px;padding:6px 20px}
+button:hover{background:#314039}button[aria-pressed=true]{background:var(--lime);color:#152414;font-weight:bold}
+button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:2px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 228px;gap:24px;align-items:start}
+figure{margin:0;position:relative;aspect-ratio:16/9;background:#080f0d;border-radius:14px;overflow:hidden}
+video,img,#full{display:block;width:100%;height:100%;object-fit:contain}a{color:var(--lime);text-decoration:none}
+[hidden]{display:none!important}
+.index{justify-content:space-between;margin:4px 0 11px}
+#list button{display:flex;align-items:center;text-align:left;border-bottom:1px solid var(--line);width:100%;border-radius:0;padding:13px 9px;gap:14px}
+#list b{font-size:15px}#list p{display:block;font-size:12px;font-weight:400;margin-top:2px}
+#list [aria-current=true]{border-left:3px solid var(--lime);background:#22332a;color:var(--lime);padding-left:6px}
+#list [aria-current=false] .time{color:var(--quiet)}
+.help{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+kbd{padding:3px 8px;color:#e0ebe2;border:1px solid #485952;border-radius:5px;font:600 14px Consolas;box-shadow:0 2px 0 #2d413b;margin-right:6px}
+.help p{margin-top:12px}.note{margin-top:27px;color:var(--quiet);font-size:13px}#download{font-size:13px;display:inline-block;margin-top:16px}
+@media(max-width:860px){.layout{grid-template-columns:1fr;gap:12px}.help{grid-template-columns:1fr 1fr}#list{display:grid;grid-template-columns:1fr 1fr}#list button{padding:9px 7px;gap:7px}#list b{font-size:13px}#list p{display:none}.index{margin:0}.tools{margin:14px 0}main{padding-top:16px}}
+</style>
+<main>
+<header><div class="index" style="margin:0"><svg viewBox="0 0 98 42" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3"><rect x="3" y="3" width="92" height="36" rx="18"/><rect x="11" y="11" width="76" height="20" rx="10"/><path d="M65 2v12"/></g></svg><small>SAPPORO　10001</small></div><small>UMAVIEWER　/　08</small></header>
+<div class="tools"><h1>札幌 · 自由探索</h1><nav><button id="movie" aria-pressed="true">实机视频</button><button id="stills" aria-pressed="false">查看原图</button></nav></div>
+<div class="layout">
+<figure>
+<video controls playsinline preload="metadata" poster="Sapporo-Natural/Views/Explore8/run.png" src="Sapporo-Natural/Views/Explore8/Sapporo8.mp4"></video>
+<a id="full" href="#" target="_blank" rel="noopener" hidden><img id="still" alt=""></a>
+</figure>
+<aside><div class="index"><h2 id="title">沿途看点</h2><small id="count">01 / 05</small></div>
+<div id="list"></div><a id="download" href="Sapporo-Natural/Views/Explore8/Sapporo8.mp4">打开视频　↗</a></aside>
+</div>
+<div class="help">
+<div><kbd>W A S D</kbd><kbd>Shift</kbd><p>随镜头方向行走，按住跑步。</p></div>
+<div><kbd>拖动</kbd><kbd>滚轮</kbd><p>环绕角色观察，调整跟随距离。</p></div>
+<div><kbd>B</kbd><kbd>V</kbd><p>切换落点，或返回自由镜头。</p></div>
+<div><kbd>T</kbd><kbd>0</kbd><kbd>G</kbd><p>依次调节时段、天气和风力。</p></div>
+</div>
+<div class="note">双击同目录的「预览札幌第三人称探索.cmd」进入赛场。可在角色页更换普通角色与服装。<br>画面由本机日服资源渲染，视频按每秒 30 帧固定步长采集，时长 18 秒，无音轨。</div>
+</main>
+<script>
+const $=s=>document.querySelector(s), video=$('video'), root='Sapporo-Natural/Views/Explore8/';
+const stops=[[0,'草地直道','从步行加速到跑步'],[5,'砂地夕照','日落时的方向光与投影'],[9,'内场公园','树荫、草坪和休息亭'],[12,'雨中广场','铺砖倒影与降雨'],[15,'夜间环路','远景车流和灯光']];
+const photos=[['run','草地直道'],['profile','看台侧视'],['dirt','砂地夕照'],['infield','公园步道'],['plaza-rain','雨中广场'],['plaza-drying','雨后广场'],['plaza','原地换人'],['ring-night','夜间环路']];
+let photo=false,index=-1;
+function select(n){
+ if(n===index)return;
+ index=n;
+ const rows=photo?photos:stops;
+ $('#count').textContent=String(n+1).padStart(2,'0')+' / 0'+rows.length;
+ Array.from($('#list').children).forEach((b,i)=>b.setAttribute('aria-current',String(i===n)));
+ if(photo){$('#still').src=$('#full').href=root+rows[n][0]+'.png';$('#still').alt=rows[n][1];}
+}
+function update(){if(!photo)select(stops.reduce((a,r,i)=>video.currentTime>=r[0]?i:a,0))}
+function mode(p){
+ photo=p;index=-1;
+ if(p)video.pause();
+ $('#list').replaceChildren();
+ $('#movie').setAttribute('aria-pressed',String(!p));$('#stills').setAttribute('aria-pressed',String(p));
+ $('#full').hidden=!p;video.hidden=p;$('#download').hidden=p;
+ $('#title').textContent=p?'点击图片放大':'沿途看点';
+ (p?photos:stops).forEach((r,i)=>{
+  const b=document.createElement('button');
+  b.innerHTML='<span class="time">'+(p?'0'+(i+1):'00:'+String(r[0]).padStart(2,'0'))+'</span><div><b>'+r[1]+'</b>'+(p?'':'<p>'+r[2]+'</p>')+'</div>';
+  b.onclick=()=>{select(i);if(!p){video.currentTime=r[0];video.play().catch(()=>{})}};
+  $('#list').append(b)
+ });
+ if(p)select(0);else update();
+}
+$('#movie').onclick=()=>mode(false);$('#stills').onclick=()=>mode(true);video.ontimeupdate=update;mode(false);
+</script>
+</html>

@@ -1,13 +1,14 @@
 #ifndef SAPPORO_WEATHER_SURFACE_INCLUDED
 #define SAPPORO_WEATHER_SURFACE_INCLUDED
 #include "Cycle.hlsl"
+#include "Wind.hlsl"
 
-// Global, not a material property. The clock is shared with precipitation.
-float4 _SapporoWeather; // overcast, rain, snow, seconds
 float courseSeconds() { return _SapporoNatural>.5 ? _SapporoWeather.w : _Time.y; }
+// Surfaces respond to retained water. Falling drops and ring waves use
+// the live rain channel directly so a puddle can go still before it dries.
 float3 courseWeather()
 {
-    return _SapporoNatural>.5 ? saturate(_SapporoWeather.xyz) : 0;
+    return _SapporoNatural>.5 ? saturate(float3(_SapporoWeather.x,courseWetness(),_SapporoWeather.z)) : 0;
 }
 
 // The local atlases retain their noon projection. As the light turns,
@@ -91,7 +92,7 @@ float3 rainRing(float2 p,float footprint)
     float edge=r-.28*age;
     float wave=(1-smoothstep(.003,.067,abs(edge)))*sin(edge*68);
     wave*=smoothstep(.02,.15,age)*(1-smoothstep(.3,.98,age))*(1-smoothstep(.003,.016,footprint));
-    return wave*float3(d/max(.001,r),1);
+    return wave*float3(d/max(.001,r),1)*_SapporoWeather.y;
 }
 
 // A blurred planar approximation for puddles close to the stand. Use the
@@ -123,8 +124,9 @@ float3 standReflection(float3 sky,float2 p,float3 ray,float footprint)
 float3 rainFilm(float3 c,float3 n,float3 view,float wet,float pool,float2 p)
 {
     float footprint=length(fwidth(p));
+    pool=remainingPool(pool);
     float3 wave=0;
-    [branch] if(pool>.01 && footprint<.016) wave=rainRing(p,footprint);
+    [branch] if(pool>.01 && footprint<.016 && _SapporoWeather.y>.001) wave=rainRing(p,footprint);
     float3 surface=normalize(lerp(n,float3(0,1,0),.86*pool)+float3(wave.x,0,wave.y)*.085);
     float3 ray=reflect(-view,surface);
     float3 sky=lerp(float3(.18,.216,.203),surfaceSky(ray,_SapporoWeather.x),smoothstep(-.19,.17,ray.y));
@@ -136,6 +138,8 @@ float3 rainFilm(float3 c,float3 n,float3 view,float wet,float pool,float2 p)
     float meniscus=pool*(1-pool)*4;
     float3 rain=sqrt(lerp(damp*damp,sky*sky,film))+.119*wave.z*pool;
     rain*=1-.105*meniscus*(1-smoothstep(.03,.13,footprint));
-    return lerp(c,rain,saturate(wet)*_SapporoWeather.y);
+    float water=courseWetness();
+    float retained=water*lerp(.63+.37*water,1,pool);
+    return lerp(c,rain,saturate(wet)*retained);
 }
 #endif

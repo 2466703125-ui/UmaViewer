@@ -26,6 +26,7 @@ public sealed partial class CourseScene
 
     void WeatherView(int i)
     {
+        StopWalk();
         var v=WeatherViews[i];
         (focus,yaw,pitch,radius)=(v.point,v.heading,v.angle,v.distance);
         Place();
@@ -40,6 +41,7 @@ public sealed partial class CourseScene
     int materialView=-1;
     void MaterialView(int index)
     {
+        StopWalk();
         var v=MaterialViews[index];
         (focus,yaw,pitch,radius)=(v.point,v.heading,v.angle,v.distance);
         materialView=index;

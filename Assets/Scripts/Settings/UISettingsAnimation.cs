@@ -18,6 +18,7 @@ public class UISettingsAnimation : MonoBehaviour
 
     internal void UpdateAnimationInfo(UmaContainerCharacter umaContainer)
     {
+        if (!umaContainer.UmaAnimator || !umaContainer.UmaAnimator.runtimeAnimatorController) return;
         if (umaContainer.OverrideController["clip_2"].name != "clip_2")
         {
             bool isLoop = umaContainer.OverrideController["clip_2"].name.Contains("_loop");

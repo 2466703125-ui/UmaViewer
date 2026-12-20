@@ -42,6 +42,13 @@ Shader "Course/SapporoStudy"
                 Data o;
                 o.w=mul(unity_ObjectToWorld,v.vertex).xyz;
                 o.pos=UnityObjectToClipPos(v.vertex);
+                if(_SapporoNatural>.5 && (_Kind==5 || _Kind==6 || (_Kind==13 && v.color.a<.999)))
+                {
+                    // Preserve trunks and stone borders. Only individual leaf meshes
+                    // encode a tip distance, while distant crowns bend as one unit.
+                    o.w+=leafSway(o.w,_Kind==5?v.texcoord.y:0);
+                    o.pos=mul(UNITY_MATRIX_VP,float4(o.w,1));
+                }
                 o.n=UnityObjectToWorldNormal(v.normal);
                 o.uv=v.texcoord.xy;
                 o.col=v.color;

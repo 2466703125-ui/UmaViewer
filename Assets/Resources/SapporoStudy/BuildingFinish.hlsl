@@ -46,6 +46,9 @@ float3 roomBehindGlass(float2 p,float2 slope,float aboveSill,float height,float2
 // beads resolve. Positive time moves the beads down the window.
 float3 glassDrops(float2 p)
 {
+    // A shallow wind-driven slant on the long runoff trails. Limit the
+    // offset to the drop's local neighbourhood, even on the upper storeys.
+    p.x+=.018*_SapporoWind.x*_SapporoWind.z*sin(1.22*p.y+.38*p.x);
     float2 pixel=fwidth(p);
     float size=length(pixel);
     float3 wet=0;

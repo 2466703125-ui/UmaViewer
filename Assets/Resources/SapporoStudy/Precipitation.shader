@@ -12,8 +12,8 @@ Shader "Course/SapporoPrecipitation"
             #pragma vertex vert
             #pragma fragment frag
             #include "UnityCG.cginc"
-            float4 _SapporoWeather;
             #include "Cycle.hlsl"
+            #include "Wind.hlsl"
             struct Data {float4 pos:SV_POSITION; float2 corner:TEXCOORD0; float3 kind:TEXCOORD1;};
             Data vert(float4 p:POSITION,float2 uv:TEXCOORD0,float4 c:COLOR)
             {
@@ -21,13 +21,23 @@ Shader "Course/SapporoPrecipitation"
                 float seconds=_SapporoWeather.w;
                 float rain=_SapporoWeather.y;
                 float snow=_SapporoWeather.z;
-                float k=snow/max(.001,rain+snow);
-                float3 wind=lerp(float3(2.62,-14-5*c.x,.87),float3(.66,-.91-.85*c.x,.33),k);
-                float3 offset=wind*seconds;
+                // Mix persistent populations during a change of weather. Varying
+                // terminal speed times elapsed seconds would teleport every drop.
+                float snowShare=snow/max(.001,rain+snow);
+                float k=step(frac(dot(p.xy,float2(71.26,19.51))),snowShare);
+                float fallSpeed=lerp(14+5*c.x,.91+.85*c.x,k);
+                float drag=lerp(3.92,1.19,k)*(.84+.26*c.y);
+                float2 drift=courseDrift()*drag;
+                float3 offset=float3(drift.x,-fallSpeed*seconds,drift.y);
                 float theta=c.y*32+seconds*(.91+.43*p.z);
                 offset.xz+=k*float2(sin(theta),cos(theta*.65))*.64;
                 float3 eye=_WorldSpaceCameraPos;
                 float3 delta=(frac(p.xyz+(offset-eye)/32)-.5)*32;
+                float2 axis=courseWindDirection();
+                float gust=courseGust(eye.xz+delta.xz);
+                delta.xz+=axis*(gust*_SapporoWind.z*lerp(.41,.83,k));
+                float2 flow=axis*(drag*_SapporoWind.z*(1+.58*gust));
+                float3 wind=float3(flow.x,-fallSpeed,flow.y);
                 float3 world=eye+delta;
                 float distance=length(delta);
                 float fade=smoothstep(1.2,3.4,distance)*(1-smoothstep(10,16,distance));

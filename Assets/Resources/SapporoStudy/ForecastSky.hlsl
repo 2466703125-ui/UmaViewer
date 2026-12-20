@@ -7,6 +7,31 @@ float skyMass(float3 p)
 {
     return tex3Dlod(_CloudNoise,float4(p/64,0)).r;
 }
+// Intersect both view and sunlight rays with the same moving layer. The
+// broad two octaves cast soft shadows. Small wisps are visible only in air.
+float3 cloudPosition(float3 origin,float3 ray)
+{
+    float height=max(32,458-origin.y);
+    float2 hit=origin.xz+ray.xz*(height/max(.092,ray.y));
+    return float3((hit-9.7*courseDrift())*float2(.0061,.0086),3.1);
+}
+float3 upperLayer(float3 p)
+{
+    return p*2.11+float3(-.007*courseDrift(),1.2+.002*_SapporoWeather.w);
+}
+float broadCloud(float3 p,float3 q)
+{
+    return .51*skyMass(p)+.26*skyMass(q);
+}
+float cloudShadow(float3 world,float range)
+{
+    if(_SapporoTime.z>.99 || range>1600 || world.y>458) return 0;
+    float3 p=cloudPosition(world,courseSun());
+    float mass=broadCloud(p,upperLayer(p))/.77;
+    float cover=_SapporoWeather.x;
+    float density=smoothstep(.448-.12*cover,.711-.107*cover,mass);
+    return density*(1-.76*cover)*(1-_SapporoTime.z)*(1-smoothstep(980,1600,range));
+}
 // Stereographic projection keeps the sky continuous through north and the zenith.
 float nightStars(float3 dir)
 {
@@ -66,15 +91,13 @@ float3 solarSky(float3 dir,float3 clouds,float3 noon,float blue,float cover,floa
     }
     return saturate(result);
 }
-float3 forecastSky(float3 dir,float3 day)
+float3 forecastSky(float3 dir,float3 day,float3 origin)
 {
     float3 weather=_SapporoWeather.xyz;
     float h=saturate(dir.y);
-    float2 plane=dir.xz/(.115+h);
-    float t=_SapporoWeather.w;
-    float3 p=float3(plane*float2(1.45,2.2)-float2(.012,.003)*t,3.1);
-    float3 q=p*2.11+float3(.007*t,-.005*t,1.2);
-    float cloud=.51*skyMass(p)+.26*skyMass(q)+.135*skyMass(q*2.32)+
+    float3 p=cloudPosition(origin,dir);
+    float3 q=upperLayer(p);
+    float cloud=broadCloud(p,q)+.135*skyMass(q*2.32)+
         .063*skyMass(4.45*q)+.032*skyMass(10.3*q);
     float facing=saturate(dot(dir,courseSun()));
     float gap=(1-smoothstep(.33,.67,cloud))*.68+.32*day.r;
@@ -88,7 +111,11 @@ float3 forecastSky(float3 dir,float3 day)
     sky=lerp(sky,rim,horizon*.78);
     float blue=smoothstep(.012,.208,day.b-day.r);
     float3 clear=day*lerp(float3(.999,.996,.991),float3(.603,.847,1.074),blue);
-    clear=lerp(clear,float3(.98,.973,.935),smoothstep(.52,.79,cloud)*(.036+.183*blue));
+    // Keep the photographed horizon still and light the windward cumulus rim.
+    float billow=smoothstep(.457,.693,cloud)*(1-.76*horizon);
+    float3 vapour=lerp(float3(.98,.973,.935),float3(.709,.768,.852),smoothstep(.55,.77,cloud));
+    clear=lerp(clear,vapour,billow*(.19+.39*blue));
+    blue*=1-.49*billow;
     float cover=smoothstep(.0,1,weather.x);
     return solarSky(dir,day,lerp(clear,sky,cover),blue,cover,gap);
 }

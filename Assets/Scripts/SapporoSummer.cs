@@ -19,6 +19,7 @@ public sealed partial class CourseScene
 
     void SummerView(int i)
     {
+        StopWalk();
         var v=SummerViews[i];
         (focus,yaw,pitch,radius)=(v.point,v.heading,v.angle,v.distance);
         Place();

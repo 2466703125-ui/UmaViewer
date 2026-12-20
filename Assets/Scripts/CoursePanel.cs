@@ -23,7 +23,7 @@ public sealed partial class CourseScene
         readonly Color chosen = new Color32(215,246,170,255);
         readonly Color pale = new Color32(225,232,245,255);
         bool folded;
-        enum Page { Main, Tracks, Gates, Routes, Quality, Photo }
+        enum Page { Main, Tracks, Gates, Routes, Quality, Photo, Explore }
         Page page;
         int start;
         public int Misses { get; private set; }
@@ -139,7 +139,7 @@ public sealed partial class CourseScene
                 child.gameObject.SetActive(false);
                 Destroy(child.gameObject);
             }
-            if ((page==Page.Quality || page==Page.Photo) && !scene.NaturalPreview) page=Page.Main;
+            if ((page==Page.Quality || page==Page.Photo || page==Page.Explore) && !scene.NaturalPreview) page=Page.Main;
             int height = folded ? 50 : page == Page.Main ? 505 : 532;
             if (!folded && page==Page.Main && scene.details) height+=49;
             if (!folded && page==Page.Main && scene.NaturalPreview) height+=86;
@@ -159,6 +159,7 @@ public sealed partial class CourseScene
             if (folded) return;
             if (page == Page.Quality) { QualityPage(); return; }
             if (page == Page.Photo) { PhotoPage(); return; }
+            if (page == Page.Explore) { ExplorePage(); return; }
             if (page != Page.Main) { Options(); return; }
 
             var tracks = Courses.Keys.OrderBy(x=>x).ToArray();
@@ -174,7 +175,8 @@ public sealed partial class CourseScene
             Label("›",272,92,44,48,32,muted);
             Label("天气",16,150,100,32,19,muted,true,true);
             if (scene.NaturalPreview)
-                Label(UiLocale.Chinese?"按 0 切换天气":"0  /  Cycle weather",134,150,182,32,16,muted);
+                Button("Explore",UiLocale.Chinese?"自由探索   V  ›":"Explore   V  ›",166,148,152,35,
+                    ()=>{page=Page.Explore;Refresh();},scene.walking?chosen:pale,18);
             for (int i=0;i<4;i++)
             {
                 int n=i;

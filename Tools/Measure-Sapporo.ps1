@@ -7,6 +7,7 @@ param(
     [ValidateRange(0,3)][int]$Reconstruction=0,
     [string]$PresentMon,
     [switch]$Tour,
+    [switch]$Walk,
     [switch]$Rain
 )
 # The Unity counter is self-contained. An optional PresentMon executable can
@@ -14,7 +15,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $Player = (Resolve-Path -LiteralPath $Player).Path
 if ($PresentMon) { $PresentMon = (Resolve-Path -LiteralPath $PresentMon).Path }
-if (($Tour -or $Rain) -and $Quality -eq 'baseline') { throw 'The old player has no automatic tour or rain benchmark' }
+if (($Tour -or $Rain -or $Walk) -and $Quality -eq 'baseline') { throw 'The old player has no automatic tour, walk or rain benchmark' }
+if ($Tour -and $Walk) { throw 'Select a single camera for the benchmark' }
 $dir = (New-Item -ItemType Directory -Path $OutputDir -Force).FullName
 $log = Join-Path $dir 'player.log'
 $csv = Join-Path $dir 'frames.csv'
@@ -38,6 +40,7 @@ public static class SapporoWindow {
 $flags = "-popupwindow -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 -resource-server $Server -sapporo-natural -course-test -logFile `"$log`""
 if ($Quality -ne 'baseline') { $flags += " -sapporo-quality $Quality -measure-quality $Seconds -sapporo-aa $Reconstruction" }
 if ($Tour) { $flags += ' -quality-tour' }
+if ($Walk) { $flags += ' -measure-walk' }
 if ($Rain) { $flags += ' -measure-rain' }
 $playerProcess=Start-Process -FilePath "$Player\UmaViewer.exe" -WorkingDirectory $Player -ArgumentList $flags -PassThru -WindowStyle Normal
 try {
@@ -47,8 +50,15 @@ try {
         $playerProcess.Refresh()
         if ($playerProcess.HasExited -or $timer.Elapsed.TotalSeconds -gt 35) { throw "Startup failed. See $log" }
     } until ((Test-Path $log) -and (Select-String -Path $log -Pattern '\[City\] buildings=' -Quiet))
-    Start-Sleep -Seconds 3
+    if ($Walk) {
+        do {
+            Start-Sleep -Milliseconds 150
+            $playerProcess.Refresh()
+            if ($playerProcess.HasExited -or $timer.Elapsed.TotalSeconds -gt 55) { throw "Exploration warm-up failed. See $log" }
+        } until (Select-String -LiteralPath $log -Pattern '\[Measure\] start ' -Quiet)
+    } else { Start-Sleep -Seconds 3 }
     $playerProcess.Refresh()
+    if ($playerProcess.HasExited) { throw "Player exited before window measurement. See $log" }
     $size = [SapporoWindow]::Size($playerProcess.MainWindowHandle)
     "$Server $Quality $size pid=$($playerProcess.Id)" | Tee-Object -FilePath "$dir\window.txt"
     if ($size -ne '2560x1440') { throw 'Unexpected client area' }
@@ -86,7 +96,7 @@ function Measure-FrameIntervals($values) {
     [pscustomobject]@{ frames=$times.Count; seconds=[math]::Round($sum/1000,2); fps=[math]::Round(1000*$times.Count/$sum,2); p95_ms=$times[[math]::Ceiling($times.Count*.95)-1]; p99_ms=$times[[math]::Ceiling($times.Count*.99)-1] }
 }
 [pscustomobject]@{
-    server=$Server; quality=$Quality; window=$size; tour=$Tour.IsPresent; rain=$Rain.IsPresent
+    server=$Server; quality=$Quality; window=$size; tour=$Tour.IsPresent; rain=$Rain.IsPresent; walk=$Walk.IsPresent
     presents=Measure-FrameIntervals $rows.MsBetweenPresents
     displayed=Measure-FrameIntervals ($rows | Where-Object { $_.Dropped -eq '0' } | ForEach-Object { $_.MsBetweenDisplayChange })
 } | ConvertTo-Json | Tee-Object -FilePath "$dir\result.json"

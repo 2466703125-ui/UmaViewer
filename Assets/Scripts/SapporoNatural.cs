@@ -249,6 +249,7 @@ public sealed partial class CourseScene
         if(!testing && NaturalPreview) DrawPhotography();
         if(details && statsVisible) meter.Draw(details);
         if(!details || testing || Time.unscaledTime>=modeExpires) return;
+        if(walking && (photoArmed || exportPending)) return;
         if(courseStatus==null) courseStatus=new GUIStyle(GUI.skin.box) {
             font=UiLocale.FontFor(LabelWeight.Medium),fontSize=15,alignment=TextAnchor.MiddleCenter
         };
@@ -266,7 +267,10 @@ public sealed partial class CourseScene
                 $"T   {(timeLapse?"Time lapse":DayLabel(period))}     /     0   {ForecastNames[DisplayWeather]}     /     F4   DXR {status}";
         }
         if(NaturalPreview) text+=(UiLocale.Chinese?"     /     F1   画质":"     /     F1   Quality");
-        GUI.Box(new Rect(Screen.width*.5f-251,Screen.height-67,502,35),text,courseStatus);
+        if(walking) text=UiLocale.Chinese?
+            "WASD 移动    Shift 跑步    拖动环视    滚轮远近    B 换地点    V 退出":
+            "WASD Move    Shift Run    Drag Orbit    Scroll Zoom    B Travel    V Exit";
+        GUI.Box(new Rect(Screen.width*.5f-274,Screen.height-67,548,35),text,courseStatus);
     }
 }
 
