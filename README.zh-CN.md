@@ -100,6 +100,7 @@
 | 0 或 Shift + 0 | 正向或反向切换天气，自动循环时也可使用 |
 | Ctrl + Alt + 1 至 9 | 依次查看看台全景、远山、街区、终点直道、屋盖、主楼背面、东配楼、入口树列、跑道近景 |
 | 7、9、6 | 查看主看台、入口玻璃、护栏与草叶 |
+| M 或 Shift + M | 正向或反向切换入口广场、看台玻璃、砂地直道和草地护栏四个近景，保留天气与时段 |
 | Alt + Shift + 2 至 6 | 依次查看全场、弯道、对面直道、起跑引道和内场 |
 | F1 | 打开札幌画质面板，再按一次返回赛场选择 |
 | F2 | 在画面上方显示或隐藏帧率、平均帧耗时、P95 帧耗时和实际光追分辨率 |
@@ -121,6 +122,16 @@
 主画面由 URP 绘制。自定义渲染通道使用 Unity 的 [RayTracingShader](https://docs.unity3d.com/2022.3/Documentation/ScriptReference/Experimental.Rendering.RayTracingShader.html) 从相机深度还原表面位置。光追缓冲区宽高按画质档位缩放。全场日光阴影距相机 940 至 1,350 米逐渐淡出。环境遮蔽和一次漫反射间接光在 145 至 270 米间淡出。二次交点按顶点色、材质色或地表类型估计反照率，并单独检查能否照到太阳。主看台的玻璃反射静态场景，射线未命中时保留天空反射。
 
 静止时逐像素累积，32 帧后使用指数平滑。镜头移动时按上一帧的相机矩阵重投影，只复用深度相符的漫反射样本，玻璃倒影随视角重新计算。快速跳转机位会清空历史。加速结构收录整圈赛道、地面、看台和内场的主要静态网格。草叶、树梢和旗帜的逐帧风动以及角色动画不更新光追几何。当前不包含多次反弹路径追踪。
+
+#### 札幌材质与光影
+
+在写实预览中按 M 到入口广场，按 0 两次切到雨天，再按 T 看黄昏和夜晚。入口石砖的深浅、磨损和积水按场地坐标固定。檐灯光斑按灯具位置投影，近处用屏幕深度检查树干、花池和座椅的遮挡。画面外的物体无法参与屏幕空间反射，远处及画面边缘会逐渐过渡到天空与建筑的近似倒影。积水反射作用于入口两处铺地和榆树露台外侧的铺砖。砂地按车辙、颗粒和含水量表现湿润度。
+
+第二个近景可查看窗框、雨痕和室内视差。窗后空间、隔断和百叶由着色器模拟。第三、第四个近景可对比湿砂、拉丝金属、护栏涂层、背光草叶和阵风。接触阴影利用屏幕深度重建局部表面方向，减少斜坡误暗。
+
+积水反射的步进搜索和边缘淡出改编自 [jiaozi158/UnitySSReflectionURP](https://github.com/jiaozi158/UnitySSReflectionURP/blob/555d94651b8ec61f8795ed5018301989dfef315f/Assets/ScreenSpaceReflection/ScreenSpaceReflection.hlsl)。项目沿用 Unity 2022.3 的 URP 14 前向渲染，仅在原有光照通道采样颜色和深度，无需另装渲染功能。MIT 许可证见 [ScreenSpaceReflection.LICENSE.txt](Assets/ThirdParty/Sapporo/ScreenSpaceReflection.LICENSE.txt)。低档使用近似倒影，中、高、极高档的屏幕空间搜索上限分别为 13、19、24 步，自定义档沿用高档预算。F4 只切换 DXR。
+
+使用 `-day-check -day-shots -material-shots` 生成日照天气组及四个近景，使用 `-natural-check -offscreen-check` 生成写实组。两次输出都在独立播放器的 `Views` 下。用 `python Tools/sapporo_gallery.py --materials <旧版Views> <新版Views> <输出.html>` 生成离线对照，旧版需提供同一分辨率的 Day 和 Natural 两组截图。
 
 #### 札幌画质与帧耗时
 
@@ -146,9 +157,11 @@ Windows 可运行 `Tools/Measure-Sapporo.ps1` 对独立测试目录做 2K 窗口
 .\Tools\Measure-Sapporo.ps1 -Player ..\Model-Test -OutputDir ..\Course-Test\run01 -Quality high -Server jp -Seconds 10 -Tour
 ```
 
+加 `-Rain` 可在黄昏降雨的入口广场测量近景，可搭配 `-Tour`。脚本会确认雨量和黄昏光照都已稳定，再开始计时。
+
 #### 构建和回归测试
 
-使用 Unity 编辑器入口 `SapporoBuild.Windows` 构建 Windows 版。它在构建时同时指定 Direct3D 11 与 12，以保留 DXR 着色器，结束后恢复原来的图形 API 设置。测试命令如下。
+使用 Unity 编辑器入口 `SapporoBuild.Windows` 构建 Windows 版。它在构建时同时指定 Direct3D 11 与 12，以保留 DXR 着色器，结束后恢复原来的图形 API 设置，并将札幌使用的第三方着色器许可复制到播放器的 Notices 目录。
 
 ```text
 UmaViewer.exe -force-d3d12 -resource-server jp -natural-check

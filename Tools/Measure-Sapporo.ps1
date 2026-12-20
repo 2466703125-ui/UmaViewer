@@ -5,14 +5,15 @@ param(
     [ValidateSet('baseline','low','medium','high','ultra')][string]$Quality='high',
     [ValidateRange(5,120)][int]$Seconds=12,
     [string]$PresentMon,
-    [switch]$Tour
+    [switch]$Tour,
+    [switch]$Rain
 )
 # The Unity counter is self-contained. An optional PresentMon executable can
 # record DXGI submissions for the same process when ETW access is available.
 $ErrorActionPreference = 'Stop'
 $Player = (Resolve-Path -LiteralPath $Player).Path
 if ($PresentMon) { $PresentMon = (Resolve-Path -LiteralPath $PresentMon).Path }
-if ($Tour -and $Quality -eq 'baseline') { throw 'The old player has no automatic tour' }
+if (($Tour -or $Rain) -and $Quality -eq 'baseline') { throw 'The old player has no automatic tour or rain benchmark' }
 $dir = (New-Item -ItemType Directory -Path $OutputDir -Force).FullName
 $log = Join-Path $dir 'player.log'
 $csv = Join-Path $dir 'frames.csv'
@@ -36,6 +37,7 @@ public static class SapporoWindow {
 $flags = "-popupwindow -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 -resource-server $Server -sapporo-natural -course-test -logFile `"$log`""
 if ($Quality -ne 'baseline') { $flags += " -sapporo-quality $Quality -measure-quality $Seconds" }
 if ($Tour) { $flags += ' -quality-tour' }
+if ($Rain) { $flags += ' -measure-rain' }
 $playerProcess=Start-Process -FilePath "$Player\UmaViewer.exe" -WorkingDirectory $Player -ArgumentList $flags -PassThru -WindowStyle Normal
 try {
     $timer=[Diagnostics.Stopwatch]::StartNew()
@@ -83,7 +85,7 @@ function Measure-FrameIntervals($values) {
     [pscustomobject]@{ frames=$times.Count; seconds=[math]::Round($sum/1000,2); fps=[math]::Round(1000*$times.Count/$sum,2); p95_ms=$times[[math]::Ceiling($times.Count*.95)-1]; p99_ms=$times[[math]::Ceiling($times.Count*.99)-1] }
 }
 [pscustomobject]@{
-    server=$Server; quality=$Quality; window=$size; tour=$Tour.IsPresent
+    server=$Server; quality=$Quality; window=$size; tour=$Tour.IsPresent; rain=$Rain.IsPresent
     presents=Measure-FrameIntervals $rows.MsBetweenPresents
     displayed=Measure-FrameIntervals ($rows | Where-Object { $_.Dropped -eq '0' } | ForEach-Object { $_.MsBetweenDisplayChange })
 } | ConvertTo-Json | Tee-Object -FilePath "$dir\result.json"

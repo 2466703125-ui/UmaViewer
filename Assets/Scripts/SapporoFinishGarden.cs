@@ -482,6 +482,9 @@ internal sealed partial class SapporoStudy
         // fence07/08 bound the access lane. Stay on the concourse side of both.
         field.SetVector("_Plaza",Aprons[0]);
         field.SetVector("_East",Aprons[1]);
+        air.SetVector("_Plaza",Aprons[0]);
+        air.SetVector("_East",Aprons[1]);
+        air.SetVector("_Terrace",TerracePad);
         foreach(var pad in Aprons)
         {
             Slab(pad.x,.003f,pad.y,pad.z*2,.03f,pad.w*2,0xbaa795);

@@ -16,6 +16,7 @@ Shader "Course/SapporoSummerTrim"
             sampler2D _Sky;
             float _Style,_SapporoNatural;
             #include "WeatherSurface.hlsl"
+            #include "BuildingFinish.hlsl"
             #include "ForecastSky.hlsl"
             struct Data {float4 pos:SV_POSITION;float3 world:TEXCOORD0;float2 uv:TEXCOORD1;float3 n:TEXCOORD2;float canopy:TEXCOORD3;float3 tint:COLOR;};
             Data vert(appdata_full v)
@@ -57,22 +58,6 @@ Shader "Course/SapporoSummerTrim"
                 q+=dot(q,q.yzx+19.19);
                 return frac((q.x+q.y)*q.z)-.5;
             }
-            // The windows face -Z. Keep droplets in facade metres so a wider
-            // pane has more beads, not larger ones. The tail is above the bead.
-            float3 glassDrops(float2 p)
-            {
-                float fade=1-smoothstep(.0018,.009,length(fwidth(p)));
-                float2 q=p*float2(29,6.4);
-                float3 column=dropSeed(float2(floor(q.x),91));
-                q.y+=column.y+_SapporoWeather.w*(.31+1.07*column.x);
-                float3 seed=dropSeed(floor(q));
-                float2 d=frac(q)-.5;
-                d.x-=.61*(seed.x-.5)+.046*sin(p.y*39+column.z*11);
-                float2 bulb=d*float2(1,2.74);
-                float drop=1-smoothstep(.041,.085+.043*seed.y,length(bulb));
-                float trail=(1-smoothstep(.014,.048,abs(d.x)))*saturate(d.y*17)*(1-smoothstep(.1,.48,d.y));
-                return float3(bulb*drop,.29*drop+.16*trail)*fade;
-            }
             // GGX with Schlick Fresnel and a wider lobe on unresolved edges.
             float sunHighlight(float3 n,float3 v,float3 light,float rough,float f0)
             {
@@ -101,28 +86,48 @@ Shader "Course/SapporoSummerTrim"
                     // vertical water staining on the precast cantilevers.
                     float coarse=SimplexNoise(plane*1.6);
                     float stain=SimplexNoise(plane*float2(5.2,.58));
+                    float2 grain=SimplexNoiseGrad(plane*14.2).xy*(1-smoothstep(.009,.057,size));
                     float pores=aggregate(floor(plane*92))*saturate(1-62*size);
                     // Nine formwork panels in each 11.17 m bay. Recessed edges
                     // pick up the low sun on one side and shade the other.
                     float u=frac((plane.x+48.81)*(9/11.17)+.5)-.5;
                     float seam=abs(u);
-                    float joint=(1-smoothstep(.004,.013+size*.43,seam))/(1+size*17);
+                    float joint=trimStrip(seam,.009,fwidth(plane.x)*(9/11.17)+.008);
                     float lip=sign(u)*(1-smoothstep(.008,.029,seam))*saturate(1-size*23);
                     float3 across=axis.x>.72?float3(0,0,1):float3(1,0,0);
-                    n=normalize(n-across*lip*.23);
+                    float3 along=axis.y>.72?float3(0,0,1):float3(0,1,0);
+                    n=normalize(n-across*lip*.23+.012*(across*grain.x+along*grain.y));
                     float2 tie=float2(seam-.136,frac(plane.y*1.35)-.5);
                     float recess=(1-smoothstep(.011,.02+.35*size,length(tie)))*saturate(1-size*23);
-                    base*=.98+.057*coarse+.047*stain+.24*pores-.32*joint-.31*recess*(1-axis.y);
-                    rough=clamp(.84+.095*coarse+.08*pores,.66,.96);
+                    // Slab UVs start at .04, with two metres per UV. Dirt accumulates
+                    // at the base of risers while exposed nosings wear pale.
+                    float edge=2*(i.uv.y-.04);
+                    float foot=(1-smoothstep(0,.15,edge))*(1-axis.y);
+                    float nose=trimStrip(edge,.026,fwidth(edge)+.017)*saturate(n.y);
+                    float runoff=smoothstep(.15,.79,stain+.18*coarse)*(1-axis.y);
+                    float board=aggregate(float2(floor((plane.x+48.81)*(9/11.17)),floor(i.world.y/6+.5)));
+                    base*=.992+.069*coarse+.074*board+.24*pores-.37*joint-.31*recess*(1-axis.y)+.108*nose;
+                    base*=1-float3(.105,.117,.128)*runoff-.209*foot;
+                    rough=clamp(.83+.095*coarse+.08*pores-.13*nose+.089*joint,.63,.96);
                 }
                 if(_Style==5)
                 {
-                    float brush=aggregate(floor(plane*float2(8,356)))*saturate(1-size*228);
-                    rough=.295+.084*brush;
+                    // Vertical extrusions have a different grain direction
+                    // from the sill flashing. Preserve the dark rubber reveals.
+                    float bay=abs(frac((i.world.x+48.81)/2.234+.5)-.5)*2.234;
+                    bool upright=bay<.098 && axis.y<.25;
+                    float brush=brushedAlloy(upright?plane:plane.yx,upright?fwidth(plane):fwidth(plane.yx));
+                    float bright=smoothstep(.29,.72,base.g);
+                    float edge=trimStrip(2*(i.uv.y-.04),.009,2*fwidth(i.uv.y)+.008);
+                    float bevel=trimStrip(bay-.027,.007,fwidth(i.world.x)+.008);
+                    float wear=bright*(upright?bevel:edge);
+                    rough=clamp(.43-.13*bright+.119*brush-.068*wear,.22,.52);
                     float3 refl=reflect(-v,n);
                     float3 env=lerp(float3(.25,.319,.23),surfaceSky(refl,weather.x),smoothstep(-.16,.23,refl.y));
+                    env+=.22*exp2(-abs(refl.y)*11)*(1-.73*_SapporoTime.z);
                     float rim=pow(1-saturate(dot(n,v)),4);
-                    base=lerp(base*(1+.078*brush),env,.122+.47*rim);
+                    base=lerp(base*(1+.15*brush),env,.073+.23*bright+.37*rim);
+                    base+=wear*(.19+.34*rim)*(1-.59*weather.x);
                 }
                 if(_Style==6) rough=.49;
                 float diffuse=saturate(dot(n,sun));
@@ -185,13 +190,18 @@ Shader "Course/SapporoSummerTrim"
                         float seal=smoothstep(.004,.021+width*.22,perimeter);
                         float spacer=(1-smoothstep(.001,.005+width*.34,abs(perimeter-.018)))/(1+width*89);
                         float overhang=smoothstep(.68,.99,i.uv.y);
-                        float3 inside=i.tint*float3(1.25,.87,.72)*(1-.49*overhang);
+                        // The entrance and office panes have different heights.
+                        // Recover metres per unit UV on each planar quad.
+                        float height=fwidth(i.world.y)/max(1e-6,fwidth(i.uv.y));
+                        float2 slope=-v.xy/max(.12,abs(v.z));
+                        float2 bay=float2(-48.81,11.17);
+                        if(i.world.y<6 && i.world.x>85 && i.world.z<161) bay=float2(86.22,7.18);
+                        if(abs(i.world.z-154.29)<.1) bay=float2(85.23,6.89);
+                        float3 inside=roomBehindGlass(i.world.xy,slope,i.uv.y*height,height,bay,
+                            i.tint*float3(1.39,1.04,.9))*(1-.39*overhang);
                         // Blue solar-control glass reflects bright sky even under the canopy.
                         reflected*=float3(.795,.989,1.133);
-                        float f=lerp(.424+.072*weather.y+.54*(i.tint.g-.27),1,pow(fresnel,5));
-                        float slat=abs(frac(i.world.y*4.3+.5)-.5);
-                        float blind=(1-smoothstep(.023,.115,slat))*saturate(1-5.7*fwidth(i.world.y));
-                        inside+=float3(.22,.19,.125)*blind*smoothstep(.203,.34,i.tint.g);
+                        float f=lerp(.368+.072*weather.y+.83*(i.tint.g-.27),1,pow(fresnel,5));
                         col=sqrt(lerp(inside*inside,reflected*reflected,f));
                         col+=sunHighlight(n,v,l,.124,.05)*(1-.96*weather.x)*(1-.88*_SapporoTime.z);
                         col*=lerp(.48,1,seal)*(1-.22*overhang);

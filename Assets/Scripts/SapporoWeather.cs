@@ -31,6 +31,56 @@ public sealed partial class CourseScene
         Place();
     }
 
+    static readonly (string name,V point,float heading,float angle,float distance)[] MaterialViews={
+        ("plaza",new V(100.1f,1.08f,135.3f),-18,4,7.15f),
+        ("glass",new V(40,23.72f,156.71f),-41,-3,6.3f),
+        ("sand",new V(68,.15f,76),-84,13,3.9f),
+        ("track",new V(63,.79f,89.73f),-62,8,3.3f)
+    };
+    int materialView=-1;
+    void MaterialView(int index)
+    {
+        var v=MaterialViews[index];
+        (focus,yaw,pitch,radius)=(v.point,v.heading,v.angle,v.distance);
+        materialView=index;
+        Place();
+    }
+
+    // Optional close-ups, leaving the original day/weather camera matrix intact.
+    IEnumerator MaterialShots(CheckFrames frames)
+    {
+        var dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../Views/Materials"));
+        Directory.CreateDirectory(dir);
+        for(int i=0;i<MaterialViews.Length;i++)
+        {
+            MaterialView(i);
+            string subject=MaterialViews[i].name;
+            foreach(var state in new (int hour,int weather)[]{(1,0),(2,0),(1,2),(3,2)})
+            {
+                ChangeTime(state.hour);
+                SwitchTo("10001",state.weather);
+                for(int f=0;f<36;f++) { yield return null; frames.Draw(); }
+                yield return new WaitForEndOfFrame();
+                string label=subject+"-"+ForecastNames[state.weather].ToLowerInvariant()+"-"+TimesEn[state.hour].ToLowerInvariant();
+                var shot=frames.Capture();
+                File.WriteAllBytes(Path.Combine(dir,label+".png"),shot.EncodeToPNG());
+                Destroy(shot);
+                if(subject=="plaza" && state.weather==2)
+                {
+                    // Compare just the screen reflection path with the analytic
+                    // fallback, keeping grass, city, weather and DXR unchanged.
+                    details.ApplyQuality(cam.transform.position,EffectiveQuality,0);
+                    frames.Draw();
+                    var fallback=frames.Capture();
+                    File.WriteAllBytes(Path.Combine(dir,label+"-fallback.png"),fallback.EncodeToPNG());
+                    Destroy(fallback);
+                    Place();
+                }
+            }
+        }
+        Debug.Log("[MaterialCheck] captured 16 details and 2 reflection controls");
+    }
+
     // A hidden Windows player may never present a frame. Render the actual
     // course camera (including its URP passes) into an explicit colour target.
     sealed class CheckFrames : System.IDisposable
@@ -189,6 +239,12 @@ public sealed partial class CourseScene
                 File.WriteAllBytes(Path.Combine(dir,name+".png"),shot.EncodeToPNG());
                 Destroy(shot);
             }
+        }
+        if(day && System.Array.IndexOf(args,"-material-shots")>=0)
+        {
+            yield return MaterialShots(frames);
+            Expect(course==loaded && details.LightPass==pass && details.RayActive==dxr,"surface cameras");
+            SwitchTo("10001",3);
         }
         bool Cleared()=>Shader.GetGlobalVector("_SapporoWeather")==Vector4.zero && !details.ClimateActive &&
             Shader.GetGlobalVector("_SapporoTime")==Vector4.zero && Shader.GetGlobalVector(SapporoStudy.SunId)==Vector4.zero;

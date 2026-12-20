@@ -35,6 +35,7 @@ Shader "Course/SapporoStudy"
             float4 _Paint,_Shade_TexelSize;
             float _Kind,_Sun,_Summer,_SapporoNatural;
             #include "WeatherSurface.hlsl"
+            #include "BuildingFinish.hlsl"
             struct Data {float4 pos:SV_POSITION; float3 w:TEXCOORD0; float3 n:TEXCOORD1; float2 uv:TEXCOORD2; float4 col:COLOR;};
             Data vert(appdata_full v)
             {
@@ -60,18 +61,27 @@ Shader "Course/SapporoStudy"
                 }
                 return 1-occ/9*(1-fade*smoothstep(.09,.85,gap));
             }
-            float noise2(float2 q)
+            // Only the two pads from PlantPlaza. The noon depth atlas sees
+            // tree crowns and cannot resolve the contact under their wells.
+            float plazaContact(float2 p)
             {
-                float3 r=frac(q.xyx*float3(.1031,.1030,.0973));
-                r+=dot(r,r.yzx+33.33);
-                return frac((r.x+r.y)*r.z);
-            }
-            float softNoise(float2 p)
-            {
-                float2 k=floor(p),f=frac(p);
-                f=f*f*(3-2*f);
-                return lerp(lerp(noise2(k),noise2(k+float2(1,0)),f.x),
-                            lerp(noise2(k+float2(0,1)),noise2(k+1),f.x),f.y);
+                bool east=p.x>116;
+                float tree;
+                if(east)
+                    tree=min(distance(p,float2(124,137)),min(distance(p,float2(131,136)),distance(p,float2(137,136))));
+                else
+                    tree=min(min(distance(p,float2(92,135)),distance(p,float2(101,138))),
+                             min(distance(p,float2(104,131)),distance(p,float2(110,136))));
+                float2 delta=p-(east?float2(130,140.55):float2(98.6,128));
+                float stepX=east?6.5:7.6;
+                delta.x-=clamp(round(delta.x/stepX),-1,1)*stepX;
+                float bed=length(max(0,abs(delta)-float2(2.99,.99)));
+                float seat=east?clamp(round((p.x-122)/8),0,2)*8+122:(p.x<99?92:106);
+                float leg=length(max(0,float2(abs(abs(p.x-seat)-.96)-.073,abs(p.y-138.76)-.26)));
+                float lamp=east?121+8*clamp(round((p.x-121)/8),0,2):88+7.6*clamp(round((p.x-88)/7.6),0,3);
+                float post=distance(p,float2(lamp,east?134.44:126.45));
+                float d=min(min(tree-1.08,bed),min(leg,post-.16));
+                return .64+.23*smoothstep(0,.104,d)+.13*smoothstep(0,.47,d);
             }
             // Leaf UVs run up the raised midrib from 0 to 1, with signed width.
             // Filter side veins independently of the broader central vein.
@@ -108,20 +118,28 @@ Shader "Course/SapporoStudy"
                 float3 clay=lerp(float3(.78,.78,.74),float3(1.14,1.12,1.13),hue);
                 clay+=float3(.04,-.021,-.068)*(noise2(block*.66)-.5);
                 float grain=1+clamp(1.55*weather+1.35*fine,-.28,.27);
+                float3 grout=float3(.57,.60,.61);
+                float detail=saturate(1-px*1.65);
                 if(_SapporoNatural>.5)
                 {
                     // Preserve bevels up close and filter the mortar at grazing angles.
                     float2 grit=tex2D(_Bump,pos*1.43).xy*2-1;
                     float2 tilt=float2(hue-.5,noise2(block)-.5)*.038;
                     n=normalize(n+float3(grit.x,0,grit.y)*.31*saturate(1-px)+float3(tilt.x,0,tilt.y)*saturate(1-px*2));
-                    float joints=1-smoothstep(.005,.019+.46*px,joint);
-                    seam=joints/(1+px*11);
+                    float2 pixel=fwidth(p);
+                    if(flip) pixel=pixel.yx;
+                    float2 sides=float2(trimStrip(d.x,.011,pixel.x+.008),trimStrip(d.y,.011,pixel.y+.008));
+                    seam=max(sides.x,sides.y);
                     channel=saturate(.78*seam+.26*(.5-hue)-1.42*fine)*saturate(1-px);
                     clay*=lerp(float3(.86,.84,.82),float3(1.04,1.08,1.12),hue);
-                    clay*=.98+.061*(noise2(block)-.5)-.083*seam;
+                    float border=(1-smoothstep(.012,.058,joint))*(1-smoothstep(.04,.21,px));
+                    float polish=border*smoothstep(-.03,.12,fine);
+                    clay*=.983+.069*(noise2(block)-.5)-.13*border+.26*polish;
                     grain=1+clamp(1.12*weather+1.76*fine,-.24,.24);
+                    grout=float3(.457,.446,.418)*(1+.28*weather+.39*fine);
+                    detail=1-smoothstep(.23,.68,px);
                 }
-                return grain*lerp(.94,lerp(clay,float3(.57,.60,.61),seam),saturate(1-px*1.65));
+                return grain*lerp(.94,lerp(clay,grout,seam),detail);
             }
             float4 frag(Data i):SV_Target
             {
@@ -201,6 +219,8 @@ Shader "Course/SapporoStudy"
                 if(_Kind==9 || _Kind==11)
                 {
                     color*=paving(i.w.xz,N,channel);
+                    if(_SapporoNatural>.5)
+                        rough=clamp(rough-.154+.27*channel+.42*(color.g-.62),.58,.97);
                     if(_Kind==11)
                     {
                         float2 edge=_Center.zw-abs(i.w.xz-_Center.xy);
@@ -212,13 +232,19 @@ Shader "Course/SapporoStudy"
                     color*=1+clamp((tex2D(_Albedo,(i.w.xz+i.w.y)*1.6).g-.39)*.9,-.17,.17);
                     if(_SapporoNatural>.5)
                     {
-                        float2 plane=abs(N.y)>.69?i.w.xz:(abs(N.x)>.69?i.w.zy:i.w.xy);
+                        // Tube UVs run around the plinth and up from its base.
+                        bool plinth=_Paint.a>.98;
+                        float2 plane=abs(N.y)>.69?i.w.xz:(plinth?i.uv:abs(N.x)>.69?i.w.zy:i.w.xy);
                         float grit=tex2D(_Albedo,plane*3.8).g-.39;
-                        color*=1+clamp(grit*1.27,-.14,.16);
-                        rough=clamp(.77+grit,.6,.94);
+                        float stain=softNoise(plane*float2(8,1.5));
+                        float foot=1-smoothstep(.0,.214,i.w.y-(plinth?.51:.02)+.092*(stain-.5));
+                        float skirt=1-smoothstep(.005,.07,abs(i.w.y-1.3));
+                        color*=1+clamp(grit*1.27,-.14,.16)+.092*(stain-.5)-.236*foot-(plinth?.109*skirt:0);
+                        rough=clamp(.77+grit+.14*foot,.6,.94);
                     }
                 }
                 float metal=0;
+                bool glazed=false;
                 if(_SapporoNatural>.5 && _Kind==8)
                 {
                     // The tubes and slats use metre-scale UVs. Fade grain before it shimmers.
@@ -228,18 +254,34 @@ Shader "Course/SapporoStudy"
                     if(_Summer>.5)
                     {
                         // White coping, enamel braces and bare fasteners share one draw.
-                        float white=smoothstep(.83,.96,color.r);
-                        metal=(1-white)*smoothstep(.35,.61,color.r);
+                        float white=smoothstep(.90,.95,color.r);
+                        metal=(1-white)*smoothstep(.28,.48,color.r);
+                        // Tube caps have a constant UV. Project their finish in
+                        // world space so bolt heads still receive the grain.
+                        float2 cap=abs(N.y)>.69?i.w.xz:(abs(N.x)>.69?i.w.zy:i.w.xy);
+                        if(pixel<.00001) uv=cap;
+                        float2 footprint=fwidth(uv);
+                        pixel=length(footprint);
+                        float brush=brushedAlloy(uv,footprint);
                         float wear=(softNoise(uv*float2(17,5))-.5)*(1-smoothstep(.016,.055,pixel));
                         float grit=softNoise(uv*float2(196,21));
                         float scratch=smoothstep(.78,.935,grit)*(1-smoothstep(.001,.006,pixel));
+                        // Two offset sets of facets suggest zinc crystals on
+                        // the collars without adding sparkle to the enamel.
+                        float2 zinc=float2(uv.x+.38*uv.y,uv.y-.38*uv.x)*116;
+                        float fleck=noise2(floor(zinc))+.53*noise2(floor(zinc.yx*1.76+2))-.765;
+                        fleck*=metal*(1-smoothstep(.001,.007,pixel));
+                        float scuff=white*smoothstep(.64,.97,N.y)*smoothstep(.14,.39,wear);
                         float foot=1-smoothstep(.018,.37,i.w.y+.078*wear);
-                        float dust=foot*(.23+.17*wear)+.043*white*saturate(-N.y);
-                        color*=lerp(.947,.849,white)*(1+.052*powder+.076*wear-.13*scratch);
+                        float dust=foot*(.23+.17*wear)+.061*white*saturate(-N.y);
+                        color*=lerp(.947,.837,white)*(1+.052*powder+.111*wear-.18*scratch-.083*scuff);
+                        color*=1+.21*fleck+.128*metal*brush;
                         color=lerp(color,float3(.265,.213,.135),dust);
-                        rough=clamp(rough+.032*white-.123*metal+.074*powder+.082*wear+.14*scratch+dust,.29,.76);
+                        rough=clamp(rough-.08*white-.14*metal+.086*brush+.155*fleck+.121*wear+.14*scratch+dust,.24,.76);
                         // Soften distant highlights when the cylinder spans only a few pixels.
+                        float3 dn=fwidth(N);
                         rough=lerp(rough,.64,smoothstep(.018,.094,pixel));
+                        rough=max(rough,sqrt(saturate(.85*length(dn))));
                     }
                     else if(rough>.7 && color.r>1.2*color.g && color.g>1.3*color.b)
                     {
@@ -253,20 +295,68 @@ Shader "Course/SapporoStudy"
                         float2 face=abs(N.z)>.7?i.w.xy:i.w.zy;
                         if(color.b>1.52*color.r && color.b>color.g && color.r>.22)
                         {
+                            glazed=true;
+                            bool rear=i.w.x<108;
+                            float height=rear?3.37:(abs(N.z)>.7?1.64:1.87);
+                            float aboveSill=clamp(2*(uv.y-.04),0,height);
+                            float2 slope=-(abs(N.z)>.7?V.xy:V.zy)/max(.12,abs(dot(V,N)));
+                            float2 bay=float2(-48.81,11.17);
+                            if(!rear)
+                            {
+                                if(abs(N.z)<.7) bay=float2(146.38-1.735,3.47);
+                                else if(i.w.x<135) bay=float2(116.57,15.42/4);
+                                else if(i.w.x<172) bay=float2(141.96,24.35/6);
+                                else bay=float2(195.95,8.52/3);
+                            }
+                            float3 room=roomBehindGlass(face,slope,aboveSill,height,bay,color);
+                            float3 drops=0;
+                            if(_SapporoWeather.y>0)
+                            {
+                                drops=glassDrops(face)*_SapporoWeather.y;
+                                N=normalize(N+(abs(N.z)>.7?float3(drops.xy,0):float3(0,drops.yx)));
+                            }
                             float3 ray=reflect(-V,N);
                             float rim=pow(1-saturate(dot(N,V)),5);
-                            float3 skyline=lerp(float3(.18,.235,.25),surfaceSky(ray,_SapporoWeather.x),
-                                                smoothstep(-.09,.14,ray.y));
-                            color=lerp(color,skyline,.44+.42*rim);
+                            float3 skyline=lerp(float3(.215,.29,.281),surfaceSky(ray,_SapporoWeather.x),
+                                                smoothstep(-.26,.14,ray.y));
+                            float top=smoothstep(.63,1,aboveSill/height);
+                            color=sqrt(lerp(room*room,skyline*skyline,.37+.56*rim))*(1-.24*top);
+                            color+=drops.z*float3(.55,.64,.69)-drops.y;
                             rough=.23;
                         }
                         else if(color.r>.55 && abs(color.b-color.r)<.11)
                         {
-                            float2 d=abs(frac(face/float2(3.12,1.97)+.5)-.5)*float2(3.12,1.97);
-                            float size=length(fwidth(face));
-                            float gap=(1-smoothstep(.007,.018+.41*size,min(d.x,d.y)))/(1+size*22);
-                            color*=1-.21*gap+.046*powder+.056*(softNoise(face*float2(4,.63))-.5);
-                            rough=.84;
+                            float2 scale=float2(3.12,1.97);
+                            float2 d=(frac(face/scale+.5)-.5)*scale;
+                            float2 sz=fwidth(face);
+                            float gap=max(trimStrip(d.x,.015,sz.x+.01),trimStrip(d.y,.012,sz.y+.01));
+                            float lip=trimStrip(d.y+.026,.009,sz.y+.012);
+                            float panel=noise2(floor(face/scale))-.5;
+                            float stain=softNoise(face*float2(4,.63));
+                            float run=smoothstep(.55,.91,stain)*smoothstep(.37,0.97,abs(d.y));
+                            float foot=1-smoothstep(.06,.86,i.w.y+.17*(stain-.5));
+                            color*=1-.31*gap+.112*lip+.046*powder+.078*panel-.121*run-.236*foot;
+                            rough=.815+.121*(stain-.5);
+                        }
+                    }
+                    else if(i.w.z>140 && N.y>.93 && rough>.61 && color.r>.54 && abs(color.r-color.b)<.11)
+                    {
+                        // Folded metal decking, and expansion joints in the
+                        // pedestrian apron behind the last bank of windows.
+                        bool apron=i.w.y<.15;
+                        float2 span=apron?float2(1.117,1.08):float2(2.234,5.8);
+                        float2 p=i.w.xz+float2(48.81,-144.65);
+                        float2 dist=(frac(p/span+.5)-.5)*span;
+                        float2 sz=fwidth(p);
+                        float joint=max(trimStrip(dist.x,.012,sz.x+.012),trimStrip(dist.y,.009,sz.y+.01));
+                        float panel=noise2(floor(p/span))-.5;
+                        float stain=softNoise(p*float2(.93,.29))-.5;
+                        color*=.985+.074*panel+.098*stain-.245*joint;
+                        if(apron)
+                        {
+                            float bay=floor(p.x/11.17);
+                            float2 bed=abs(float2((frac(p.x/11.17)-.5)*11.17,i.w.z-203.7))-float2(3.295,.855);
+                            if(bay!=3 && bay!=10) color*=.72+.28*smoothstep(0,.61,max(bed.x,bed.y));
                         }
                     }
                 }
@@ -327,7 +417,9 @@ Shader "Course/SapporoStudy"
                     float post=length(max(0,abs(abs(p-float2(-92.15,-15.51))-float2(1.7,1.95))-.19));
                     color*=.53+.47*smoothstep(0,1,min(root-.19,post*2));
                 }
-                if(_Kind==9)
+                if(_Kind==9 && _SapporoNatural>.5 && _Center.x>0)
+                    color*=plazaContact(i.w.xz);
+                else if(_Kind==9)
                 {
                     float2 p=abs(i.w.xz-float2(-34.45,35));
                     float2 table=float2(abs(frac(p.x/3.5+.5)-.5)*3.5,abs(p.y-1.43));
@@ -339,6 +431,9 @@ Shader "Course/SapporoStudy"
                     color*=.74+.26*smoothstep(0,.47,abs(i.w.z-40.46));
                 }
                 float3 rgb=color*color*(sky+float3(1.09,1.01,.87)*nl*sun)+min(.65,spec)*nl*sun*.43;
+                // Transmitted light and sky reflection do not depend on sun
+                // visibility at the wall. Retain the local specular highlight.
+                if(glazed) rgb=color*color*.9+min(.65,spec)*nl*sun*.43;
                 rgb+=color*color*transmitted*sun;
                 if(_Kind>=12) rgb+=color*color*float3(.21,.215,.19);
                 if(_Summer>.5 && _Kind==8)
@@ -349,8 +444,10 @@ Shader "Course/SapporoStudy"
                     {
                         float3 reflected=surfaceSky(reflect(-V,N),weather.x);
                         env=lerp(float3(.071,.153,.076),reflected*reflected,smoothstep(-.18,.14,y));
-                        float silk=lerp(.042+.28*metal,1-.59*rough,pow(1-saturate(nv),5));
-                        env+=.31*exp(-abs(y)*(13-10*rough))*(1-.77*_SapporoTime.z);
+                        float silk=lerp(.065+.39*metal,1-.59*rough,pow(1-saturate(nv),5));
+                        float sheen=exp2(-abs(y)*(17-12*rough));
+                        float glint=exp2(-abs(y-.26)*(51-38*rough))*(1-rough);
+                        env+=(.42*sheen+.89*glint)*(1-.77*_SapporoTime.z)*(1-.63*weather.x);
                         rgb=lerp(rgb,env*(.58+.42*sun),silk);
                     }
                     else
@@ -369,13 +466,13 @@ Shader "Course/SapporoStudy"
                     float2 p=i.w.xz+float2(.47,.31)*i.w.y;
                     float footprint=length(fwidth(p));
                     float patch=(softNoise(p*2.63)-.5)*(1-smoothstep(.09,.29,footprint));
-                    if(weather.y>0)
+                    if(weather.y>0 && !glazed)
                     {
                         float wet=opening*(foliage?.68:.92)*saturate(.76+.34*up+.18*patch);
                         float pool=0;
                         if(pavingStone)
                         {
-                            float basin=softNoise(p*.66)+.41*patch+.26*channel;
+                            float basin=stoneBasin(i.w.xz,footprint)+.18*channel;
                             pool=smoothstep(.43,.79,basin)*smoothstep(.88,1,up)*opening;
                         }
                         display=rainFilm(display,N,V,wet,pool,i.w.xz);

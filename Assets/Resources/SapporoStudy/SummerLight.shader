@@ -21,7 +21,7 @@ Shader "Course/SapporoSummerLight"
             sampler2D _CameraOpaqueTexture, _Sky, _RayLight, _Indirect;
             float4 _RayLight_TexelSize, _RayGrid;
             float _SapporoNatural,_Trace,_MistScale;
-            float4 _SapporoWeather;
+            #include "WeatherSurface.hlsl"
             #include "ForecastSky.hlsl"
             #include "TrackLighting.hlsl"
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
@@ -48,6 +48,7 @@ Shader "Course/SapporoSummerLight"
                 return LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,uv));
             }
             float3 colorAt(float2 uv) {return tex2Dlod(_CameraOpaqueTexture,float4(uv,0,0)).rgb;}
+            #include "PuddleReflection.hlsl"
             // Bilateral reconstruction keeps the reduced-resolution lighting off
             // foreground rails, leaf silhouettes and the skyline.
             float3 lighting(float2 uv, float distanceToEye, out float4 radiance)
@@ -85,8 +86,16 @@ Shader "Course/SapporoSummerLight"
             {
                 float4 radiance;
                 float3 visibility=lighting(uv,range,radiance);
-                float3 col=pow(max(0,base),2.2);
                 float3 w=_WorldSpaceCameraPos.xyz+dir*range;
+                float3 dx=ddx(w),dy=ddy(w);
+                float3 normal=cross(dx,dy);
+                normal*=rsqrt(max(1e-20,dot(normal,normal)));
+                if(dot(normal,dir)>0) normal=-normal;
+                float footprint=length(abs(dx.xz)+abs(dy.xz));
+                float gateGlow=0;
+                [branch] if(_SapporoWeather.y>.001)
+                    base=puddleColor(base,w,dir,normal,z,footprint,gateGlow);
+                float3 col=pow(max(0,base),2.2);
                 float3 times=_SapporoTime.xyz;
                 float night=times.z;
                 // Existing surfaces include baked direct light. Keep a diffuse
@@ -110,22 +119,35 @@ Shader "Course/SapporoSummerLight"
                 if(_SapporoTime.w>.001) light+=venueLight(w,dir,weather.y)*_SapporoTime.w;
                 col*=light+(1.14-.69*weather.x)*energy*radiance.rgb*(1-mirror);
                 float3 reflected=radiance.rgb*float3(.61,.76,.91)*(1-.32*weather.x)*energy;
-                col=lerp(col,reflected/(1+.86*reflected),.54*mirror);
+                float paneAngle=1-saturate(abs(dot(dir,normal)));
+                col=lerp(col,reflected/(1+.86*reflected),(.38+.32*paneAngle*paneAngle)*mirror);
+                col+=gateGlow*float3(.61,.396,.193);
                 float lum=dot(col,float3(.2126,.7152,.0722));
                 col=lerp(lum.xxx,col,.93-.21*weather.x);
                 float3 glint=0;
                 float ao=0;
-                float scale=min(.75,.09+.004*z);
+                // Count only surfaces above the local tangent plane. A depth
+                // slope alone would shade an empty stretch of tilted pavement.
+                float scale=min(.86,.14+.006*z);
+                float3 viewRay=dir*(range/z);
+                float2 pixelToView=float2(length(_Right),length(_Up))*2;
+                float2 radius=min(.035,scale/(pixelToView*z));
+                float reliability=(1-smoothstep(scale*.46,scale*1.4,max(length(dx),length(dy))))*
+                                  (1-smoothstep(125,300,range));
                 [unroll] for(int k=0;k<8;k++)
                 {
                     float2 r=float2(cos(k*2.39996),sin(k*2.39996))*float2(_ScreenParams.y/_ScreenParams.x,1);
-                    float2 tap=uv+r*min(.015,scale/max(.15,z))*(.23+.098*k);
-                    float delta=(z-depthAt(tap))/scale;
-                    ao+=smoothstep(.055,.36,delta)*(1-smoothstep(.55,1.34,delta));
+                    float2 offset=float2(cos(k*2.39996),sin(k*2.39996))*radius*(.14+.105*k);
+                    float tapZ=depthAt(uv+offset);
+                    float3 delta=viewRay*(tapZ-z)+2*tapZ*(_Right*offset.x+_Up*offset.y);
+                    float dist2=dot(delta,delta);
+                    float hemisphere=saturate((dot(normal,delta)-.0025)*rsqrt(max(dist2,1e-8))-.085);
+                    ao+=hemisphere*saturate(1-dist2/(scale*scale));
                     float3 c=colorAt(uv+r*(.0015+.00165*k));
                     glint+=max(0,c-.775)*.125;
                 }
-                col=col*(1-ao*.054)+glint*.116*energy;
+                float contact=saturate(ao*lerp(.185,.137,_Trace)*reliability);
+                col=col*(1-min(.49,contact))+glint*.116*energy;
                 col=col*1.16+float3(.001,.002,.0035);
                 // Oblique rays still travel through the lower atmosphere from
                 // a high camera. Avoid extinguishing the hills with near fog.

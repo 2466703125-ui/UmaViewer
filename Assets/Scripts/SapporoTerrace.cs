@@ -100,10 +100,11 @@ internal sealed partial class SapporoStudy
         =>Plank(new V(x-w*.5f,y,z),new V(x+w*.5f,y,z),d,h,c);
 
     const float CenterX=-34.45f;
+    static readonly Vector4 TerracePad=new Vector4(CenterX,34.1f,13.55f,13.8f);
     const int Bronze=0x3b3832, Pine=0x114f47, Linen=0xf0ecda, Chestnut=0xb16a3b;
     void Terrace()
     {
-        var root=Plot("Elm Terrace",new Vector4(CenterX,34.1f,13.55f,13.8f));
+        var root=Plot("Elm Terrace",TerracePad);
         const float mid=CenterX;
         for(int s=-1;s<=1;s+=2)
         {

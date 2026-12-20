@@ -30,6 +30,10 @@ public static class SapporoBuild
             });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new Exception("Sapporo build failed: " + report.summary.result);
+            var notices = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(output), "Notices"));
+            var shaders = Path.Combine(Application.dataPath, "ThirdParty", "Sapporo");
+            foreach (var license in Directory.GetFiles(shaders, "*.LICENSE.txt"))
+                File.Copy(license, Path.Combine(notices.FullName, Path.GetFileName(license)), true);
         }
         finally
         {

@@ -25,6 +25,9 @@ public sealed partial class CourseScene
     static readonly string[] QualityNamesZh={"低","中","高","极高","自定义"};
     static string QualityName(int index)=>(UiLocale.Chinese?QualityNamesZh:QualityNames)[index];
     int qualityIndex;
+    // F4 only toggles hardware ray tracing. Screen reflections also work
+    // on DX11, and Custom keeps the High budget across individual changes.
+    int ReflectionSteps => qualityIndex==0 ? 0 : qualityIndex==1 ? 13 : qualityIndex==3 ? 24 : 19;
     SapporoQuality quality, customQuality;
     // F4 is a temporary comparison. It must not overwrite a saved Custom
     // choice or leave a different preset selected after two presses.
@@ -134,19 +137,20 @@ public sealed partial class CourseScene
 internal sealed partial class SapporoDetail
 {
     internal int ReducedCitySectors => study ? study.ReducedCitySectors : 0;
-    internal void ApplyQuality(Vector3 eye,SapporoQuality settings)
+    internal void ApplyQuality(Vector3 eye,SapporoQuality settings,int reflections)
     {
-        if(StudyActive) study.ApplyQuality(eye,settings);
+        if(StudyActive) study.ApplyQuality(eye,settings,reflections);
     }
 }
 
 internal sealed partial class SapporoStudy
 {
-    internal void ApplyQuality(Vector3 eye,SapporoQuality settings)
+    internal void ApplyQuality(Vector3 eye,SapporoQuality settings,int reflections)
     {
         if(ClimateActive)
         {
             UpdateCityLod(eye,settings.City);
+            air.SetFloat("_ReflectionSteps",reflections);
             if(LightPass!=null) LightPass.Stride=5-Mathf.Max(1,settings.Rays);
         }
         int level=ClimateActive?settings.Grass:3;

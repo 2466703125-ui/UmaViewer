@@ -412,7 +412,7 @@ public sealed partial class CourseScene : MonoBehaviour
         if(details)
         {
             details.SetSummer(summerRequested && weather==0,cam,sky,!natural?0:trace?2:1,previewWeather,CurrentLight());
-            details.ApplyQuality(cam.transform.position,EffectiveQuality);
+            details.ApplyQuality(cam.transform.position,EffectiveQuality,ReflectionSteps);
             details.SetAerial(!trackside && !details.ClimateActive);
             float clip=details.ClimateActive?9200:5000;
             if(cam.farClipPlane!=clip) cam.farClipPlane=clip;
@@ -474,6 +474,12 @@ public sealed partial class CourseScene : MonoBehaviour
             if (Input.GetKeyDown(KeyCode.F2)) ToggleStats();
             SetLightingMode();
             ClockInput();
+            if(NaturalPreview && Input.GetKeyDown(KeyCode.M))
+            {
+                bool back=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                int next=back ? Mathf.Max(0,materialView)-1 : materialView+1;
+                MaterialView((next+MaterialViews.Length)%MaterialViews.Length);
+            }
             if(NaturalPreview && (Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0)))
             {
                 bool backwards=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
@@ -546,6 +552,7 @@ public sealed partial class CourseScene : MonoBehaviour
     }
     void Close()
     {
+        materialView=-1;
         meter.Reset();
         StopNavigation();
         ReleasePicker();

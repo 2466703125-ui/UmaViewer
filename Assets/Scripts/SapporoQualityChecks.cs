@@ -10,14 +10,32 @@ public sealed partial class CourseScene
     IEnumerator MeasureQuality(string[] args)
     {
         bool tour=Array.IndexOf(args,"-quality-tour")>=0;
+        bool rain=Array.IndexOf(args,"-measure-rain")>=0;
+        if(rain)
+        {
+            SwitchTo("10001",2);
+            ChangeTime(2);
+            MaterialView(0);
+        }
         int flag=Array.IndexOf(args,"-measure-quality");
         if(flag+1>=args.Length || !int.TryParse(args[flag+1],out int duration)) duration=12;
         duration=Mathf.Clamp(duration,5,120);
-        yield return new WaitForSecondsRealtime(4);
+        float ready=Time.unscaledTime+4;
+        while(Time.unscaledTime<ready)
+        {
+            yield return null;
+            if(rain) Place();
+        }
+        if(rain && (Shader.GetGlobalVector("_SapporoWeather").y!=1 || Shader.GetGlobalVector("_SapporoTime").y!=1))
+        {
+            Debug.LogError("[Measure] Rain or sunset did not settle");
+            Application.Quit(3);
+            yield break;
+        }
         double start=Time.realtimeSinceStartupAsDouble,previous=start;
         var timings=new System.Collections.Generic.List<double>(duration*120);
         var initial=(focus,yaw,pitch,radius);
-        Debug.Log($"[Measure] start {Screen.width}x{Screen.height} {QualityNames[qualityIndex]} tour={tour} limit={Application.targetFrameRate} sync={QualitySettings.vSyncCount}");
+        Debug.Log($"[Measure] start {Screen.width}x{Screen.height} {QualityNames[qualityIndex]} tour={tour} rain={rain} limit={Application.targetFrameRate} sync={QualitySettings.vSyncCount}");
         double now;
         do
         {

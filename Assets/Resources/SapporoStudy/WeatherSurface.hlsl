@@ -57,6 +57,28 @@ float3 dropSeed(float2 cell)
     return frac((p.xxy+p.yzz)*p.zyx);
 }
 
+// Use one world-space height field for the stone shader and the reflected
+// image in the lighting pass. Screen UVs would make puddles follow the camera.
+float noise2(float2 q)
+{
+    float3 r=frac(q.xyx*float3(.1031,.1030,.0973));
+    r+=dot(r,r.yzx+33.33);
+    return frac((r.x+r.y)*r.z);
+}
+float softNoise(float2 p)
+{
+    float2 k=floor(p),f=frac(p);
+    f=f*f*(3-2*f);
+    return lerp(lerp(noise2(k),noise2(k+float2(1,0)),f.x),
+                lerp(noise2(k+float2(0,1)),noise2(k+1),f.x),f.y);
+}
+float stoneBasin(float2 p,float footprint)
+{
+    float shelf=softNoise(p*float2(.42,.52));
+    float lip=(softNoise(p*2.63)-.5)*(1-smoothstep(.09,.29,footprint));
+    return shelf+.35*lip+.14*(softNoise(p*9.8)-.5)*(1-smoothstep(.018,.075,footprint));
+}
+
 // Each expanding ring fades before it reaches the edge of its cell.
 float3 rainRing(float2 p,float footprint)
 {
@@ -102,7 +124,7 @@ float3 rainFilm(float3 c,float3 n,float3 view,float wet,float pool,float2 p)
     float footprint=length(fwidth(p));
     float3 wave=0;
     [branch] if(pool>.01 && footprint<.016) wave=rainRing(p,footprint);
-    float3 surface=normalize(lerp(n,float3(0,1,0),.79*pool)+float3(wave.x,0,wave.y)*.16);
+    float3 surface=normalize(lerp(n,float3(0,1,0),.86*pool)+float3(wave.x,0,wave.y)*.085);
     float3 ray=reflect(-view,surface);
     float3 sky=lerp(float3(.18,.216,.203),surfaceSky(ray,_SapporoWeather.x),smoothstep(-.19,.17,ray.y));
     [branch] if(pool>.01 && abs(p.y-172)<74 && abs(ray.z)>.035)
@@ -110,7 +132,9 @@ float3 rainFilm(float3 c,float3 n,float3 view,float wet,float pool,float2 p)
     float grazing=pow(1-saturate(dot(view,surface)),5);
     float film=lerp(.027+.26*grazing,.16+.69*grazing,pool);
     float3 damp=c*(.775-.119*pool);
-    float3 rain=sqrt(lerp(damp*damp,sky*sky,film))+.168*wave.z*pool;
+    float meniscus=pool*(1-pool)*4;
+    float3 rain=sqrt(lerp(damp*damp,sky*sky,film))+.119*wave.z*pool;
+    rain*=1-.105*meniscus*(1-smoothstep(.03,.13,footprint));
     return lerp(c,rain,saturate(wet)*_SapporoWeather.y);
 }
 #endif

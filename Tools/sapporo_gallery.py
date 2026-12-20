@@ -84,6 +84,41 @@ CIRCUIT = {
     "NOTE": "两版均开启 DX12 光追，使用相同天气、机位和风动相位。切换到「近景细节」查看窗中倒影、阶梯座椅与草叶。",
 }
 
+MATERIALS = {
+    **VENUE,
+    "MODE": "natural circuit materials",
+    "TITLE": "札幌竞马场 · 第六阶段材质与光影",
+    "HEADING": "札幌 · 材质与光影",
+    "NAV": '<nav id="materials"><button id="closeup" onclick="view(0)">版本对照</button>'
+           '<button id="tour" onclick="view(9)">材质近景</button></nav>',
+    "OLD": "第五阶段", "NEW": "第六阶段",
+    "NOTE": "拖动分隔线比较两张实机图。按 ← → 切换，按 1 至 9 选择本组画面。两版使用相同机位、极高画质和 DX12 光追。"
+            "近景组可单独查看积水反射，或比较不同天气和时段。",
+}
+
+# Each record specifies two captures. The second group compares settings
+# within one build, so it carries its own explicit labels.
+MATERIAL_PAIRS = [
+    ("护栏", "终点直道 · 护栏涂层、金属接头与草叶", "Natural/rail-new"),
+    ("草坪", "跑道外侧 · 低角度观察草簇和透光", "Natural/grass-new"),
+    ("看台", "正午 · 窗带、钢梁与座椅下方的阴影", "Natural/stand-new"),
+    ("入口", "入口广场 · 树池、长椅与铺砖", "Natural/grove-new"),
+    ("黄昏", "日落时的终点直道", "Day/finish-clear-dusk"),
+    ("背立面", "黄昏 · 檐下与看台背面的窗格", "Day/arcade-clear-dusk"),
+    ("雨天", "正午降雨 · 广场倒影与树池", "Day/terrace-rain-noon"),
+    ("雨夜", "夜间降雨 · 入口路灯与地面反光", "Day/terrace-rain-night"),
+    ("雪地", "积雪 · 围栏下方与草地的交界", "Day/rail-snow-noon"),
+    ("积水", "广场 · 固定机位与时钟，单独切换积水反射", "plaza-rain-noon-fallback", "plaza-rain-noon", "近似倒影", "屏幕空间反射"),
+    ("夜间积水", "雨夜 · 比较画面内的树木和照明倒影", "plaza-rain-night-fallback", "plaza-rain-night", "近似倒影", "屏幕空间反射"),
+    ("玻璃", "看台上层 · 玻璃背后的室内层次", "glass-clear-noon", "glass-clear-dusk", "正午", "黄昏"),
+    ("窗面雨痕", "看台上层 · 雨水顺着窗面流下", "glass-clear-noon", "glass-rain-noon", "晴天", "雨天"),
+    ("砂地", "内圈直道 · 耙痕与湿砂", "sand-clear-noon", "sand-rain-noon", "晴天", "雨天"),
+    ("低角度光", "内圈直道 · 砂土起伏与光照方向", "sand-clear-noon", "sand-clear-dusk", "正午", "黄昏"),
+    ("赛道", "终点附近 · 天气对反光的影响", "track-clear-noon", "track-rain-noon", "晴天", "雨天"),
+    ("暮色", "终点附近 · 低角度日照与背光", "track-clear-noon", "track-clear-dusk", "正午", "黄昏"),
+    ("树影", "广场低机位 · 树影和路灯", "plaza-clear-dusk", "plaza-rain-night", "晴天黄昏", "雨夜"),
+]
+
 WEATHER_VIEWS = [
     ("panorama", "看台全景", "从弯道上空看主看台、城市与山脊"),
     ("valley", "远山", "隔着外圈树带看山体和云层"),
@@ -158,6 +193,7 @@ a{color:#bce795}
 .natural #pairs button[aria-pressed=true]{background:#e9d1a1}
 .natural #left{background:#161d18e6}.natural #shot:focus-within{outline-color:#e9d1a1}
 .natural #help{display:none}.natural footer{margin:9px 0}
+.materials #tabs button{font-size:13px}
 #sources{display:flex;gap:14px;font-size:13px}
 .weather{background:linear-gradient(150deg,#182839,#0a141d 70%);min-height:100vh;color:#f1f6fa}
 .weather button{background:#263c50;color:#e6f0fa}.weather button:hover{background:#35536a}
@@ -238,7 +274,12 @@ function view(i){
  const right=hours?shots[active][2+4*pairing+hour]:weather?shots[active][2+pairing]:pairing===1?material:b
  $('old').src=left
  $('fresh').src=right
- if(weather) $('original').href=right
+ if($('materials')){
+  $('old').alt=$('left').textContent=$('singleLeft').textContent=shots[active][5]
+  $('fresh').alt=$('right').textContent=$('singleRight').textContent=shots[active][6]
+  $('sourceLeft').href=left
+  $('sourceRight').href=right
+ }else if(weather) $('original').href=right
  else if(material){
   $('sourceLeft').href=left
   $('sourceRight').href=right
@@ -280,7 +321,8 @@ window.onkeydown=e=>{
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();view(active+(e.key==='ArrowLeft'?-1:1))}
  if(/^[1-9]$/.test(e.key)&&Number(e.key)>=firstKey)view(active-active%groupSize+Number(e.key)-firstKey)
 }
-if(weather){
+if($('materials')){view(0);cut(50)}
+else if(weather){
  Array.from(weather.children).forEach((b,i)=>b.onclick=()=>forecast(i))
  if(hours){
   Array.from(hours.children).forEach((b,i)=>b.onclick=()=>daylight(i))
@@ -291,7 +333,7 @@ else{view(grouped?groupSize:0);cut(34)}
 </script></body></html>"""
 
 
-def build(folder, output, summer=False, natural=False, circuit=None, weather=False, day=False):
+def build(folder, output, summer=False, natural=False, circuit=None, weather=False, day=False, materials=None):
     shots = []
     modes = ("old", "new", "material") if natural else ("old", "new")
     settings = NATURAL if natural else SUMMER if summer else VENUE
@@ -306,8 +348,19 @@ def build(folder, output, summer=False, natural=False, circuit=None, weather=Fal
         views = [("glass", "窗边席", "窗框、看台倒影与座椅"),
                  ("steps", "阶梯席", "座椅、过道和层间挑檐"), VIEWS[4],
                  *SUMMER_VIEWS, *VIEWS[9:16], VIEWS[0], VIEWS[2]]
-    for key, label, desc in views:
-        if circuit:
+    if materials:
+        settings = MATERIALS
+        views = [(pair[2], *pair[:2]) for pair in MATERIAL_PAIRS]
+    for index, (key, label, desc) in enumerate(views):
+        if materials:
+            pair = MATERIAL_PAIRS[index]
+            if len(pair) == 3:
+                images = [root / (key+".png") for root in (materials, folder)]
+                labels = [settings["OLD"], settings["NEW"]]
+            else:
+                images = [folder / "Materials" / (name+".png") for name in pair[2:4]]
+                labels = pair[4:]
+        elif circuit:
             path = Path(f"{key}-new.png") if (folder / f"{key}-new.png").exists() else Path("Circuit", key+".png")
             images = [circuit / path, folder / path]
         else:
@@ -320,12 +373,14 @@ def build(folder, output, summer=False, natural=False, circuit=None, weather=Fal
             raise ValueError(f"Invalid comparison for {key}")
         if not (weather or day):
             large = folder.parent / "QHD" / images[1].name
-            images.insert(2, large if not natural and not circuit and large.exists() else images[1])
+            images.insert(2, large if not (natural or circuit or materials) and large.exists() else images[1])
         shots.append([label, desc, *(Path(os.path.relpath(p, output.parent)).as_posix() for p in images)])
+        if materials:
+            shots[-1].extend(labels)
     encoded = json.dumps(shots, ensure_ascii=False).replace("<", r"\u003c")
     links = ('<div id="sources"><a id="sourceLeft" target="_blank" rel="noopener">左侧原图</a>'
              '<a id="sourceRight" target="_blank" rel="noopener">右侧原图</a></div>')
-    page = HTML.replace("__LINKS__", links if natural else "")
+    page = HTML.replace("__LINKS__", links if natural or materials else "")
     if weather or day:
         page = page.replace('onclick="cut(50)"', 'id="half" onclick="cut(range.value>0?0:50)"')
         tip = "按 T 切换时段，按 0 切换天气。" if day else "点选天气，或按 0 轮换。"
@@ -346,7 +401,8 @@ if __name__ == "__main__":
     mode.add_argument("--circuit", type=Path, metavar="BEFORE", help="compare two -natural-check -circuit-shots runs")
     mode.add_argument("--weather", action="store_true", help="compare -weather-check -weather-shots forecasts")
     mode.add_argument("--day", action="store_true", help="compare -day-check -day-shots times and weather")
+    mode.add_argument("--materials", type=Path, metavar="BEFORE", help="compare two Views folders and inspect -material-shots")
     parser.add_argument("captures", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    build(args.captures, args.output, args.summer, args.natural, args.circuit, args.weather, args.day)
+    build(args.captures, args.output, args.summer, args.natural, args.circuit, args.weather, args.day, args.materials)
