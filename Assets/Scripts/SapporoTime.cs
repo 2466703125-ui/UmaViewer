@@ -37,6 +37,7 @@ public sealed partial class CourseScene
 
     SapporoLight CurrentLight()
     {
+        if(photoActive && timeLapse) return exposureLight;
         float elapsed=Time.time-timeChanged;
         if(!timeLapse)
             return SapporoLight.Blend(fromLight,SapporoLight.At(period),
@@ -53,11 +54,13 @@ public sealed partial class CourseScene
             Mathf.SmoothStep(0,1,clock-step));
     }
 
-    int NearestPeriod => timeLapse ? (period+Mathf.RoundToInt((Time.time-timeChanged)/SecondsPerPeriod))%4 : period;
+    int NearestPeriod => timeLapse ? (period+Mathf.RoundToInt(((photoActive?exposureAt:Time.time)-timeChanged)/SecondsPerPeriod))%4 : period;
     void ChangeTime(int hour,bool animate=false)
     {
         if(!NaturalPreview) return;
         fromLight=CurrentLight();
+        if(exportPending) CancelStill();
+        ReleaseExposure();
         period=hour;
         timeLapse=animate;
         timeChanged=Time.time;

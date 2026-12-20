@@ -7,7 +7,7 @@ using UnityEngine.Rendering.Universal;
 using Acceleration = UnityEngine.Experimental.Rendering.RayTracingAccelerationStructure;
 
 // A camera-local URP pass. The normal camera remains rasterized. DXR queries
-// sunlight, one diffuse bounce and the view reflected in the stand windows.
+// sunlight, diffuse transport and the view reflected in the stand windows.
 internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
 {
     readonly Camera camera;
@@ -15,18 +15,37 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
     readonly Material terrain;
     readonly RenderTexture[] lighting=new RenderTexture[2];
     readonly RenderTexture[] radiance=new RenderTexture[2];
+    readonly RenderTexture[] surfaces=new RenderTexture[2];
     readonly RayTracingShader rays;
     Material hit;
     Acceleration scene;
     GameObject geometry;
-    Matrix4x4 previous;
+    Matrix4x4 previous,previousView,previousLens;
     Vector3 previousEye;
     Vector3 previousSun;
     Bounds panes;
-    int samples,index;
+    int samples,index,photoSamples,previousStride,sourceWidth,sourceHeight;
     bool disposed;
     public bool Failed {get; private set;}
     public int Samples => samples;
+    public int PhotoSamples
+    {
+        get => photoSamples;
+        set
+        {
+            int target=Mathf.Clamp(value,0,256);
+            if(photoSamples==target) return;
+            photoSamples=target;
+            ResetHistory();
+        }
+    }
+    public int PhotoCount => photoSamples>0 ? samples : 0;
+    public int PathFrameCount {get; private set;}
+    void ResetHistory()
+    {
+        samples=0;
+        PathFrameCount=0;
+    }
     public int Stride {get; set;}=2;
     public RenderTexture Output => lighting[index];
     public RenderTexture Indirect => radiance[index];
@@ -117,12 +136,14 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
 
     void Allocate(int w,int h)
     {
-        if(Output && Output.width==w && Output.height==h) return;
-        samples=0;
-        void Create(RenderTexture[] pair,string name,int i)
+        // A 256-sample running mean loses small late contributions in half precision.
+        var format=photoSamples>0?RenderTextureFormat.ARGBFloat:RenderTextureFormat.ARGBHalf;
+        if(Output && Output.width==w && Output.height==h && Output.format==format) return;
+        ResetHistory();
+        void Create(RenderTexture[] pair,string name,int i,RenderTextureFormat storage)
         {
             if(pair[i]) UnityEngine.Object.Destroy(pair[i]);
-            var image=new RenderTexture(w,h,0,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear)
+            var image=new RenderTexture(w,h,0,storage,RenderTextureReadWrite.Linear)
             {
                 name=name+" "+i,enableRandomWrite=true,
                 filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp
@@ -132,8 +153,9 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
         }
         for(int i=0;i<2;i++)
         {
-            Create(lighting,"Sapporo visibility",i);
-            Create(radiance,"Sapporo indirect",i);
+            Create(lighting,"Sapporo visibility",i,format);
+            Create(radiance,"Sapporo indirect",i,format);
+            Create(surfaces,"Sapporo normal and moment",i,RenderTextureFormat.ARGBHalf);
         }
     }
 
@@ -146,13 +168,23 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             var desc=data.cameraData.cameraTargetDescriptor;
             int w=(desc.width+Stride-1)/Stride,h=(desc.height+Stride-1)/Stride;
             Allocate(w,h);
-            Matrix4x4 vp=data.cameraData.GetGPUProjectionMatrix()*data.cameraData.GetViewMatrix();
+            Matrix4x4 view=data.cameraData.GetViewMatrix();
+            Matrix4x4 vp=data.cameraData.GetGPUProjectionMatrix()*view;
+            Matrix4x4 lens=camera.nonJitteredProjectionMatrix;
             Vector3 eye=camera.transform.position;
-            bool moving=previous!=vp;
+            // Reproject through the actual jittered VP, but do not mistake URP's
+            // temporal AA offsets for camera motion when choosing history length.
+            bool moving=previousView!=view || previousLens!=lens;
             var sun=(Vector3)Shader.GetGlobalVector(SapporoStudy.SunId);
             // Do not drag long evening shadows across the track as the sun moves.
             bool sunlightChanged=(sun-previousSun).sqrMagnitude>.0000001f;
-            if((eye-previousEye).sqrMagnitude>32*32) samples=0;
+            if((eye-previousEye).sqrMagnitude>32*32 || previousStride!=Stride ||
+                sourceWidth!=desc.width || sourceHeight!=desc.height ||
+                (photoSamples>0 && (!previousView.Equals(view) || !previousLens.Equals(lens) ||
+                    !previousSun.Equals(sun) || !eye.Equals(previousEye))))
+                ResetHistory();
+            // Keep the last result bound but submit no more rays until the view changes.
+            if(photoSamples>0 && samples>=photoSamples) return;
             cmd.SetRayTracingShaderPass(rays,"SapporoVisibility");
             cmd.SetRayTracingAccelerationStructure(rays,"_Course",scene);
             cmd.SetRayTracingMatrixParam(rays,"_ClipToWorld",vp.inverse);
@@ -160,11 +192,13 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             cmd.SetRayTracingVectorParam(rays,"_PreviousEye",previousEye);
             cmd.SetRayTracingVectorParam(rays,"_Origin",eye);
             cmd.SetRayTracingVectorParam(rays,"_SunDirection",sun);
+            cmd.SetRayTracingVectorParam(rays,"_SapporoTime",Shader.GetGlobalVector("_SapporoTime"));
             cmd.SetRayTracingIntParam(rays,"_SunMoved",sunlightChanged?1:0);
             cmd.SetRayTracingVectorParam(rays,"_WindowMin",panes.min);
             cmd.SetRayTracingVectorParam(rays,"_WindowMax",panes.max);
             cmd.SetRayTracingIntParam(rays,"_Moving",moving?1:0);
             cmd.SetRayTracingIntParam(rays,"_Frame",samples);
+            cmd.SetRayTracingIntParam(rays,"_PhotoTarget",photoSamples);
             cmd.SetRayTracingIntParam(rays,"_RayStride",Stride);
             // SetTextureFromGlobal reads the submitted state immediately. The
             // first frame and manual Camera.Render calls have no previous
@@ -175,17 +209,26 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             cmd.SetRayTracingTextureParam(rays,"_Rays",lighting[1-index]);
             cmd.SetRayTracingTextureParam(rays,"_PreviousLight",radiance[index]);
             cmd.SetRayTracingTextureParam(rays,"_Indirect",radiance[1-index]);
+            cmd.SetRayTracingTextureParam(rays,"_PreviousSurface",surfaces[index]);
+            cmd.SetRayTracingTextureParam(rays,"_Surface",surfaces[1-index]);
             cmd.DispatchRays(rays,"TraceCourse",(uint)w,(uint)h,1,camera);
             context.ExecuteCommandBuffer(cmd);
             previous=vp;
+            previousView=view;
+            previousLens=lens;
             previousEye=eye;
             previousSun=sun;
+            sourceWidth=desc.width;
+            sourceHeight=desc.height;
+            previousStride=Stride;
             index=1-index;
             samples=samples>=65535?32:samples+1;
+            if(photoSamples>0) PathFrameCount++;
             composite.SetTexture("_RayLight",Output);
             composite.SetTexture("_Indirect",Indirect);
             composite.SetVector("_RayGrid",new Vector4(desc.width,desc.height,Stride,Stride/2+.5f));
             composite.SetFloat("_Trace",1);
+            composite.SetFloat("_ExposureLighting",photoSamples>0?1:0);
             terrain.SetFloat("_DxrSun",1);
         }
         catch(Exception ex)
@@ -213,6 +256,7 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
         scene?.Dispose();
         foreach(var image in lighting) if(image) UnityEngine.Object.Destroy(image);
         foreach(var image in radiance) if(image) UnityEngine.Object.Destroy(image);
+        foreach(var image in surfaces) if(image) UnityEngine.Object.Destroy(image);
         if(geometry)
         {
             geometry.SetActive(false);

@@ -55,6 +55,7 @@ public sealed partial class CourseScene
         timings.Sort();
         double P(float p)=>timings[Mathf.CeilToInt(p*timings.Count)-1];
         var output=details.LightPass?.Output;
+        Debug.Log($"[Reconstruction] mode={reconstructionMode} TAA={reconstruction?.Temporal} FSR={reconstruction?.Upscaled}");
         Debug.Log($"[Measure] frames={timings.Count} s={now-start:F3} fps={timings.Count/(now-start):F2} p95={P(.95f):F2} p99={P(.99f):F2} sectors={details.ReducedCitySectors} rays={output?.width}x{output?.height}");
         Application.Quit();
     }

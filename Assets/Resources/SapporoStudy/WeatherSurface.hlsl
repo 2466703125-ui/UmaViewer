@@ -4,6 +4,7 @@
 
 // Global, not a material property. The clock is shared with precipitation.
 float4 _SapporoWeather; // overcast, rain, snow, seconds
+float courseSeconds() { return _SapporoNatural>.5 ? _SapporoWeather.w : _Time.y; }
 float3 courseWeather()
 {
     return _SapporoNatural>.5 ? saturate(_SapporoWeather.xyz) : 0;

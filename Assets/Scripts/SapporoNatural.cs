@@ -246,6 +246,7 @@ public sealed partial class CourseScene
     GUIStyle courseStatus;
     void OnGUI()
     {
+        if(!testing && NaturalPreview) DrawPhotography();
         if(details && statsVisible) meter.Draw(details);
         if(!details || testing || Time.unscaledTime>=modeExpires) return;
         if(courseStatus==null) courseStatus=new GUIStyle(GUI.skin.box) {

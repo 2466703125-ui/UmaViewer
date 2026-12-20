@@ -1,6 +1,7 @@
 #pragma raytracing SapporoVisibility
 #pragma max_recursion_depth 1
 #include "CourseHit.hlsl"
+#include "Cycle.hlsl"
 
 // Secondary rays start on URP's visible surfaces. Static scene geometry lives
 // in the acceleration structure, including off-camera occluders.
@@ -10,10 +11,12 @@ Texture2D<float4> _History;
 RWTexture2D<float4> _Rays;
 Texture2D<float4> _PreviousLight;
 RWTexture2D<float4> _Indirect;
+Texture2D<float4> _PreviousSurface;
+RWTexture2D<float4> _Surface;
 float4x4 _ClipToWorld, _PreviousVP;
 float4 _Origin, _PreviousEye, _WindowMin, _WindowMax;
 float4 _SunDirection;
-int _Frame, _Moving, _SunMoved, _RayStride;
+int _Frame, _Moving, _SunMoved, _RayStride, _PhotoTarget;
 
 [shader("miss")]
 void Miss(inout CourseHit payload)
@@ -69,6 +72,95 @@ float2 Disk(float2 random)
     return float2(s,c)*sqrt(random.x);
 }
 
+// Scramble each integration dimension independently per pixel. The progressive
+// sequence stays stable when the requested exposure length changes.
+float2 SamplePair(uint2 id,uint dimension)
+{
+    uint2 bits=id*uint2(1597334677u,3812015801u)+dimension*uint2(2654435761u,2246822519u);
+    bits^=bits.yx>>16;
+    bits*=uint2(2246822519u,3266489917u);
+    bits^=bits.yx>>13;
+    float2 shift=float2(bits>>8)*(1.0/16777216.0);
+    // Separate lattice steps for the tile, solar disc and three hemispheres.
+    // Chosen for even 8x8 and 16x16 coverage at 64 and 256 samples.
+    float2 step2=dimension==0 ? float2(.754877666,.569840291) :
+                 dimension==1 ? float2(.796540655,.458782456) :
+                 dimension==2 ? float2(.654698994,.525989635) :
+                 dimension==3 ? float2(.936640212,.112040011) :
+                 dimension==4 ? float2(.361621202,.767536508) :
+                 dimension==5 ? float2(.618033989,.414213562) :
+                 dimension==6 ? float2(.732050808,.236067978) :
+                 dimension==7 ? float2(.645751311,.316624790) :
+                 dimension==8 ? float2(.605551275,.123105626) :
+                 dimension==9 ? float2(.358898944,.795831523) :
+                                float2(.385164807,.567764363);
+    return frac(shift+_Frame*step2);
+}
+
+float3 CosineRay(float3 normal,float2 sample2)
+{
+    float3 tangent=normalize(cross(normal,abs(normal.y)<.95?float3(0,1,0):float3(1,0,0)));
+    float2 d=Disk(sample2);
+    return tangent*d.x+cross(tangent,normal)*d.y+normal*sqrt(1-sample2.x);
+}
+
+// Next-event sampling of the five ticket canopy panels and seven plaza
+// lanterns in SapporoLamps. End the visibility segment before the luminaire.
+// The two rows are sampled separately so a dark post never blanks the canopy.
+float3 PlazaLight(float3 p,float3 n,uint2 id,uint dimension)
+{
+    if(_SapporoTime.w<.001 || p.y>9 || p.x<65 || p.x>157 || p.z<105 || p.z>170) return 0;
+    float3 result=0;
+    [loop] for(uint row=0;row<2;row++)
+    {
+        float2 xi=SamplePair(id,dimension+row);
+        float count=row==0 ? 5:7;
+        float lamp=floor(xi.x*count);
+        float2 offset=float2(frac(xi.x*count),xi.y)-.5;
+        float3 centre=row==0 ? float3(85.77+lamp*4.629,2.285,149.08) :
+            lamp<4 ? float3(88+lamp*7.6,4.65,126.45) : float3(121+(lamp-4)*8,4.65,134.44);
+        centre.xz+=offset*(row==0?float2(1.02,.425):float2(.31,.31));
+        float3 delta=centre-p;
+        float d=length(delta);
+        if(d<.5 || d>20) continue;
+        float3 wi=delta/d;
+        float cosine=saturate(dot(n,wi))*(row==0?saturate(wi.y):1);
+        if(cosine<=0) continue;
+        float limit=d-(row==0?.07:.37);
+        if(Trace(p,wi,limit,3,true).travel<limit) continue;
+        float falloff=(1-smoothstep(12,20,d))/(2+d*d);
+        result+=(row==0?float3(4.8,3.34,2.07):float3(9.8,5.21,2.55))*count*falloff*cosine;
+    }
+    return result*_SapporoTime.w;
+}
+
+// The composite already supplies the primary sky. Only accumulate light *after*
+// the first diffuse hit here. A cosine PDF cancels cos(theta)/pi at each bounce,
+// leaving a product of bounded linear albedos. No recursive hit shader required.
+float3 PathRadiance(CourseHit hit,float3 origin,float3 ray,float3 sun,uint2 id)
+{
+    float3 sum=0,throughput=1;
+    float3 daylight=skyEnergy(_SapporoTime.xyz);
+    [loop] for(uint depth=0;depth<2;depth++)
+    {
+        origin+=ray*hit.travel+hit.normal*.009;
+        throughput*=saturate(hit.albedo);
+        sum+=throughput*PlazaLight(origin,hit.normal,id,7+depth*2);
+        float ndl=saturate(dot(hit.normal,sun));
+        if(ndl>.001)
+            sum+=throughput*daylight*float3(1.04,.92,.73)*ndl*Sun(origin,sun);
+        ray=CosineRay(hit.normal,SamplePair(id,depth+3));
+        hit=Trace(origin,ray,96,3,false);
+        if(hit.travel>=96)
+        {
+            float3 sky=lerp(float3(.247,.289,.336),float3(.165,.249,.389),saturate(ray.y));
+            sum+=throughput*daylight*sky*saturate(.56+.83*ray.y);
+            break;
+        }
+    }
+    return sum;
+}
+
 [shader("raygeneration")]
 void TraceCourse()
 {
@@ -83,6 +175,7 @@ void TraceCourse()
     {
         _Rays[id]=float4(1,1,1,2048);
         _Indirect[id]=0;
+        _Surface[id]=0;
         return;
     }
     // Prefer the nearer pair of neighbours at silhouettes.
@@ -90,18 +183,28 @@ void TraceCourse()
     float3 b=p-Position(pixel-int2(1,0),res);
     float3 c=Position(pixel+int2(0,1),res)-p;
     float3 d=p-Position(pixel-int2(0,1),res);
-    float3 n=cross(dot(a,a)<dot(b,b)?a:b,dot(c,c)<dot(d,d)?c:d);
+    float3 dx=dot(a,a)<dot(b,b)?a:b;
+    float3 dy=dot(c,c)<dot(d,d)?c:d;
+    float3 n=cross(dx,dy);
     float3 v=(_Origin.xyz-p)/max(z,.001);
     n=dot(n,n)>1e-18 ? normalize(n):v;
     if(dot(n,v)<0) n=-n;
-    float3 t=normalize(cross(n, abs(n.y)<.95?float3(0,1,0):float3(1,0,0)));
-    float3 u=cross(t,n);
     float3 start=p+(n+v*.27)*(.005+min(.16,.00039*z));
+    bool photo=_PhotoTarget>0;
+    if(photo)
+    {
+        // Keep a fixed centre depth for bilateral reconstruction. Integrate the
+        // tile on its tangent plane, confining offsets at silhouette edges.
+        float2 jitter=(SamplePair(id,0)-.5)*stride;
+        float limit=.004+.00051*z;
+        if(length(a-b)<limit && length(c-d)<limit)
+            start+=dx*jitter.x+dy*jitter.y;
+    }
     float2 offset=frac(float2(.06711056,.00583715)*id+float2(.3217,.6483)*id.yx);
     float seed=frac(52.982*frac(dot(id,float2(.06711056,.00583715))));
-    float2 disk=Disk(frac(offset+float2(.75487767,.56984029)*_Frame+seed));
+    float2 disk=Disk(photo?SamplePair(id,1):frac(offset+float2(.75487767,.56984029)*_Frame+seed));
     float3 sun=normalize(_SunDirection.xyz);
-    float3 right=normalize(cross(sun,float3(0,1,0)));
+    float3 right=normalize(cross(sun,abs(sun.y)<.999?float3(0,1,0):float3(1,0,0)));
     float3 dir=normalize(sun+.009*(right*disk.x+cross(right,sun)*disk.y));
     float visible=Sun(start,dir);
     float nearSky=1,farSky=1;
@@ -119,28 +222,62 @@ void TraceCourse()
             CourseHit h=Trace(from,mirror,680,1,false);
             // Misses retain the sky reflection in the raster material.
             if(h.travel<680)
-                indirect=float4(Reflected(h,from,mirror,sun),1);
+            {
+                [branch] if(photo) indirect=float4(PathRadiance(h,from,mirror,dir,id),1);
+                else indirect=float4(Reflected(h,from,mirror,sun),1);
+            }
         }
     }
     // Reserve expensive diffuse bounces for foreground surfaces, while the
     // directional shadow query above still spans the entire circuit.
-    if(z<270 && indirect.a==0)
+    if(z<(photo?480:270) && indirect.a==0)
     {
-        float2 sample2=frac(offset.yx+seed+float2(.75487767,.56984029)*_Frame);
-        float2 h=Disk(sample2);
-        float3 hemi=t*h.x+u*h.y+n*sqrt(1-sample2.x);
-        CourseHit bounce=Trace(start,hemi,28,3,false);
-        float strength=1-smoothstep(145,270,z);
+        float2 sample2=photo?SamplePair(id,2):frac(offset.yx+seed+float2(.56984029,.75487767)*_Frame);
+        float3 hemi=CosineRay(n,sample2);
+        float extent=photo?96:28;
+        CourseHit bounce=Trace(start,hemi,extent,3,false);
+        float strength=photo?1-smoothstep(250,480,z):1-smoothstep(145,270,z);
         nearSky=lerp(1,smoothstep(.015,1.4,bounce.travel),strength);
         farSky=lerp(1,smoothstep(.16,16,bounce.travel),strength);
-        if(bounce.travel<28)
-            indirect.rgb=Reflected(bounce,start,hemi,sun)*strength*(1-smoothstep(12,28,bounce.travel));
+        if(bounce.travel<extent)
+        {
+            float3 incoming;
+            [branch] if(photo) incoming=PathRadiance(bounce,start,hemi,dir,id);
+            else incoming=Reflected(bounce,start,hemi,sun);
+            indirect.rgb=incoming*strength*(1-smoothstep(.55*extent,extent,bounce.travel));
+        }
+        if(photo) indirect.rgb+=PlazaLight(start,n,id,5)*strength;
     }
     float3 light=float3(visible,nearSky,farSky);
     // Negative alpha stores the age of a diffuse sample. Positive alpha is
     // reserved for a newly reflected view. History is local to each pixel.
     if(indirect.a==0) indirect.a=-1;
-    if (_Frame>0)
+    const float3 luma=float3(.2126,.7152,.0722);
+    float energy=dot(indirect.rgb,luma);
+    float moment=energy*energy;
+    if(photo)
+    {
+        // No exponential smoothing or variance clipping in a still exposure.
+        // The extra channel holds the exact number of matching observations,
+        // including on glass where positive alpha identifies reflections.
+        float count=1;
+        if(_Frame>0)
+        {
+            float4 last=_History.Load(int3(id,0));
+            float4 other=_PreviousLight.Load(int3(id,0));
+            float4 surface=_PreviousSurface.Load(int3(id,0));
+            if(abs(last.w-z)<.004+.0004*z && dot(n,surface.xyz)>.925 && other.a*indirect.a>0)
+            {
+                count=min(surface.w+1,_Frame+1);
+                light=lerp(last.xyz,light,rcp(count));
+                indirect.rgb=lerp(other.rgb,indirect.rgb,rcp(count));
+                // Keep the public age range shared with the realtime pass.
+                if(indirect.a<0) indirect.a=-min(count,32);
+            }
+        }
+        moment=count;
+    }
+    else if(_Frame>0)
     {
         // Reproject the current point into the last camera instead of
         // discarding all history on every small mouse movement.
@@ -151,16 +288,30 @@ void TraceCourse()
         {
             float4 last=_History.Load(int3(old,0));
             float4 other=_PreviousLight.Load(int3(old,0));
+            float4 surface=_PreviousSurface.Load(int3(old,0));
             float expected=length(p-_PreviousEye.xyz);
-            if(abs(last.w-expected)<.018+.002*z && other.a*indirect.a>0)
+            float delta=abs(last.w-expected)/(.012+.0018*z);
+            float agreement=dot(n,surface.xyz);
+            if(delta<1 && agreement>.78 && other.a*indirect.a>0)
             {
                 if(indirect.a<0)
                 {
-                    float age=min(_Moving==0 ? 32 : 5,1-other.a);
+                    // Shorten history gradually near a disocclusion instead of
+                    // bringing the full history across a thin moving rail.
+                    float confidence=(1-smoothstep(.37,1,delta))*smoothstep(.78,.98,agreement);
+                    float age=1+confidence*min(_Moving==0 ? 31 : 5,-other.a);
                     float trust=1-rcp(age);
-                    float shadowTrust=_SunMoved ? min(.32,trust) : _Moving==0 ? trust : min(.58,trust);
+                    float shadowTrust=_SunMoved ? min(.24,trust) : _Moving==0 ? trust : min(.62,trust);
                     light=lerp(light,last.xyz,float3(shadowTrust,trust,trust));
-                    indirect.rgb=lerp(indirect.rgb,other.rgb,trust);
+                    float mean=dot(other.rgb,luma);
+                    float sigma=sqrt(max(0,surface.w-mean*mean));
+                    // Limit isolated bright *history* at uncertain reprojections.
+                    // Keep new samples unbiased on stationary surfaces.
+                    float giTrust=_SunMoved?min(.42,trust):trust;
+                    float upper=energy+.067+2.35*sigma;
+                    if(_Moving && mean>upper) giTrust*=upper/max(.001,mean);
+                    indirect.rgb=lerp(indirect.rgb,other.rgb,giTrust);
+                    moment=lerp(moment,surface.w,giTrust);
                     indirect.a=-age;
                 }
                 else if(_Moving==0 && _SunMoved==0)
@@ -174,4 +325,5 @@ void TraceCourse()
     }
     _Rays[id]=float4(light,z);
     _Indirect[id]=indirect;
+    _Surface[id]=float4(n,moment);
 }

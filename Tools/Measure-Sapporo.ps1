@@ -4,6 +4,7 @@ param(
     [ValidateSet('jp','tw')][string]$Server='jp',
     [ValidateSet('baseline','low','medium','high','ultra')][string]$Quality='high',
     [ValidateRange(5,120)][int]$Seconds=12,
+    [ValidateRange(0,3)][int]$Reconstruction=0,
     [string]$PresentMon,
     [switch]$Tour,
     [switch]$Rain
@@ -35,7 +36,7 @@ public static class SapporoWindow {
 '@
 }
 $flags = "-popupwindow -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 -resource-server $Server -sapporo-natural -course-test -logFile `"$log`""
-if ($Quality -ne 'baseline') { $flags += " -sapporo-quality $Quality -measure-quality $Seconds" }
+if ($Quality -ne 'baseline') { $flags += " -sapporo-quality $Quality -measure-quality $Seconds -sapporo-aa $Reconstruction" }
 if ($Tour) { $flags += ' -quality-tour' }
 if ($Rain) { $flags += ' -measure-rain' }
 $playerProcess=Start-Process -FilePath "$Player\UmaViewer.exe" -WorkingDirectory $Player -ArgumentList $flags -PassThru -WindowStyle Normal

@@ -78,7 +78,8 @@ public sealed partial class CourseScene : MonoBehaviour
         string[] args = Environment.GetCommandLineArgs();
         bool panelTest = args.Contains("-panel-test");
         bool qualityCheck=args.Contains("-quality-check");
-        testing = args.Contains("-course-test") || panelTest || qualityCheck || args.Contains("-measure-quality");
+        bool photoCheck=args.Contains("-photo-check");
+        testing = args.Contains("-course-test") || panelTest || qualityCheck || photoCheck || args.Contains("-measure-quality");
         gates = JsonUtility.FromJson<GateList>(Resources.Load<TextAsset>("CourseGates").text).items;
         panel = new CoursePanel(this);
         UmaAssetManager.OnLoadedBundleClear += ExitCourse;
@@ -88,7 +89,7 @@ public sealed partial class CourseScene : MonoBehaviour
         int liveTest = Array.IndexOf(args, "-live-test");
         bool lightCheck=args.Contains("-day-check");
         bool climateCheck=args.Contains("-weather-check") || lightCheck;
-        natural=climateCheck || qualityCheck || args.Contains("-sapporo-natural") || args.Contains("-natural-check");
+        natural=climateCheck || qualityCheck || photoCheck || args.Contains("-sapporo-natural") || args.Contains("-natural-check");
         InitializeQuality(args,testing || climateCheck || args.Contains("-natural-check") || args.Contains("-summer-check"));
         if(natural || args.Contains("-sapporo-hd") || args.Contains("-summer-check"))
         {
@@ -110,7 +111,8 @@ public sealed partial class CourseScene : MonoBehaviour
                 {
                     if(natural) WeatherView(0);
                     else SummerView(0);
-                    if(qualityCheck) StartCoroutine(CheckQuality());
+                    if(photoCheck) StartCoroutine(CheckPhotos(args));
+                    else if(qualityCheck) StartCoroutine(CheckQuality());
                     else if(testing && args.Contains("-measure-quality")) StartCoroutine(MeasureQuality(args));
                 }
             }
@@ -424,6 +426,7 @@ public sealed partial class CourseScene : MonoBehaviour
             foreach (var flat in horizon) flat.forceRenderingOff = !flatsVisible;
             flatsShown=flatsVisible;
         }
+        UpdatePhotography();
     }
 
     void DetailView(int i)
@@ -474,6 +477,13 @@ public sealed partial class CourseScene : MonoBehaviour
             if (Input.GetKeyDown(KeyCode.F2)) ToggleStats();
             SetLightingMode();
             ClockInput();
+            if(NaturalPreview)
+            {
+                if(Input.GetKeyDown(KeyCode.P)) TogglePhoto();
+                if(Input.GetKeyDown(KeyCode.J)) SelectReconstruction((reconstructionMode+1)%4);
+                if(Input.GetKeyDown(KeyCode.F11)) RequestStill();
+                if(exportPending && Input.GetKeyDown(KeyCode.Escape)) CancelStill();
+            }
             if(NaturalPreview && Input.GetKeyDown(KeyCode.M))
             {
                 bool back=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
@@ -552,6 +562,7 @@ public sealed partial class CourseScene : MonoBehaviour
     }
     void Close()
     {
+        EndPhotography();
         materialView=-1;
         meter.Reset();
         StopNavigation();

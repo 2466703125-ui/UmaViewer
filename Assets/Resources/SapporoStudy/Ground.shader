@@ -43,7 +43,7 @@ Shader "Course/SapporoGround"
             }
             float breeze(float2 p)
             {
-                return SimplexNoise(p*float2(.155,.306)-float2(_Time.y*.62,.13*_Time.y));
+                return SimplexNoise(p*float2(.155,.306)-float2(.62,.13)*courseSeconds());
             }
             // Match the mower's direction on both the straights and the bends.
             float2 courseOffset(float2 p)
@@ -107,7 +107,7 @@ Shader "Course/SapporoGround"
                             return o;
                         }
                         float wave=breeze(anchor);
-                        float3 wind=SimplexNoiseGrad(anchor*.914-float2(_Time.y*1.41,.19));
+                        float3 wind=SimplexNoiseGrad(anchor*.914-float2(courseSeconds()*1.41,.19));
                         float gust=.283+.4*wave+.127*wind.z;
                         float t=saturate(p.y*17);
                         if(natural)

@@ -41,6 +41,7 @@ public sealed partial class CourseScene
         int flag=Array.IndexOf(args,"-sapporo-quality");
         bool statsFlag=Array.IndexOf(args,"-sapporo-stats")>=0;
         saveQuality=!check && flag<0 && !statsFlag;
+        InitializePhotography(args,check);
         qualityIndex=check ? 3 : Mathf.Clamp(PlayerPrefs.GetInt(QualityKey,2),0,Custom);
         customQuality=check ? SapporoQuality.Preset(2) :
             SapporoQuality.Decode(PlayerPrefs.GetInt(CustomKey,SapporoQuality.Preset(2).Packed));
@@ -86,7 +87,7 @@ public sealed partial class CourseScene
     {
         public void ToggleQuality()
         {
-            bool back=page==Page.Quality && tab.gameObject.activeInHierarchy;
+            bool back=(page==Page.Quality || page==Page.Photo) && tab.gameObject.activeInHierarchy;
             Show();
             folded=false;
             page=back?Page.Main:Page.Quality;
@@ -96,8 +97,8 @@ public sealed partial class CourseScene
         void QualityPage()
         {
             bool zh=UiLocale.Chinese;
-            Button("Back","‹  返回",14,60,100,42,ToggleQuality,pale,20);
-            Label(zh?"札幌画质":"Sapporo quality",118,60,196,42,22,ink,false,true);
+            Button("Back",zh?"‹  返回":"‹  Back",14,60,100,42,ToggleQuality,pale,20);
+            Button("PhotoPage",zh?"摄影与抗锯齿  ›":"Photo & AA  ›",121,60,197,42,()=>{page=Page.Photo;Refresh();},chosen,19);
             for(int i=0;i<=Custom;i++)
             {
                 int n=i;

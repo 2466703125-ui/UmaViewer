@@ -23,7 +23,7 @@ public sealed partial class CourseScene
         readonly Color chosen = new Color32(215,246,170,255);
         readonly Color pale = new Color32(225,232,245,255);
         bool folded;
-        enum Page { Main, Tracks, Gates, Routes, Quality }
+        enum Page { Main, Tracks, Gates, Routes, Quality, Photo }
         Page page;
         int start;
         public int Misses { get; private set; }
@@ -139,7 +139,7 @@ public sealed partial class CourseScene
                 child.gameObject.SetActive(false);
                 Destroy(child.gameObject);
             }
-            if (page==Page.Quality && !scene.NaturalPreview) page=Page.Main;
+            if ((page==Page.Quality || page==Page.Photo) && !scene.NaturalPreview) page=Page.Main;
             int height = folded ? 50 : page == Page.Main ? 505 : 532;
             if (!folded && page==Page.Main && scene.details) height+=49;
             if (!folded && page==Page.Main && scene.NaturalPreview) height+=86;
@@ -158,6 +158,7 @@ public sealed partial class CourseScene
             Label(folded?"+":"−",277,0,50,48,32,Color.white);
             if (folded) return;
             if (page == Page.Quality) { QualityPage(); return; }
+            if (page == Page.Photo) { PhotoPage(); return; }
             if (page != Page.Main) { Options(); return; }
 
             var tracks = Courses.Keys.OrderBy(x=>x).ToArray();

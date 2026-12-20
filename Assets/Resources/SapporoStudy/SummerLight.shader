@@ -20,7 +20,7 @@ Shader "Course/SapporoSummerLight"
             #include "UnityCG.cginc"
             sampler2D _CameraOpaqueTexture, _Sky, _RayLight, _Indirect;
             float4 _RayLight_TexelSize, _RayGrid;
-            float _SapporoNatural,_Trace,_MistScale;
+            float _SapporoNatural,_Trace,_MistScale,_ExposureLighting;
             #include "WeatherSurface.hlsl"
             #include "ForecastSky.hlsl"
             #include "TrackLighting.hlsl"
@@ -32,7 +32,9 @@ Shader "Course/SapporoSummerLight"
                 Data o;
                 o.pos=float4(p.xy,0,1);
                 o.screen=ComputeScreenPos(o.pos);
-                o.ray=_Forward+p.x*_Right+p.y*_ProjectionParams.x*_Up;
+                // Follow URP's jittered projection when reconstructing a TAA pixel.
+                float2 ndc=p.xy+float2(UNITY_MATRIX_P._m02,UNITY_MATRIX_P._m12);
+                o.ray=_Forward+ndc.x*_Right+ndc.y*_ProjectionParams.x*_Up;
                 return o;
             }
             float3 sky(float3 dir)
@@ -62,6 +64,10 @@ Shader "Course/SapporoSummerLight"
                 // partial tiles when the viewport is not a multiple of the stride.
                 float2 pixel=(uv*_RayGrid.xy-_RayGrid.w)/_RayGrid.z;
                 float2 cell=floor(pixel+.5);
+                // At grazing angles adjacent samples on the same surface can
+                // differ considerably in range. Reject silhouette derivatives.
+                float2 slope=float2(ddx(distanceToEye)*sign(ddx(uv.x)),ddy(distanceToEye)*sign(ddy(uv.y)))*_RayGrid.z;
+                slope*=1-smoothstep(.02,.065,abs(slope)/max(.1,distanceToEye));
                 [unroll] for(int j=-1;j<=1;j++)
                 [unroll] for(int i=-1;i<=1;i++)
                 {
@@ -70,8 +76,8 @@ Shader "Course/SapporoSummerLight"
                     float4 q=tex2Dlod(_RayLight,float4(lookup,0,0));
                     float4 light=tex2Dlod(_Indirect,float4(lookup,0,0));
                     light.a=saturate(light.a);
-                    float diff=abs(q.a-distanceToEye)/(.021+distanceToEye*.011);
                     float2 delta=tap-pixel;
+                    float diff=abs(q.a-distanceToEye-dot(slope,delta))/(.018+distanceToEye*.009);
                     float w=exp2(-diff*diff-.86*dot(delta,delta));
                     value+=w*q.xyz;
                     gathered+=w*light;
@@ -115,10 +121,13 @@ Shader "Course/SapporoSummerLight"
                     night*float3(.953,.927,.862);
                 light=lerp(light,diffuse,.91*weather.x);
                 float mirror=smoothstep(.25,.88,radiance.a);
-                float3 energy=1-night*float3(.968,.939,.879)-times.y*float3(.169,.527,.738)-times.x*float3(.10,.23,.38);
+                // A still exposure separates sky light and local emitters at
+                // each hit. Only the tour buffer needs the time tint here.
+                float3 energy=skyEnergy(times);
+                float3 indirect=_ExposureLighting>.5 ? radiance.rgb : energy*radiance.rgb;
                 if(_SapporoTime.w>.001) light+=venueLight(w,dir,weather.y)*_SapporoTime.w;
-                col*=light+(1.14-.69*weather.x)*energy*radiance.rgb*(1-mirror);
-                float3 reflected=radiance.rgb*float3(.61,.76,.91)*(1-.32*weather.x)*energy;
+                col*=light+(1.14-.69*weather.x)*indirect*(1-mirror);
+                float3 reflected=indirect*float3(.61,.76,.91)*(1-.32*weather.x);
                 float paneAngle=1-saturate(abs(dot(dir,normal)));
                 col=lerp(col,reflected/(1+.86*reflected),(.38+.32*paneAngle*paneAngle)*mirror);
                 col+=gateGlow*float3(.61,.396,.193);

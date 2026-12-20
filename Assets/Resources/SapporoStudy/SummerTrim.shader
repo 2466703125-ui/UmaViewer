@@ -28,20 +28,20 @@ Shader "Course/SapporoSummerTrim"
                 o.n=v.normal;
                 if(_Style==1)
                 {
-                    float s=p.x*3.4-_Time.y*4.6+p.y;
+                    float s=p.x*3.4-courseSeconds()*4.6+p.y;
                     p.z+=o.uv.x*(sin(s)*.18+sin(1.48*s)*.054);
                     p.y+=o.uv.x*(.068*sin(s*.97)-.22);
                 }
                 if(_Style==2)
                 {
-                    float a=SimplexNoise(p.xz*.34-_Time.y*float2(.51,.18));
+                    float a=SimplexNoise(p.xz*.34-courseSeconds()*float2(.51,.18));
                     // Evaluate canopy structure before deflection so the colour follows the leaves.
                     if(_SapporoNatural>.5)
                     {
                         o.canopy=SimplexNoise(p.xz*.69+float2(.42,-.31)*p.y);
-                        p.y+=.017*o.uv.y*sin(p.x*4.65+p.z*7.3+_Time.y*3.28);
+                        p.y+=.017*o.uv.y*sin(p.x*4.65+p.z*7.3+courseSeconds()*3.28);
                     }
-                    p.xz+=float2(.092,.044)*(a+.18*sin(dot(p,float3(3,7,4))+_Time.y*3))*saturate(.15*p.y);
+                    p.xz+=float2(.092,.044)*(a+.18*sin(dot(p,float3(3,7,4))+courseSeconds()*3))*saturate(.15*p.y);
                 }
                 o.world=p;
                 o.pos=UnityObjectToClipPos(float4(p,1));
