@@ -50,6 +50,7 @@ internal sealed class SapporoWalker : IDisposable
         culling=animator.cullingMode;
         try
         {
+            model.SetForwardGaze(true);
             shadow=new SapporoWalkerShadow(model.transform,cam);
             const string common="3d/motion/event/body/type00/anm_eve_type00_";
             int id=model.CharaEntry?.Id??0;
@@ -132,6 +133,7 @@ internal sealed class SapporoWalker : IDisposable
         if(Model)
         {
             Model.transform.SetPositionAndRotation(savedPosition,savedRotation);
+            Model.SetForwardGaze(false);
             Model.ResetDynamicBone();
         }
     }

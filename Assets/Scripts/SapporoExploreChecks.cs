@@ -164,6 +164,42 @@ public sealed partial class CourseScene
         yaw+=130;
         yield return Advance(16);
         Shot("turn");
+        // Keep the gait sample fixed, but let both physics and late IK run
+        // as the camera orbits behind, beside and in front of the model.
+        IEnumerator CheckGaze()
+        {
+            var model=walker.Model;
+            var head=model.HeadBone.transform;
+            var face=model.FaceDrivenKeyTarget;
+            float aim=0,turn=0,drift=0,eyes=0;
+            V first=V.zero;
+            float savedYaw=yaw;
+            foreach(float offset in new[]{0f,90f,180f,-90f})
+            {
+                yaw=heading+offset;
+                MoveWalk(Vector2.zero,false,0);
+                Place();
+                yield return new WaitForFixedUpdate();
+                yield return new WaitForEndOfFrame();
+                V target=model.TrackTarget.position;
+                V gaze=target-head.position-head.up*model.EyeHeight;
+                aim=Mathf.Max(aim,V.Angle(gaze,model.transform.forward));
+                turn=Mathf.Max(turn,V.Angle(head.forward,model.transform.forward));
+                if(offset==0) first=head.forward;
+                drift=Mathf.Max(drift,V.Angle(head.forward,first));
+                var expected=face.GetEyeTrackRotation(target);
+                eyes=Mathf.Max(eyes,Vector2.Distance(expected,new Vector2(face.LeftEyeXrange.weight,face.LeftEyeYrange.weight)));
+                eyes=Mathf.Max(eyes,Vector2.Distance(expected,new Vector2(face.RightEyeXrange.weight,-face.RightEyeYrange.weight)));
+            }
+            Expect(aim<1 && turn<15 && drift<1 && eyes<.01f,
+                $"forward gaze {model.name} heading={heading:F0} aim={aim:F2} head={turn:F2} drift={drift:F2} eyes={eyes:F3}");
+            yaw=savedYaw;
+            Place();
+        }
+        yield return CheckGaze();
+        yield return Advance(15,false,true);
+        yield return Advance(16);
+        yield return CheckGaze();
         Travel(1);
         ChangeTime(2);
         yield return new WaitForSecondsRealtime(1.7f);
@@ -209,10 +245,24 @@ public sealed partial class CourseScene
         if(walker==null) { Application.Quit(3); yield break; }
         yield return Advance(15);
         Shot("plaza");
+        yield return CheckGaze();
         ToggleWalk();
         var restored=UmaViewerBuilder.Instance.CurrentUMAContainer;
         Expect(!walking && walker==null && surface==null && cam.transform.position==saved &&
             restored && restored.UmaAnimator.runtimeAnimatorController && restored.transform.position.sqrMagnitude<.01f,"restore camera + model");
+        bool tracking=restored.EnableEyeTracking;
+        restored.SetEyeTracking(false);
+        var previewTarget=restored.TrackTarget.localPosition;
+        var previewFace=restored.FaceDrivenKeyTarget;
+        var previewEyes=new Vector4(previewFace.LeftEyeXrange.weight,previewFace.LeftEyeYrange.weight,
+            previewFace.RightEyeXrange.weight,previewFace.RightEyeYrange.weight);
+        ToggleWalk();
+        yield return CheckGaze();
+        ToggleWalk();
+        Expect(!restored.EnableEyeTracking && restored.TrackTarget.localPosition==previewTarget &&
+            previewEyes==new Vector4(previewFace.LeftEyeXrange.weight,previewFace.LeftEyeYrange.weight,
+                previewFace.RightEyeXrange.weight,previewFace.RightEyeYrange.weight),"restore manual gaze");
+        restored.SetEyeTracking(tracking);
         RoadView();
         ChangeTime(3);
         yield return new WaitForSecondsRealtime(1.7f);

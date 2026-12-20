@@ -44,6 +44,9 @@ public partial class UmaContainerCharacter : UmaContainer
     public Transform TrackTarget;
     public float EyeHeight;
     public bool EnableEyeTracking = true;
+    private bool forwardGaze;
+    private Vector3 previewTarget;
+    private Vector4? previewEyes;
 
     [Header("Cheek")]
     public Texture CheekTex_0;
@@ -971,6 +974,51 @@ public partial class UmaContainerCharacter : UmaContainer
         EnableEyeTracking = isOn;
     }
 
+    // Locomotion owns the look-at target temporarily. Keep the preview's
+    // tracking preference and any manually posed eyes intact.
+    internal void SetForwardGaze(bool active)
+    {
+        if (forwardGaze == active || !IK || !TrackTarget || !HeadBone) return;
+        forwardGaze = active;
+        var face = FaceDrivenKeyTarget;
+        if (active)
+        {
+            previewTarget = TrackTarget.localPosition;
+            if (face && face.LeftEyeXrange != null && face.LeftEyeYrange != null &&
+                face.RightEyeXrange != null && face.RightEyeYrange != null)
+                previewEyes = new Vector4(face.LeftEyeXrange.weight, face.LeftEyeYrange.weight,
+                    face.RightEyeXrange.weight, face.RightEyeYrange.weight);
+            AimForward();
+            IK.solvers.lookAt.OnPreUpdate += AimForward;
+            IK.solvers.lookAt.OnPostUpdate += AlignEyes;
+            IK.enabled = true;
+        }
+        else
+        {
+            IK.solvers.lookAt.OnPreUpdate -= AimForward;
+            IK.solvers.lookAt.OnPostUpdate -= AlignEyes;
+            IK.enabled = EnableEyeTracking && !isAnimatorControl;
+            TrackTarget.localPosition = previewTarget;
+            if (face && previewEyes is Vector4 eyes)
+                face.SetEyeRange(eyes.x, eyes.y, eyes.z, eyes.w);
+            previewEyes = null;
+        }
+    }
+
+    // Sample the animated head before IK, then compensate for its remaining
+    // tilt with the eyes after IK. Only the character root supplies heading.
+    private void AimForward()
+    {
+        var head = HeadBone.transform;
+        TrackTarget.position = head.position + head.up * EyeHeight + transform.forward * 10f;
+    }
+
+    private void AlignEyes()
+    {
+        if (previewEyes.HasValue && FaceDrivenKeyTarget)
+            FaceDrivenKeyTarget.SetEyeTrack(FaceDrivenKeyTarget.GetEyeTrackRotation(TrackTarget.position));
+    }
+
     public void SetFaceOverrideData(bool isOn)
     {
         FaceOverrideData?.SetEnable(isOn);
@@ -1156,10 +1204,9 @@ public partial class UmaContainerCharacter : UmaContainer
 
         return null;
     }
-    private void FixedUpdate()
-    {
-        if (IsMini) return;
 
+    private void UpdatePreviewGaze()
+    {
         if (TrackTarget && EnableEyeTracking && !isAnimatorControl)
         {
             if (IK && !IK.enabled)
@@ -1181,6 +1228,12 @@ public partial class UmaContainerCharacter : UmaContainer
                 IK.enabled = false;
             }
         }
+    }
+
+    private void FixedUpdate()
+    {
+        if (IsMini) return;
+        if (!forwardGaze) UpdatePreviewGaze();
 
         if (isAnimatorControl)
         {
