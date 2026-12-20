@@ -6,6 +6,64 @@ using V=UnityEngine.Vector3;
 
 internal sealed partial class SapporoStudy
 {
+    // Detached from the static blocks so the two tree meshes never duplicate
+    // facades, pitched roofs, parking, or fixtures. Only the meshes survive setup.
+    sealed class CityPlanting
+    {
+        public readonly List<(V p,float height,float radius,int tint,int ring)> trees=new();
+        public readonly List<(V p,float w,float d,float h)> equipment=new();
+    }
+
+    sealed class CitySector
+    {
+        public MeshFilter filter;
+        public Mesh full,distant;
+        public Bounds bounds;
+        public bool outer,reduced;
+    }
+
+    readonly List<CitySector> citySectors=new();
+    int cityLevel=-1,reducedCitySectors;
+    V cityEye;
+    internal int ReducedCitySectors=>ClimateActive?reducedCitySectors:0;
+
+    internal void UpdateCityLod(V cameraPosition,int level)
+    {
+        if(citySectors.Count==0) return;
+        bool changed=level!=cityLevel;
+        if(!changed && (level>=3 || (cameraPosition-cityEye).sqrMagnitude<4)) return;
+        cityLevel=level;
+        cityEye=cameraPosition;
+        V eye=district.transform.InverseTransformPoint(cameraPosition);
+        float distance=level==0?140:level==1?265:440;
+        reducedCitySectors=0;
+        foreach(var sector in citySectors)
+        {
+            // Measure to the nearest edge, including altitude. Restore the full
+            // mesh 32 m closer on approach to avoid oscillation during an orbit.
+            float range=distance+(sector.outer?320:0);
+            if(!changed && sector.reduced) range-=32;
+            bool reduce=level<3 && sector.bounds.SqrDistance(eye)>range*range;
+            if(reduce) reducedCitySectors++;
+            if(sector.reduced==reduce) continue;
+            sector.filter.sharedMesh=reduce?sector.distant:sector.full;
+            sector.reduced=reduce;
+        }
+    }
+
+    Mesh DistantCityMesh()
+    {
+        // City.shader derives its normals from world position. Keep only the
+        // attributes it reads and allow Unity to release the CPU-side copy.
+        var mesh=new Mesh {name="Sapporo city • distant crowns"};
+        owned.Add(mesh);
+        if(points.Count>65535) mesh.indexFormat=IndexFormat.UInt32;
+        mesh.SetVertices(points); mesh.SetColors(colors); mesh.SetUVs(0,coords);
+        mesh.SetTriangles(faces,0); mesh.UploadMeshData(true);
+        points.Clear(); normals.Clear(); colors.Clear(); coords.Clear(); faces.Clear();
+        return mesh;
+    }
+
     // An illustrative backdrop. Keep its random sequence independent of the
     // course, so changing a street never rearranges the gardens on the track.
     void BuildCity(GameObject parent)
@@ -16,13 +74,22 @@ internal sealed partial class SapporoStudy
         var roofs=new[]{0x536576,0x73534c,0x747c7b,0x485964,0x918778,0x606660,0x647979};
         var green=new[]{0x385a42,0x4f7047,0x506b3b,0x59784b,0x405c47};
         int Pick(int[] palette)=>palette[random.Next(palette.Length)];
-        int buildings=0,trees=0,sectors=0;
+        int buildings=0,trees=0,sectors=0,fullTriangles=0,distantTriangles=0;
         var city=new Material(SummerShader("City"));
         owned.Add(city);
         var fronts=new List<(V c,float w,float d,int floors)>();
         var lamps=new List<V>();
         var parking=new V(-76,0,286.5f);
         bool InParking(V c)=>Abs(c.x-parking.x)<37 && Abs(c.z-parking.z)<37;
+        var plantings=new Dictionary<Vector3Int,CityPlanting>();
+        var ringSamples=new List<(float spread,float height,Color32 tint)>();
+        CityPlanting Planting(V p,bool avenue)
+        {
+            int span=avenue?220:610;
+            var cell=new Vector3Int(FloorToInt((p.x+75)/span),avenue?1:0,FloorToInt((p.z+37)/span));
+            if(!plantings.TryGetValue(cell,out var group)) plantings.Add(cell,group=new CityPlanting());
+            return group;
+        }
 
         // Reuse the course's orthographic occluder pass. Only static blocks
         // and street trees participate. No extra per-frame camera or DXR work.
@@ -41,25 +108,39 @@ internal sealed partial class SapporoStudy
                 cmd.SetRenderTarget(mask);
                 cmd.ClearRenderTarget(false,true,Color.clear);
             }
-            void Batch()
+            MeshFilter Batch(string label="Sapporo city • blocks")
             {
-                if(points.Count==0) return;
-                var r=Flush(parent,"Sapporo city • blocks",city);
-                if(shadows) cmd.DrawMesh(r.GetComponent<MeshFilter>().sharedMesh,Matrix4x4.identity,caster,0,1);
+                if(points.Count==0) return null;
+                var filter=Flush(parent,label,city).GetComponent<MeshFilter>();
+                if(shadows) cmd.DrawMesh(filter.sharedMesh,Matrix4x4.identity,caster,0,1);
                 sectors++;
+                return filter;
             }
             void Tree(float x,float z,float h,float y=-.17f)
             {
                 V p=new V(x,y,z);
                 int tint=Pick(green);
                 float radius=h*R(.24f,.44f);
-                // The avenue nearest the stands is visible from the plaza.
-                // Give its trees a round, irregular shoulder and clustered tips.
                 bool near=Abs(x+75)<586 && Abs(z+37)<395;
-                if(near)
+                if(near && InParking(p)) return;
+                // Draw random values in the original street order. Both mesh
+                // variants are built later, without consuming any more draws.
+                int ring=-1;
+                if(!near)
                 {
-                    // Leave the rest of the seeded district unchanged.
-                    if(InParking(p)) return;
+                    ring=ringSamples.Count;
+                    for(int i=0;i<6;i++)
+                        ringSamples.Add((R(.8f,1.16f),R(.5f,.79f),RGB(tint,R(.82f,1.05f))));
+                }
+                Planting(p,near).trees.Add((p,h,radius,tint,ring));
+                trees++;
+            }
+            void DrawTree(V p,float h,float radius,int tint,int ring,bool reduced)
+            {
+                if(ring<0)
+                {
+                    // The avenue trees have five overlapping crowns. A wider
+                    // central crown fills their outline in the distant version.
                     int trunk=points.Count;
                     Push(p+V.up*h*.63f,V.up,RGB(0x58442e),4);
                     for(int j=0;j<5;j++)
@@ -83,33 +164,36 @@ internal sealed partial class SapporoStudy
                             Tri(start,b,a); Tri(a,b,b+1); Tri(a,b+1,a+1); Tri(start+1,a+1,b+1);
                         }
                     }
-                    Crown(p+V.up*(h*.65f),radius*.88f,h*.37f,x);
+                    Crown(p+V.up*(h*.65f),radius*(reduced?1.08f:.88f),h*.37f,p.x);
+                    if(reduced) return;
                     for(int j=0;j<4;j++)
                     {
-                        float t=z+1.57f*j;
-                        Crown(p+Radial(t)*(.51f*radius)+V.up*(h*(.63f+.071f*Cos(x+t))),
+                        float t=p.z+1.57f*j;
+                        Crown(p+Radial(t)*(.51f*radius)+V.up*(h*(.63f+.071f*Cos(p.x+t))),
                             radius*.61f,h*.228f,t);
                     }
-                    trees++;
                     return;
                 }
                 int n=points.Count;
                 Push(p+V.up*h,V.up,RGB(tint,1.12f),5);
                 Push(p+V.up*h*.29f,V.down,RGB(tint,.61f),5);
-                for(int i=0;i<6;i++)
+                int sides=reduced?4:6;
+                for(int i=0;i<sides;i++)
                 {
-                    V dir=Radial(i*PI/3+x);
-                    Push(p+dir*radius*R(.8f,1.16f)+V.up*h*R(.5f,.79f),dir,RGB(tint,R(.82f,1.05f)),5);
-                    int a=n+2+i,b=n+2+(i+1)%6;
+                    float angle=reduced?i*PI/2:i*PI/3;
+                    V dir=Radial(angle+p.x);
+                    var sample=ringSamples[ring+i];
+                    Push(p+dir*radius*sample.spread+V.up*h*sample.height,dir,sample.tint,5);
+                    int a=n+2+i,b=n+2+(i+1)%sides;
                     Tri(n,b,a); Tri(n+1,a,b);
                 }
                 // A narrow three-sided trunk, rooted below the verge.
+                int root=points.Count;
                 for(int i=0;i<3;i++)
                 {
                     Push(p+Radial(i*PI*2/3)*.23f,V.up,RGB(0x544b38),4);
-                    Tri(n+8+i,n+8+(i+1)%3,n+1);
+                    Tri(root+i,root+(i+1)%3,n+1);
                 }
-                trees++;
             }
             void House(float x,float z,float width,float depth,int floors,bool pitched,float y=-.18f)
             {
@@ -120,8 +204,8 @@ internal sealed partial class SapporoStudy
                 if(InParking(c)) return;
                 CityBuilding(c,width,depth,h,wall,roof,pitched,floors>5?2:1);
                 if(plantHeight>0)
-                    CityBuilding(c+new V(.12f*width,h-.02f,-.19f*depth),width*.29f,depth*.37f,
-                        plantHeight,0x8d9696,0xa3a7a6,false,4);
+                    Planting(c,false).equipment.Add((c+new V(.12f*width,h-.02f,-.19f*depth),
+                        width*.29f,depth*.37f,plantHeight));
                 fronts.Add((c,width,depth,floors));
                 buildings++;
             }
@@ -217,6 +301,27 @@ internal sealed partial class SapporoStudy
                 for(int t=-3;t<=3;t++) Tree(parking.x+k*38,parking.z+t*10,6+Cos(t));
             }
             Batch();
+            // Bake daylight once with the full geometry. Switching levels only
+            // swaps a mesh on the same renderer and never changes DXR casters.
+            foreach(var pair in plantings)
+            {
+                var group=pair.Value;
+                foreach(var tree in group.trees)
+                    DrawTree(tree.p,tree.height,tree.radius,tree.tint,tree.ring,false);
+                foreach(var unit in group.equipment)
+                    CityBuilding(unit.p,unit.w,unit.d,unit.h,0x8d9696,0xa3a7a6,false,4);
+                int triangles=faces.Count/3;
+                var filter=Batch("Sapporo city • tree sector");
+                if(group.trees.Count==0) continue;
+                foreach(var tree in group.trees)
+                    DrawTree(tree.p,tree.height,tree.radius,tree.tint,tree.ring,true);
+                fullTriangles+=triangles;
+                distantTriangles+=faces.Count/3;
+                var full=filter.sharedMesh;
+                citySectors.Add(new CitySector {
+                    filter=filter,full=full,distant=DistantCityMesh(),bounds=full.bounds,outer=pair.Key.y==0
+                });
+            }
             if(shadows)
             {
                 Graphics.ExecuteCommandBuffer(cmd);
@@ -241,7 +346,8 @@ internal sealed partial class SapporoStudy
         }
         Flush(parent,"Sapporo city • streets",city);
         int lit=CityLights(parent,fronts,lamps);
-        Debug.Log($"[City] buildings={buildings} trees={trees} batches={sectors+2} windows={lit} lamps={lamps.Count}");
+        Debug.Log($"[City] buildings={buildings} trees={trees} batches={sectors+2} windows={lit} lamps={lamps.Count} "+
+            $"lodSectors={citySectors.Count} detailTriangles={fullTriangles}/{distantTriangles}");
     }
 
     // A public car park across the avenue behind the stand. All markings

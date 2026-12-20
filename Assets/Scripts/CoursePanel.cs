@@ -8,7 +8,7 @@ using System.Collections.Generic;
 public sealed partial class CourseScene
 {
     // A child of Scenes inherits the existing CanvasScaler, tab and HideUI behaviour.
-    sealed class CoursePanel
+    sealed partial class CoursePanel
     {
         const int Width = 332;
         readonly CourseScene scene;
@@ -23,7 +23,7 @@ public sealed partial class CourseScene
         readonly Color chosen = new Color32(215,246,170,255);
         readonly Color pale = new Color32(225,232,245,255);
         bool folded;
-        enum Page { Main, Tracks, Gates, Routes }
+        enum Page { Main, Tracks, Gates, Routes, Quality }
         Page page;
         int start;
         public int Misses { get; private set; }
@@ -139,6 +139,7 @@ public sealed partial class CourseScene
                 child.gameObject.SetActive(false);
                 Destroy(child.gameObject);
             }
+            if (page==Page.Quality && !scene.NaturalPreview) page=Page.Main;
             int height = folded ? 50 : page == Page.Main ? 505 : 532;
             if (!folded && page==Page.Main && scene.details) height+=49;
             if (!folded && page==Page.Main && scene.NaturalPreview) height+=86;
@@ -156,11 +157,14 @@ public sealed partial class CourseScene
             },green,25,true,true);
             Label(folded?"+":"−",277,0,50,48,32,Color.white);
             if (folded) return;
+            if (page == Page.Quality) { QualityPage(); return; }
             if (page != Page.Main) { Options(); return; }
 
             var tracks = Courses.Keys.OrderBy(x=>x).ToArray();
             Label("赛道",16,56,100,36,19,muted,true,true);
-            Label(scene.course ? "已加载" : "未加载",228,56,90,36,18,scene.course?new Color32(54,128,12,255):muted);
+            if (scene.NaturalPreview)
+                Button("Quality",UiLocale.Chinese?"画质   F1  ›":"Quality   F1  ›",166,55,152,35,ToggleQuality,pale,18);
+            else Label(scene.course ? "已加载" : "未加载",228,56,90,36,18,scene.course?new Color32(54,128,12,255):muted);
             Button("Tracks",UiLocale.TextFor(Courses[scene.selected])+"   "+scene.selected,14,94,304,48,()=>{
                 page = Page.Tracks;
                 start = Array.IndexOf(tracks,scene.selected)/PerPage*PerPage;

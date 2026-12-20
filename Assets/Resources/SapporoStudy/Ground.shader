@@ -13,6 +13,7 @@ Shader "Course/SapporoGround"
         _Summer ("Summer",Float)=0
         _DxrSun ("Traced sunlight",Float)=0
         _Fill ("Short blades",Float)=0
+        _BladeLimits ("Blade fade heights",Vector)=(28,14,0,0)
         _Eye ("Shadow centre",Vector)=(0,0,0,0)
     }
     SubShader
@@ -53,7 +54,7 @@ Shader "Course/SapporoGround"
             {
                 return clamp(2.1*sin(across*1.12),-1,1);
             }
-            float4 _Eye,_Plaza,_East;
+            float4 _Eye,_Plaza,_East,_BladeLimits;
             struct Data {float4 pos:SV_POSITION; float3 world:TEXCOORD0; float kind:TEXCOORD1; float3 tint:COLOR; float verge:TEXCOORD2;};
             Data vert(appdata_full v)
             {
@@ -72,6 +73,8 @@ Shader "Course/SapporoGround"
                     float grade=tex2Dlod(_Grade,float4(mapUV(anchor),0,0)).r;
                     float height=abs(grade)-2;
                     float fade=1-smoothstep(.25,.478125,length(delta)/period);
+                    float ceiling=max(1,lerp(_BladeLimits.x,_BladeLimits.y,_Fill));
+                    fade*=1-smoothstep(ceiling*.68,ceiling,_WorldSpaceCameraPos.y);
                     if(_Summer>.5)
                     {
                         // Match the two paved areas at the stand entrances.

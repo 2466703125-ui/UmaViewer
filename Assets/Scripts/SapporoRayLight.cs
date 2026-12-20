@@ -27,6 +27,7 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
     bool disposed;
     public bool Failed {get; private set;}
     public int Samples => samples;
+    public int Stride {get; set;}=2;
     public RenderTexture Output => lighting[index];
     public RenderTexture Indirect => radiance[index];
 
@@ -143,7 +144,7 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
         try
         {
             var desc=data.cameraData.cameraTargetDescriptor;
-            int w=(desc.width+1)/2,h=(desc.height+1)/2;
+            int w=(desc.width+Stride-1)/Stride,h=(desc.height+Stride-1)/Stride;
             Allocate(w,h);
             Matrix4x4 vp=data.cameraData.GetGPUProjectionMatrix()*data.cameraData.GetViewMatrix();
             Vector3 eye=camera.transform.position;
@@ -164,6 +165,7 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             cmd.SetRayTracingVectorParam(rays,"_WindowMax",panes.max);
             cmd.SetRayTracingIntParam(rays,"_Moving",moving?1:0);
             cmd.SetRayTracingIntParam(rays,"_Frame",samples);
+            cmd.SetRayTracingIntParam(rays,"_RayStride",Stride);
             // SetTextureFromGlobal reads the submitted state immediately. The
             // first frame and manual Camera.Render calls have no previous
             // binding, so submit URP's depth copy before resolving the texture.
@@ -182,6 +184,7 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             samples=samples>=65535?32:samples+1;
             composite.SetTexture("_RayLight",Output);
             composite.SetTexture("_Indirect",Indirect);
+            composite.SetVector("_RayGrid",new Vector4(desc.width,desc.height,Stride,Stride/2+.5f));
             composite.SetFloat("_Trace",1);
             terrain.SetFloat("_DxrSun",1);
         }

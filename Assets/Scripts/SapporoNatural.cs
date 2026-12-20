@@ -246,6 +246,7 @@ public sealed partial class CourseScene
     GUIStyle courseStatus;
     void OnGUI()
     {
+        if(details && statsVisible) meter.Draw(details);
         if(!details || testing || Time.unscaledTime>=modeExpires) return;
         if(courseStatus==null) courseStatus=new GUIStyle(GUI.skin.box) {
             font=UiLocale.FontFor(LabelWeight.Medium),fontSize=15,alignment=TextAnchor.MiddleCenter
@@ -263,7 +264,8 @@ public sealed partial class CourseScene
             text=!details.SummerActive ? "Sapporo   /   Preview off" : !natural ? "Sapporo   /   Summer" :
                 $"T   {(timeLapse?"Time lapse":DayLabel(period))}     /     0   {ForecastNames[DisplayWeather]}     /     F4   DXR {status}";
         }
-        GUI.Box(new Rect(Screen.width*.5f-207,Screen.height-67,414,35),text,courseStatus);
+        if(NaturalPreview) text+=(UiLocale.Chinese?"     /     F1   画质":"     /     F1   Quality");
+        GUI.Box(new Rect(Screen.width*.5f-251,Screen.height-67,502,35),text,courseStatus);
     }
 }
 

@@ -533,6 +533,7 @@ internal sealed partial class SapporoStudy
         grass.transform.SetParent(summer.transform,false);
         grass.AddComponent<MeshFilter>().sharedMesh=lateGrass.GetComponent<MeshFilter>().sharedMesh;
         var blades=grass.AddComponent<MeshRenderer>();
+        shortGrass=blades;
         blades.sharedMaterial=field;
         blades.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         blades.allowOcclusionWhenDynamic=false;

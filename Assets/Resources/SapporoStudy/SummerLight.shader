@@ -19,7 +19,7 @@ Shader "Course/SapporoSummerLight"
             #pragma fragment frag
             #include "UnityCG.cginc"
             sampler2D _CameraOpaqueTexture, _Sky, _RayLight, _Indirect;
-            float4 _RayLight_TexelSize;
+            float4 _RayLight_TexelSize, _RayGrid;
             float _SapporoNatural,_Trace,_MistScale;
             float4 _SapporoWeather;
             #include "ForecastSky.hlsl"
@@ -48,7 +48,7 @@ Shader "Course/SapporoSummerLight"
                 return LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,uv));
             }
             float3 colorAt(float2 uv) {return tex2Dlod(_CameraOpaqueTexture,float4(uv,0,0)).rgb;}
-            // Bilateral reconstruction keeps the half-resolution lighting off
+            // Bilateral reconstruction keeps the reduced-resolution lighting off
             // foreground rails, leaf silhouettes and the skyline.
             float3 lighting(float2 uv, float distanceToEye, out float4 radiance)
             {
@@ -57,7 +57,9 @@ Shader "Course/SapporoSummerLight"
                 float3 value=0;
                 float4 gathered=0;
                 float weight=0;
-                float2 pixel=uv*_ScreenParams.xy*.5-.75;
+                // Match the depth tap and temporal reprojection, including
+                // partial tiles when the viewport is not a multiple of the stride.
+                float2 pixel=(uv*_RayGrid.xy-_RayGrid.w)/_RayGrid.z;
                 float2 cell=floor(pixel+.5);
                 [unroll] for(int j=-1;j<=1;j++)
                 [unroll] for(int i=-1;i<=1;i++)

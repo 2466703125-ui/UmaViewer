@@ -77,7 +77,8 @@ public sealed partial class CourseScene : MonoBehaviour
     {
         string[] args = Environment.GetCommandLineArgs();
         bool panelTest = args.Contains("-panel-test");
-        testing = args.Contains("-course-test") || panelTest;
+        bool qualityCheck=args.Contains("-quality-check");
+        testing = args.Contains("-course-test") || panelTest || qualityCheck || args.Contains("-measure-quality");
         gates = JsonUtility.FromJson<GateList>(Resources.Load<TextAsset>("CourseGates").text).items;
         panel = new CoursePanel(this);
         UmaAssetManager.OnLoadedBundleClear += ExitCourse;
@@ -87,7 +88,8 @@ public sealed partial class CourseScene : MonoBehaviour
         int liveTest = Array.IndexOf(args, "-live-test");
         bool lightCheck=args.Contains("-day-check");
         bool climateCheck=args.Contains("-weather-check") || lightCheck;
-        natural=trace=climateCheck || args.Contains("-sapporo-natural") || args.Contains("-natural-check");
+        natural=climateCheck || qualityCheck || args.Contains("-sapporo-natural") || args.Contains("-natural-check");
+        InitializeQuality(args,testing || climateCheck || args.Contains("-natural-check") || args.Contains("-summer-check"));
         if(natural || args.Contains("-sapporo-hd") || args.Contains("-summer-check"))
         {
             summerTour=studyMode=true;
@@ -108,6 +110,8 @@ public sealed partial class CourseScene : MonoBehaviour
                 {
                     if(natural) WeatherView(0);
                     else SummerView(0);
+                    if(qualityCheck) StartCoroutine(CheckQuality());
+                    else if(testing && args.Contains("-measure-quality")) StartCoroutine(MeasureQuality(args));
                 }
             }
         }
@@ -408,6 +412,7 @@ public sealed partial class CourseScene : MonoBehaviour
         if(details)
         {
             details.SetSummer(summerRequested && weather==0,cam,sky,!natural?0:trace?2:1,previewWeather,CurrentLight());
+            details.ApplyQuality(cam.transform.position,EffectiveQuality);
             details.SetAerial(!trackside && !details.ClimateActive);
             float clip=details.ClimateActive?9200:5000;
             if(cam.farClipPlane!=clip) cam.farClipPlane=clip;
@@ -439,6 +444,7 @@ public sealed partial class CourseScene : MonoBehaviour
 
     void LateUpdate()
     {
+        if(details && statsVisible) meter.Tick();
         if (testing) return;
         if (Gallop.Live.Director.instance || !Application.isFocused || EditingText())
         {
@@ -464,6 +470,8 @@ public sealed partial class CourseScene : MonoBehaviour
         if (details)
         {
             if (Input.GetKeyDown(KeyCode.F8)) ToggleDetails();
+            if (NaturalPreview && Input.GetKeyDown(KeyCode.F1)) panel.ToggleQuality();
+            if (Input.GetKeyDown(KeyCode.F2)) ToggleStats();
             SetLightingMode();
             ClockInput();
             if(NaturalPreview && (Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0)))
@@ -538,6 +546,7 @@ public sealed partial class CourseScene : MonoBehaviour
     }
     void Close()
     {
+        meter.Reset();
         StopNavigation();
         ReleasePicker();
         if (cam)

@@ -13,7 +13,7 @@ RWTexture2D<float4> _Indirect;
 float4x4 _ClipToWorld, _PreviousVP;
 float4 _Origin, _PreviousEye, _WindowMin, _WindowMax;
 float4 _SunDirection;
-int _Frame, _Moving, _SunMoved;
+int _Frame, _Moving, _SunMoved, _RayStride;
 
 [shader("miss")]
 void Miss(inout CourseHit payload)
@@ -75,7 +75,8 @@ void TraceCourse()
     uint2 id=DispatchRaysIndex().xy;
     uint2 res;
     _Depth.GetDimensions(res.x,res.y);
-    int2 pixel = min(2*id+1, res-1);
+    uint stride=(uint)_RayStride;
+    int2 pixel = min(stride*id+stride/2, res-1);
     float3 p=Position(pixel,res);
     float z=distance(p,_Origin.xyz);
     if (z>1350 || !isfinite(z) || z<.001)
@@ -145,7 +146,7 @@ void TraceCourse()
         // discarding all history on every small mouse movement.
         float4 prev=mul(_PreviousVP,float4(p,1));
         float2 uv=prev.xy/max(prev.w,.0001)*float2(.5,-.5)+.5;
-        int2 old=(int2)round((uv*res-1.5)*.5);
+        int2 old=(int2)round((uv*res-(stride/2+.5))/stride);
         if(prev.w>0 && all(old>=0) && all(old<int2(DispatchRaysDimensions().xy)))
         {
             float4 last=_History.Load(int3(old,0));

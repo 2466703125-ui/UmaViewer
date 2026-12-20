@@ -229,7 +229,7 @@ internal sealed partial class SapporoStudy
         var cam=Camera.main;
         if(!cam || !field) return;
         var eye=cam.transform.position;
-        if(lateGrass) lateGrass.enabled=eye.y<28;
+        UpdateGrassVisibility(eye.y);
 
         if(eye.y>65 || (prevEye-eye).sqrMagnitude<16*16) return;
         prevEye=eye;
@@ -359,5 +359,28 @@ internal sealed partial class SapporoStudy
         blades.allowOcclusionWhenDynamic=false;
         lateGrass=blades;
     }
-    MeshRenderer lateGrass;
+    MeshRenderer lateGrass,shortGrass;
+    static readonly Vector2[] turfHeights={
+        new Vector2(7,0), new Vector2(14,4), new Vector2(21,8), new Vector2(28,14)
+    };
+    int grassLevel=-1;
+    void SetGrassQuality(float height,int level)
+    {
+        if(grassLevel!=level && field)
+        {
+            grassLevel=level;
+            var range=turfHeights[level];
+            field.SetVector("_BladeLimits",new Vector4(range.x,range.y,0,0));
+        }
+        UpdateGrassVisibility(height);
+    }
+
+    // Each of the two rings uses the same large mesh. Skip its vertex pass
+    // entirely once its blades have faded into the continuous lawn.
+    void UpdateGrassVisibility(float height)
+    {
+        var limits=turfHeights[grassLevel<0?3:grassLevel];
+        if(lateGrass) lateGrass.enabled=height<limits.x;
+        if(shortGrass) shortGrass.enabled=limits.y>0 && height<limits.y;
+    }
 }
