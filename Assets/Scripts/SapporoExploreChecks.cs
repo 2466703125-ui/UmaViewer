@@ -68,6 +68,56 @@ public sealed partial class CourseScene
         finally { Time.captureFramerate=oldRate; }
     }
 
+    // Optional batches exercise each installed body, its actual mixer and
+    // ground displacement. Limit the range to bound Unity's bundle cache.
+    IEnumerator CheckRunners(int first,int last)
+    {
+        var main=UmaViewerMain.Instance;
+        var builder=UmaViewerBuilder.Instance;
+        int tested=0,failed=0,skipped=0;
+        bool Installed(string path)=>main.AbList.TryGetValue(path,out var entry) && File.Exists(entry.ReadPath);
+        foreach(var c in main.Characters.Where(c=>c.Id>=first && c.Id<=last).OrderBy(c=>c.Id))
+        {
+            var data=UmaDatabaseController.ReadCharaData(c);
+            string body=$"bdy{c.Id}_00";
+            string outfit=Installed(UmaDatabaseController.BodyPath+body+"/pfb_"+body)?"00":"0002_00_00";
+            if(!Installed(UmaDatabaseController.HeadPath+$"chr{c.Id}_00/pfb_chr{c.Id}_00") ||
+               (outfit!="00" && !Installed(UmaDatabaseController.BodyPath+
+                $"bdy0002_00/pfb_bdy0002_00_00_{data["height"]}_{data["shape"]}_{data["bust"]}")))
+            {
+                Debug.Log($"[RunnerCheck] SKIP {c.Id} no local body/head");
+                skipped++;
+                continue;
+            }
+            builder.UnloadUma();
+            yield return builder.LoadUma(c,outfit,false);
+            bool ok=AttachWalker() && walker.CanRace && walker.RunningType==System.Convert.ToInt32(data["race_running_type"]);
+            if(ok)
+            {
+                Travel(0);
+                if(!racing) ToggleRace();
+                for(int i=pace.Gear;i<4;i++) pace.Shift(walkSpeed);
+                var p=walker.Profile;
+                bool real=c.Id<2000 || c.Id==2004 || (c.Id>=9046 && c.Id<=9048);
+                ok=p.id==(real?c.Id:0) && p==pace.Profile;
+                for(int gear=1;gear<=4;gear++)
+                {
+                    for(int f=0;f<(gear==1?60:45);f++) MoveWalk(Vector2.up,1f/30);
+                    ok&=Mathf.Abs(walkSpeed*3.6f-p.GearKmh(gear))<.1f;
+                    ok&=Mathf.Abs(walker.Gait-(3f+(gear-1)/3f))<.01f;
+                }
+                ok&=cam.fieldOfView>walkFov+4;
+            }
+            tested++;
+            if(!ok) failed++;
+            Debug.Log($"[RunnerCheck] {(ok?"PASS":"FAIL")} {c.Id} outfit={outfit} type={walker?.RunningType} actual={walkSpeed*3.6f:F2} target={pace.Profile.kmh:F2}");
+            yield return null;
+        }
+        Debug.Log($"[RunnerCheck] tested={tested} skipped={skipped} failed={failed}");
+        ExitCourse();
+        Application.Quit(failed==0 && tested>0?0:3);
+    }
+
     IEnumerator CheckExplore()
     {
         QualitySettings.vSyncCount=0;
@@ -89,6 +139,30 @@ public sealed partial class CourseScene
         yield return null;
         Expect(walking && walker!=null && walker.Animated,"walk button + clips");
         if(!walking || walker==null) { Application.Quit(3); yield break; }
+        var args=System.Environment.GetCommandLineArgs();
+        int batch=System.Array.IndexOf(args,"-runner-check");
+        if(batch>=0 && batch+2<args.Length && int.TryParse(args[batch+1],out int lowId) && int.TryParse(args[batch+2],out int highId))
+        {
+            yield return CheckRunners(lowId,highId);
+            yield break;
+        }
+        const float peak=2160f/34.2f;
+        float Target(int g)=>peak*(45+7*(g-1))/66f;
+        Expect(pace.Profile.id==1001 && Mathf.Abs(pace.Profile.kmh-peak)<.001f,"Special Week 1999 Tenno Sho 600 m");
+        Expect(SapporoRaceProfile.For(1120).kmh==75 && SapporoRaceProfile.For(1120).kind=="leader" &&
+            Mathf.Abs(SapporoRaceProfile.For(1138).kmh-43.96f*1.609344f)<.001f,"sectional and tracked mph");
+        var sample=new SapporoPace();
+        Expect(sample.Profile.kmh==66 && SapporoRaceProfile.For(2001).GearKmh(1)==45,"unmatched model keeps original targets");
+        sample.SetRunner(SapporoRaceProfile.For(1120),0);
+        sample.ToggleMode(0);
+        for(int i=0;i<3;i++) sample.Shift(0);
+        float speed=0;
+        for(int i=0;i<390;i++) speed=sample.Step(speed,1f/60);
+        sample.SetRunner(SapporoRaceProfile.For(1052),speed);
+        float next=sample.Step(speed,1f/60);
+        Expect(Mathf.Abs(speed*3.6f-75)<.01f && next<speed && speed-next<.01f,"retarget without snapping");
+        for(int i=1;i<90;i++) next=sample.Step(next,1f/60);
+        Expect(sample.Gear==4 && Mathf.Abs(next*3.6f-4680f/85.4f)<.01f,"changing to Haru Urara keeps gear");
         // Exercise the same input transitions without sending OS input from
         // a hidden player. No mouse button is involved in orbiting.
         Expect(UpdateWalkCapture(false,false,false) && UsesWalkEscape,"start with mouse look");
@@ -214,15 +288,77 @@ public sealed partial class CourseScene
             TapShift();
             Ramp(20.52f,1.2f);
             ToggleRace();
-            Ramp(45,2);
+            Ramp(Target(1),2);
             TapShift(); TapShift(); TapShift();
-            Ramp(52,1.5f);
-            Ramp(59,1.5f);
-            Ramp(66,1.5f);
+            Ramp(Target(2),1.5f);
+            Ramp(Target(3),1.5f);
+            Ramp(Target(4),1.5f);
             TapShift();
-            Ramp(45,1.8f);
+            Ramp(Target(1),1.8f);
             ToggleRace();
             Ramp(20.52f,2);
+            TapShift();
+
+            // Always measure the real ground speed, including the last few
+            // centimetres where a short frame can round off the displacement.
+            void Release(float seconds)
+            {
+                var origin=feet;
+                float initial=walkSpeed,direction=heading,mid=0;
+                int gear=pace.Gear,ticks=0;
+                bool smooth=true;
+                yaw+=50;
+                while(walkSpeed>0 && ticks<fps*4)
+                {
+                    float old=walkSpeed;
+                    MoveWalk(Vector2.zero,1f/fps);
+                    smooth&=walkSpeed<=old+.003f && old-walkSpeed<14f/fps+.005f;
+                    if(++ticks==Mathf.RoundToInt(seconds*fps/2)) mid=walkSpeed;
+                }
+                yaw=direction;
+                float distance=V.Distance(origin,feet);
+                Expect(smooth && heading==direction && pace.Gear==gear && walkSpeed==0 &&
+                    Mathf.Abs(ticks/(float)fps-seconds)<.06f && Mathf.Abs(mid/initial-.5f)<.1f &&
+                    Mathf.Abs(distance-initial*seconds*.5f)<.4f,
+                    $"release {fps}fps {initial*3.6f:F1} km/h -> stop {ticks/(float)fps:F2}s {distance:F2}m");
+            }
+            void Resume(float pause,float recover)
+            {
+                float initial=walkSpeed;
+                int gear=pace.Gear;
+                for(int n=0;n<Mathf.RoundToInt(pause*fps);n++) MoveWalk(Vector2.zero,1f/fps);
+                float remaining=walkSpeed;
+                bool smooth=remaining>0 && remaining<initial;
+                for(int n=0;n<Mathf.CeilToInt(recover*fps);n++)
+                {
+                    float old=walkSpeed;
+                    MoveWalk(Vector2.up,1f/fps);
+                    smooth&=walkSpeed>=old-.005f && walkSpeed-old<14f/fps+.005f;
+                    if(n==0) smooth&=walkSpeed>remaining;
+                }
+                Expect(smooth && pace.Gear==gear && Mathf.Abs(walkSpeed-initial)<.025f,
+                    $"resume {fps}fps gear {gear} after {pause:F2}s at {remaining*3.6f:F1} -> {walkSpeed*3.6f:F1} km/h");
+            }
+            Travel(0);
+            Ramp(SapporoWalker.Walk*3.6f,.5f);
+            Release(.405f);
+            TapShift();
+            Ramp(20.52f,1.2f);
+            Resume(.32f,.55f);
+            Release(.904f);
+            ToggleRace();
+            Ramp(Target(1),2);
+            Release(1.655f);
+            Travel(0);
+            TapShift(); TapShift(); TapShift();
+            Ramp(Target(1),2);
+            Ramp(Target(2),1.5f);
+            Ramp(Target(3),1.5f);
+            Ramp(Target(4),1.5f);
+            Resume(.25f,.55f);
+            if(fps==60) Resume(1.4f,5.8f);
+            Release(2.325f);
+            ToggleRace();
             TapShift();
             yield return null;
         }
@@ -268,7 +404,9 @@ public sealed partial class CourseScene
         Expect(details.CarsOnRoad==110 && details.LeadCar!=car && worldSeconds>frozen,"traffic + clock advance");
         yaw+=130;
         yield return Advance(16);
-        Expect(pace.Jogging,"jog persists after braking");
+        Expect(pace.Jogging && walkSpeed>0,"jog coasts after release");
+        yield return Advance(44);
+        Expect(walkSpeed==0 && pace.Jogging,"jog selection persists at rest");
         TapShift();
         Expect(!pace.Jogging,"second Shift tap returns to walk");
         Shot("turn");
@@ -317,25 +455,25 @@ public sealed partial class CourseScene
         float Kmh(V from,int ticks)=>V.Distance(from,feet)*60/ticks*3.6f;
         var from=feet;
         yield return Advance(30,true);
-        Expect(Mathf.Abs(Kmh(from,30)-45)<.15f && Mathf.Abs(walker.Gait-3)<.01f,$"run {Kmh(from,30):F2} km/h");
-        if(captureSpeedometer) Expect(speedometer.Tenths==450,"speedometer 45");
+        Expect(Mathf.Abs(Kmh(from,30)-Target(1))<.15f && Mathf.Abs(walker.Gait-3)<.01f,$"run {Kmh(from,30):F2} km/h");
+        if(captureSpeedometer) Expect(speedometer.Tenths==Mathf.RoundToInt(Target(1)*10),"speedometer first gear");
         Shot("race");
         for(int gear=2;gear<=4;gear++)
         {
             TapShift();
             yield return Advance(90,true);
-            Expect(pace.Gear==gear && Mathf.Abs(walkSpeed*3.6f-(45+7*(gear-1)))<.1f &&
+            Expect(pace.Gear==gear && Mathf.Abs(walkSpeed*3.6f-Target(gear))<.1f &&
                 (!captureSpeedometer || speedometer.Gear==gear),$"gear {gear} at {walkSpeed*3.6f:F2} km/h");
         }
         from=feet;
         yield return Advance(30,true);
-        Expect(Mathf.Abs(Kmh(from,30)-66)<.15f && walker.Gait>3.99f && cam.fieldOfView>walkFov+4 &&
+        Expect(Mathf.Abs(Kmh(from,30)-peak)<.15f && walker.Gait>3.99f && cam.fieldOfView>walkFov+4 &&
             radius>walkRadius+.35f,$"sprint {Kmh(from,30):F2} km/h FOV={cam.fieldOfView:F1}");
         Shot("sprint");
         if(captureSpeedometer)
         {
             // Render the nine combinations without moving the camera or the runner.
-            Expect(speedometer.Tenths==660,"speedometer 66");
+            Expect(speedometer.Tenths==Mathf.RoundToInt(peak*10),"speedometer fourth gear");
             for(int i=0;i<3;i++)
             {
                 for(int j=0;j<3;j++)
@@ -361,13 +499,17 @@ public sealed partial class CourseScene
         var oldHeading=heading;
         yield return Advance(9,true);
         float turn=Mathf.DeltaAngle(oldHeading,heading);
-        Expect(turn>3 && turn<25 && turnBank>2 && walkSpeed<18.3f,$"turn={turn:F2} bank={turnBank:F2}");
+        Expect(turn>3 && turn<25 && turnBank>2 && walkSpeed<peak/3.6f-.1f,$"turn={turn:F2} bank={turnBank:F2}");
         Shot("bend");
         from=feet;
         yield return Advance(7);
         Expect(walkSpeed>0 && torsoLean<0,"braking");
         yield return Advance(50);
-        Expect(walkSpeed<.01f && walker.Gait<.01f && V.Distance(from,feet)<6 && cam.fieldOfView==walkFov,"settle after sprint");
+        Expect(walkSpeed>1 && walker.Gait>1,"sprint still moving after 0.95 s");
+        yield return Advance(100);
+        float runout=V.Distance(from,feet);
+        Expect(walkSpeed==0 && walker.Gait<.01f && runout>9 && runout<23 && cam.fieldOfView==walkFov,
+            $"settle after sprint {runout:F2}m");
         Travel(0);
         heading=yaw=0;
         for(int i=0;i<30;i++) MoveWalk(Vector2.up,.09f);
@@ -378,7 +520,7 @@ public sealed partial class CourseScene
         ChangeTime(2);
         yield return new WaitForSecondsRealtime(1.7f);
         yield return Advance(120,true);
-        Expect(Mathf.Abs(walkSpeed*3.6f-45)<.1f,"standing fourth gear still ramps via 45");
+        Expect(Mathf.Abs(walkSpeed*3.6f-Target(1))<.1f,"standing fourth gear still ramps via first gear");
         yield return Advance(270,true);
         Shot("dirt");
         ToggleRace();
@@ -424,7 +566,8 @@ public sealed partial class CourseScene
         yield return null;
         ui.CostumeList.content.GetChild(0).GetComponent<UmaUIContainer>().Button.onClick.Invoke();
         yield return null;
-        Expect(walking && AttachWalker() && racing && walker.CanRace && walker.Model!=previous && course==loaded && feet==location,"change character in place");
+        Expect(walking && AttachWalker() && racing && walker.CanRace && walker.Model!=previous && course==loaded && feet==location &&
+            pace.Profile.id==1002 && Mathf.Abs(pace.Profile.kmh-720f/10.8f)<.001f,"change character and targets in place");
         if(walker==null) { Application.Quit(3); yield break; }
         yield return Advance(15);
         Shot("plaza");
@@ -439,7 +582,7 @@ public sealed partial class CourseScene
         Travel(0);
         TapShift(); TapShift(); TapShift();
         yield return Advance(390,true);
-        Expect(Mathf.Abs(walkSpeed*3.6f-66)<.15f && walker.Gait>3.99f,"type 3 sprint");
+        Expect(pace.Profile.id==1003 && Mathf.Abs(walkSpeed*3.6f-2160f/35)<.15f && walker.Gait>3.99f,"type 3 sprint");
         bool widened=cam.fieldOfView>walkFov;
         ReleaseWalkPointer();
         ToggleWalk();

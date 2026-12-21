@@ -38,7 +38,7 @@ public sealed partial class CourseScene
     {
         if(!walking || photoArmed || exportPending || (testing && !captureSpeedometer))
             speedometer.Hide();
-        else speedometer.Show(walkSpeed,pace.Gear,captureSpeedometer?cam:null);
+        else speedometer.Show(walkSpeed,pace.Gear,walker?.GaitAt(walkSpeed)??0f,captureSpeedometer?cam:null);
     }
 
     IEnumerator BeginWalk(bool startRacing)
@@ -103,6 +103,9 @@ public sealed partial class CourseScene
         if(walker!=null && walker.Model==model) return true;
         walker?.Dispose();
         walker=new SapporoWalker(model,cam);
+        pace.SetRunner(walker.Profile,walkSpeed);
+        modeExpires=Time.unscaledTime+6;
+        panel.Refresh();
         if(racing && !walker.CanRace)
         {
             pace.ToggleMode(walkSpeed);
@@ -257,15 +260,15 @@ public sealed partial class CourseScene
             WalkShift(pressed,released,shortcut);
         }
         var axes=look?new Vector2(Axis(KeyCode.D,KeyCode.A),Axis(KeyCode.W,KeyCode.S)):Vector2.zero;
-        MoveWalk(axes,Mathf.Min(Time.deltaTime,.09f));
+        MoveWalk(axes,Mathf.Min(Time.deltaTime,.09f),look);
     }
 
-    void MoveWalk(Vector2 axes,float dt)
+    void MoveWalk(Vector2 axes,float dt,bool hasControl=true)
     {
         var input=Quaternion.Euler(0,yaw,0)*V.ClampMagnitude(new V(axes.x,0,axes.y),1);
         float amount=input.magnitude;
         float bearing=amount>0?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:heading;
-        if(amount==0 && dt>0) pace.Stop();
+        if(!hasControl) pace.Stop();
         float distance=0;
         int steps=Mathf.Max(1,Mathf.CeilToInt(dt*60));
         float step=dt/steps;
@@ -273,17 +276,24 @@ public sealed partial class CourseScene
         for(int i=0;i<steps && step>0;i++)
         {
             float before=walkSpeed;
-            float fast=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,SapporoWalker.Run,before));
+            float fast=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,pace.Profile.Run,before));
             float angle=Mathf.DeltaAngle(heading,bearing);
             // Brake before reversing. At full speed lateral acceleration limits
             // the turn, rather than snapping the body to a new camera bearing.
             float limit=Mathf.Lerp(680,Mathf.Rad2Deg*19f/Mathf.Max(1,before),fast);
             float turn=Mathf.Clamp(angle,-limit*step,limit*step);
             heading+=turn;
-            float desired=amount>0?pace.Step(before,step)*amount:0;
-            float goal=desired*Mathf.InverseLerp(115,25,Mathf.Abs(angle-turn));
-            float rate=goal<before?(desired==0?31:22):(before>=SapporoWalker.Run?8:13);
-            float requested=Mathf.MoveTowards(before,goal,rate*step);
+            float requested;
+            // Handing control to the UI still stops promptly. Only releasing
+            // the movement keys lets the runner coast along the last heading.
+            if(!hasControl) requested=Mathf.MoveTowards(before,0,31f*step);
+            else if(amount==0) requested=pace.Coast(before,step);
+            else
+            {
+                float goal=pace.Step(before,step)*amount*Mathf.InverseLerp(115,25,Mathf.Abs(angle-turn));
+                float rate=goal<before?22:(before>=pace.Profile.Run?8:13);
+                requested=Mathf.MoveTowards(before,goal,rate*step);
+            }
             V next=surface.Move(feet,Quaternion.Euler(0,heading,0)*V.forward*(requested*step));
             V displacement=next-feet;
             displacement.y=0;
@@ -292,13 +302,13 @@ public sealed partial class CourseScene
             feet=next;
             walkSpeed=travel/step;
             // Pushing into a barrier must not charge up a stationary sprint.
-            if(requested>.03f && walkSpeed<.01f) pace.Stop();
+            if(requested>.03f && (walkSpeed<.01f || (amount==0 && requested-walkSpeed>.03f))) pace.Stop();
             float lateral=walkSpeed*turn*Mathf.Deg2Rad/step;
             float bank=Mathf.Clamp(lateral*.72f,-14,14)*Mathf.InverseLerp(3,10,walkSpeed);
             turnBank=Mathf.Lerp(turnBank,bank,1-Mathf.Exp(-step*11));
             float push=Mathf.Clamp((walkSpeed-before)/step*.45f,-8,6)*Mathf.InverseLerp(0,4,walkSpeed);
             torsoLean=Mathf.Lerp(torsoLean,push,1-Mathf.Exp(-step*12));
-            float rush=Mathf.InverseLerp(SapporoWalker.Run,SapporoWalker.Sprint,walkSpeed);
+            float rush=Mathf.InverseLerp(pace.Profile.Run,pace.Profile.Sprint,walkSpeed);
             sprintView=Mathf.MoveTowards(sprintView,rush,step*2.8f);
         }
         walker.Pose(feet,heading,distance,walkSpeed,photoActive && walkSpeed<.001f?0:dt,turnBank,torsoLean);

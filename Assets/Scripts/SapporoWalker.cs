@@ -27,7 +27,8 @@ internal sealed class SapporoWalker : IDisposable
     readonly Transform spine;
     // Indices are shared by the mixer and the contact calibration below.
     // Idle, walk, short step, race, sprint.
-    internal const float Walk=1.62f, Jog=5.7f, Run=45f/3.6f, Sprint=66f/3.6f;
+    internal const float Walk=1.62f, Jog=5.7f;
+    internal readonly SapporoRaceProfile Profile;
     readonly float[] contact={0,.492f,.533f,.525f,.525f};
     readonly float[] cycle={0,1.15f,3.77f,6.58f,9.75f};
     internal int RunningType {get; private set;}
@@ -88,13 +89,15 @@ internal sealed class SapporoWalker : IDisposable
             model.SetForwardGaze(true);
             shadow=new SapporoWalkerShadow(model.transform,cam);
             const string common="3d/motion/event/body/type00/anm_eve_type00_";
-            int id=model.CharaEntry?.Id??0;
+            var body=model.PreviewBody??model.CharaEntry;
+            int id=body?.Id??0;
+            Profile=SapporoRaceProfile.For(body!=null && !body.IsMob?id:0);
             var idle=Clip($"3d/motion/event/body/chara/chr{id}_00/anm_eve_chr{id}_00_idle01_loop");
             if(!idle) idle=Clip(common+"idle01_loop");
             if(!idle && model.OverrideController) idle=model.OverrideController["clip_2"];
             var walk=Clip(common+"walk01_loop");
             var clips=new AnimationClip[]{idle,walk,null,null,null};
-            var data=model.CharaData;
+            var data=body!=null && body!=model.CharaEntry?UmaDatabaseController.ReadCharaData(body):model.CharaData;
             int type=1;
             if(data!=null && data.Table.Columns.Contains("race_running_type") &&
                 int.TryParse(data["race_running_type"].ToString(),out int style) && style>=1 && style<=4) type=style;
@@ -126,7 +129,7 @@ internal sealed class SapporoWalker : IDisposable
             }
             AnimationPlayableOutput.Create(graph,"Body",animator).SetSourcePlayable(mixer);
             graph.Play();
-            Debug.Log($"[Walk] {model.name} race type={RunningType} clips={count} spine={!!spine}");
+            Debug.Log($"[Walk] {model.name} race type={RunningType} clips={count} spine={!!spine} profile={Profile.id} max={Profile.kmh:F2} {Profile.kind}");
         }
         catch { Dispose(); throw; }
     }
@@ -136,12 +139,12 @@ internal sealed class SapporoWalker : IDisposable
         gait=phase=idleTime=0;
     }
 
-    static float GaitAt(float speed)
+    internal float GaitAt(float speed)
     {
         if(speed<=Walk) return speed/Walk;
         if(speed<=Jog) return 1+Mathf.InverseLerp(Walk,Jog,speed);
-        if(speed<=Run) return 2+Mathf.InverseLerp(Jog,Run,speed);
-        return 3+Mathf.InverseLerp(Run,Sprint,speed);
+        if(speed<=Profile.Run) return 2+Mathf.InverseLerp(Jog,Profile.Run,speed);
+        return 3+Mathf.InverseLerp(Profile.Run,Profile.Sprint,speed);
     }
 
     internal void Pose(Vector3 feet,float heading,float distance,float speed,float dt,float bank,float lean)

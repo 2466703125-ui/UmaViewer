@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>札幌 · 角色赛跑速度</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#153e35;--sub:#58716b;--line:#dce7de;--green:#087052;--lime:#d2f97c}
+body{margin:0;background:#f2f6f1;color:var(--ink);font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(114deg,#0d392f,#0b5b46);color:white}
+header svg{position:absolute;height:310px;right:-3%;top:4%;opacity:.39;transform:rotate(-19deg);z-index:-1}
+.wrap{max-width:1260px;width:94%;margin:auto}
+header .wrap{padding:26px 0 30px}
+.eyebrow{letter-spacing:.16em;font-weight:700;color:var(--lime);font-size:12px}
+h1{font-size:clamp(27px,3.7vw,38px);margin:5px 0 6px;letter-spacing:.045em;line-height:1.4}
+header p{margin:0;color:#deefe5}header strong{color:var(--lime)}
+input,select,button{font:inherit;color:inherit;border:1px solid #ccdcd2;border-radius:9px;background:#fff;padding:8px 12px;min-width:0}
+select,button{cursor:pointer}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #67ba8b}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:22px 0 12px}
+input{flex:1;max-width:430px}
+button:hover{background:#e4f7eb}
+a{color:var(--green);text-decoration:underline;text-decoration-color:#9bcbb1;text-underline-offset:4px}
+details{background:#e5efe7;border-radius:9px;margin:0 0 16px;padding:9px 16px;color:#36554a;font-size:14px}
+summary{cursor:pointer;font-weight:600}
+details p{max-width:80ch;margin:7px 0}
+.line{display:flex;justify-content:space-between;align-items:center;color:var(--sub);font-size:14px;margin:6px 1px 9px}
+#count{font-size:16px;color:var(--ink);font-weight:700}
+table{border-collapse:separate;border-spacing:0;width:100%;background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 15px #153e3505;table-layout:fixed}
+th{position:sticky;top:0;z-index:1;background:#e2ece5;text-align:left;font-weight:600;color:#395a50;font-size:14px;padding:11px 8px}
+th:first-child{border-radius:12px 0 0 0}th:last-child{border-radius:0 12px 0 0}
+td{border-top:1px solid var(--line);padding:13px 8px;overflow-wrap:anywhere}
+th:first-child,td:first-child{padding-left:18px}
+th:nth-child(1){width:21%}th:nth-child(6){width:21%}th:last-child{width:9%}
+td:nth-child(n+2):nth-child(-n+5),th:nth-child(n+2):nth-child(-n+5){text-align:center}
+th:nth-child(n+2):nth-child(-n+5){width:7%}
+td:nth-child(n+2):nth-child(-n+5){font-size:17px;font-weight:500}
+th:nth-child(5){color:white;background:var(--green)}
+td:nth-child(5){font-weight:750;background:#eef9e1;color:#175c39;font-size:20px}
+tbody tr:hover{background:#f8fbf5}
+.name{font-size:17px;font-weight:700} small{color:var(--sub);display:block;font-size:12px;line-height:1.55;margin-top:3px}
+.num{font-size:12px;font-weight:500;color:var(--sub);margin-left:7px}
+.basis{display:inline-block;border-radius:6px;background:#e6f1f7;color:#215b7e;padding:1px 7px;font-size:13px;font-weight:600}
+.peak{background:var(--lime);color:#25582c}.leader,.first{background:#fff2da;color:#875316}.race{background:#eeebf9;color:#574a89}
+td a{font-size:14px;margin-right:9px;white-space:nowrap}
+footer{padding:20px 0 32px;font-size:13px;color:var(--sub)}
+#empty{text-align:center;color:var(--sub);padding:42px 0}
+@media(max-width:920px){
+header svg{opacity:.14}input{min-width:100%;max-width:none}
+select{flex:1;font-size:14px}button{font-size:14px}
+table,tbody{display:block;background:none;border:0}thead{display:none}
+tbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:12px}
+tr{background:white;border-radius:12px;border:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-content:start;overflow:hidden}
+td{display:block;padding:10px}
+td:first-child{grid-column:span 4;border:0;padding-left:12px}
+td:nth-child(n+2):nth-child(-n+5)::before{display:block;content:attr(data-label);font-size:12px;color:var(--sub)}
+td:nth-child(6),td:nth-child(7){grid-column:span 2;font-size:14px}
+td:last-child{grid-column:span 4;padding:6px 10px}
+td:first-child small{display:inline;margin-left:10px}
+}
+</style>
+<header>
+<svg viewBox="0 0 640 310" fill="none" stroke="#96d999" stroke-width="2" aria-hidden="true">
+<rect x="3" y="3" width="634" height="304" rx="152"/><rect x="21" y="21" width="598" height="268" rx="134"/>
+<rect x="39" y="39" width="562" height="232" rx="116"/><rect x="57" y="57" width="526" height="196" rx="98"/>
+<path d="M195 3v54m8-54v54" stroke="#ddff80" stroke-width="4"/><path d="M290 3v54m95-54v54m95-54v54"/>
+</svg>
+<div class="wrap">
+<div class="eyebrow">SAPPORO &nbsp; / &nbsp; 札幌 · 第三人称赛跑</div>
+<h1>角色赛跑速度</h1>
+<p>按 <strong>R</strong> 进入一挡，点按 <strong>Shift</strong> 逐挡提速，四挡后回到一挡。各挡目标按 <strong>45 ∶ 52 ∶ 59 ∶ 66</strong> 等比缩放。</p>
+</div>
+</header>
+<main class="wrap">
+<div class="controls">
+<input type="search" id="query" aria-label="搜索角色或赛事" placeholder="搜索角色名、日文名、编号或赛事">
+<select id="basis" aria-label="数据依据"><option value="">全部依据</option></select>
+<select id="sort" aria-label="排序方式"><option value="id">按角色编号</option><option value="high">四挡从高到低</option><option value="low">四挡从低到高</option><option value="date">最近赛事在前</option></select>
+<button id="reset">重置</button>
+</div>
+<details>
+<summary>四挡目标值如何计算？</summary>
+<p>优先参考个人追踪峰值和可靠短分段。领放段用比赛计时配合领跑记录推定，名次为最终名次。参赛马匹的分段均速只代表该段表现，无法确定生涯瞬时极速。</p>
+<p>缺少这些数据时，先找最高级别的冠军赛，再比较同级获胜场次。优先使用可核实的个人计时。前段时间由同一匹马的全程用时减去末段用时得到。若长分段已快过某一场的实测或短分段，保留更快的有效记录。</p>
+<p>只有全程用时的比赛按距离 × 3.6 ÷ 秒数换算。分级前的主要赛事标为「分级前」。春乌拉拉没有胜场，采用有记录的高知 1300 米成绩。缺少可靠原型或计时的角色使用通用四挡，表中只列出本项目的普通角色和剧情角色。台服可用角色以本机数据为准。</p>
+</details>
+<div class="line"><output id="count" aria-live="polite"></output><span>直道目标速度 · km/h</span></div>
+<table aria-label="赛跑四挡时速和成绩依据">
+<thead><tr><th>角色 / 编号</th><th>一挡</th><th>二挡</th><th>三挡</th><th>四挡</th><th>计时依据</th><th>赛事 / 日期 / 名次</th><th>出处</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+<div id="empty" hidden>没有匹配的角色。可换用编号或清除筛选。</div>
+<footer>基础成绩来自 takamotoki 的 <a href="https://www.kaggle.com/datasets/takamotoki/jra-horse-racing-dataset">JRA Horse Racing Dataset v1</a>（netkeiba，<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>）。已筛选、补充赛事资料并换算速度。查询表可离线使用，查看出处需要联网。</footer>
+</main>
+<script type="application/json" id="data">__RACES__</script>
+<script>
+const $=id=>document.getElementById(id);
+const entries=JSON.parse($('data').textContent);
+const kinds={peak:'实测峰值',split:'个人短分段',leader:'领放段推定',last:'个人末段',first:'前段推算',race:'全程均速',default:'通用速度'};
+const grades={'Pre-G':'分级前',Local:'地方赛',Class1:'1 胜级',Class2:'2 胜级',Class3:'3 胜级',Jpn1:'JpnⅠ'};
+const gears=['一挡','二挡','三挡','四挡'];
+$('basis').add(new Option('有赛事依据 · '+entries.filter(r=>r.source).length,'recorded'));
+for(const [key,title] of Object.entries(kinds)){
+    const n=entries.filter(r=>r.kind===key).length;
+    if(n) $('basis').add(new Option(title+' · '+n,key));
+}
+function timing(r){
+    if(r.kind==='default') return '查看器默认设定';
+    if(r.kind==='peak') return r.measured+(r.unit==='mph'?' mph':' km/h');
+    const span=r.kind==='last'?'末 '+r.metres:r.kind==='first'?'前 '+r.metres:
+        r.kind==='race'?r.metres:r.start+'–'+(r.start+r.metres);
+    return span+' 米 / '+r.seconds+' 秒';
+}
+function add(parent,tag,text,cls){
+    const el=document.createElement(tag);
+    if(text!=null) el.textContent=text;
+    if(cls) el.className=cls;
+    parent.append(el);
+    return el;
+}
+function draw(){
+    const q=$('query').value.trim().toLowerCase(),kind=$('basis').value;
+    const list=entries.filter(r=>(!kind||r.kind===kind||(kind==='recorded'&&r.source))&&[r.zh,r.name,r.id,r.race,r.date,r.grade].join(' ').toLowerCase().includes(q));
+    const by=$('sort').value;
+    if(by==='high') list.sort((a,b)=>b.kmh-a.kmh);
+    if(by==='low') list.sort((a,b)=>a.kmh-b.kmh);
+    if(by==='date') list.sort((a,b)=>b.date.localeCompare(a.date));
+    $('count').textContent=list.length+' / '+entries.length+' 个角色';
+    $('empty').hidden=list.length>0;
+    const rows=document.createDocumentFragment();
+    for(const r of list){
+        const tr=add(rows,'tr'),name=add(tr,'td');
+        add(name,'span',r.zh,'name');add(name,'span',r.id,'num');add(name,'small',r.name);
+        gears.forEach((label,i)=>add(tr,'td',(r.kmh*(45+7*i)/66).toFixed(1)).dataset.label=label);
+        const time=add(tr,'td');
+        add(time,'span',kinds[r.kind],'basis '+r.kind);add(time,'small',timing(r));
+        if(r.kind==='default'){
+            add(tr,'td','无对应计时');add(tr,'td','—');continue;
+        }
+        const race=add(tr,'td',r.race);
+        add(race,'small',(grades[r.grade]||r.grade)+' · '+r.date+' · 第 '+r.place+' 名');
+        const refs=add(tr,'td');
+        for(const [url,title] of [[r.source,'记录'],[r.support,'佐证']]){
+            if(!url||!url.startsWith('https://')) continue;
+            const a=add(refs,'a',title);
+            a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+            a.setAttribute('aria-label',r.zh+'的赛事'+title);
+        }
+    }
+    $('rows').replaceChildren(rows);
+}
+$('query').oninput=$('basis').onchange=$('sort').onchange=draw;
+$('reset').onclick=()=>{$('query').value=$('basis').value='';$('sort').value='id';draw();$('query').focus()};
+draw();
+</script>
+</html>

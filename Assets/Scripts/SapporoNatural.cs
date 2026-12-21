@@ -265,15 +265,20 @@ public sealed partial class CourseScene
         if(walking)
         {
             bool zh=UiLocale.Chinese;
-            string paceName=racing?(zh?$"{pace.Gear} 挡  {pace.GearKmh} km/h":$"Gear {pace.Gear}  {pace.GearKmh} km/h"):
+            string paceName=racing?(zh?$"{pace.Gear} 挡  {pace.GearKmh:F1} km/h":$"Gear {pace.Gear}  {pace.GearKmh:F1} km/h"):
                 (pace.Jogging?(zh?"慢跑":"Jog"):(zh?"步行":"Walk"));
             string help=resume?(zh?"点击场景继续控制角色    V 返回自由镜头":"Click the scene to resume    V Free camera"):
                 (zh?$"WASD {paceName}    点按 Shift 换挡    R 切模式    K 时速表    L 位置":
                     $"WASD {paceName}    Shift Change pace    R Mode    K Gauge    L Position")+
                 (zh?"\n移动鼠标转视角    按住 Alt 操作界面    Esc 释放鼠标    V 退出":
                     "\nMouse Look    Hold Alt for UI    Esc Free cursor    V Exit");
-            float width=Mathf.Min(Screen.width-16,resume?380:550);
-            GUI.Box(new Rect((Screen.width-width)*.5f,Screen.height*.1f,width,resume?32:54),help,courseStatus);
+            if(racing && !resume)
+            {
+                var p=pace.Profile;
+                help+=$"\n{(zh?"四挡目标":"Top gear")}  {p.kmh:F1} km/h    ·    {p.Basis(zh)}    {p.date}  {p.GradeLabel(zh)}";
+            }
+            float width=Mathf.Min(Screen.width-16,resume?380:560);
+            GUI.Box(new Rect((Screen.width-width)*.5f,Screen.height*.1f,width,resume?32:racing?76:54),help,courseStatus);
             return;
         }
         string text;

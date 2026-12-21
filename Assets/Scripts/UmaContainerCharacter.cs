@@ -13,6 +13,8 @@ using static SerializableBone;
 public partial class UmaContainerCharacter : UmaContainer
 {
     public CharaEntry CharaEntry;
+    // The mixed-head preview may use a mob entry for face construction.
+    internal CharaEntry PreviewBody;
     public DataRow CharaData;
     public GameObject Body;
     public GameObject Tail;

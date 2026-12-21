@@ -1,0 +1,61 @@
+id	date	race	grade	place	kind	start	metres	value	source	support
+1002	1998-07-12	宝塚記念	G1	1	leader	200	200	10.8	https://www.jra.go.jp/datafile/seiseki/g1/takara/result/takara1998.html	https://sportiva.shueisha.co.jp/clm/keiba/keiba/2022/06/20/g/?page=2
+1004	1976-12-12	朝日杯3歳S	Pre-G	1	leader	200	200	11.0	https://www.jra.go.jp/gallery/dendo/horse19/19_maruzensky_denshi/book/pdf/4.pdf	https://keiba.sponichi.co.jp/news/20221213s00004048188000c
+1009	2007-11-11	エリザベス女王杯	G1	1	leader	200	200	11.1	https://jra.jp/datafile/seiseki/g1/eliza/result/eliza2007.html	-
+1017	1984-12-23	有馬記念	G1	1	last	1900	600	35.0	https://www.makworld.net/horse/elder/symboli_rudolf.html	-
+1020	1998-11-08	菊花賞	G1	1	leader	800	200	11.4	https://www.jra.go.jp/datafile/seiseki/g1/kikka/result/kikka1998.html	-
+1026	1992-04-19	皐月賞	G1	1	leader	200	200	11.1	https://app.jra.jp/JRADB/accessS.html?CNAME=sw01sde1006199203081019920419%2FF7	https://www.21seiki-group.co.jp/blog/22500
+1031	1990-05-27	東京優駿	G1	1	leader	200	200	10.9	https://www.jra.go.jp/datafile/seiseki/g1/derby/result/derby1990.html	https://jra-van.jp/fun/memorial/1987100579.html
+1037	2013-04-28	QEII Cup	G1	3	split	1600	400	22.27	https://racing.hkjc.com/zh-hk/local/information/archive/displaysectionaltime?All=True&racedate=28%2F04%2F2013	-
+1038	2012-12-09	Hong Kong Sprint	G1	7	split	400	400	21.79	https://racing.hkjc.com/en-us/local/information/archive/displaysectionaltime?RaceNo=5&racedate=09%2F12%2F2012	-
+1041	1992-04-18	クリスタルカップ	G3	1	leader	200	200	10.7	https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde1006199203071119920418%2FEF	https://www.yushunweb.jp/story/story45/2243/
+1046	2011-06-29	帝王賞	Jpn1	1	last	1400	600	36.0	https://www.keiba.go.jp/KeibaWeb/DataRoom/HorseMarkInfo?k_lineageLoginCode=30071402925	-
+1046	2011-06-29	帝王賞	Jpn1	1	leader	200	200	11.0	https://www.keiba.go.jp/KeibaWeb/TodayRaceInfo/RaceMarkTable?k_babaCode=20&k_raceDate=2011%2F06%2F29&k_raceNo=11	https://www.keiba.go.jp/furlong/2011/highlight_data/6/0629-01.html
+1052	1999-06-19	高知 4才4	Local	6	race	0	1300	85.4	https://www.keiba.go.jp/KeibaWeb/DataRoom/HorseMarkInfo?k_lineageLoginCode=30058402034	https://www.keiba.go.jp/KeibaWeb/TodayRaceInfo/RaceMarkTable?k_raceDate=1999%2F06%2F19&k_raceNo=2&k_babaCode=31
+1052	2004-03-22	YSダービージョッキー特別F8	Local	10	first	0	700	46.7	https://www.keiba.go.jp/KeibaWeb/TodayRaceInfo/RaceMarkTable?k_babaCode=31&k_raceDate=2004%2F03%2F22&k_raceNo=10	https://www.keiba.go.jp/KeibaWeb/DataRoom/HorseMarkInfo?k_lineageLoginCode=30058402034
+1057	1984-10-28	天皇賞(秋)	G1	1	last	1400	600	34.9	https://www.makworld.net/horse/elder/mr_cb.html	-
+1064	1992-12-27	有馬記念	G1	1	leader	100	200	11.5	https://www.jra.go.jp/datafile/seiseki/g1/arima/result/arima1992.html	https://sonohino.com/1992/04-1227
+1066	1993-07-11	七夕賞	G3	1	leader	200	200	10.6	https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde1003199301081119930711%2F6F	https://keiba.sponichi.co.jp/news/20240702s00004048136000c
+1068	2016-11-27	ジャパンカップ	G1	1	leader	1800	200	11.2	https://www.jra.go.jp/datafile/seiseki/g1/jc/result/jc2016.html	-
+1070	1985-05-26	東京優駿	G1	1	race	0	2400	151.0	https://www.jra.go.jp/datafile/seiseki/g1/derby/result/derby1985.html	-
+1075	2021-04-25	QEII Cup	G1	3	split	1200	400	22.56	https://racing.hkjc.com/en-us/local/information/archive/displaysectionaltime?RaceNo=8&racedate=25%2F04%2F2021	-
+1079	2011-01-26	川崎記念	Jpn1	1	leader	100	200	11.1	https://www.keiba.go.jp/KeibaWeb/TodayRaceInfo/RaceMarkTable?k_babaCode=21&k_raceDate=2011%2F01%2F26&k_raceNo=11	https://www.keiba.go.jp/furlong/2010/highlight_data/1/0126-01.html
+1079	2011-05-05	かしわ記念	Jpn1	1	last	1000	600	37.5	https://www.keiba.go.jp/KeibaWeb/DataRoom/HorseMarkInfo?k_lineageLoginCode=30048402715	-
+1079	2011-05-05	かしわ記念	Jpn1	1	first	0	1000	60.7	https://www.keiba.go.jp/KeibaWeb/TodayRaceInfo/RaceMarkTable?k_babaCode=19&k_raceDate=2011%2F05%2F05&k_raceNo=10	-
+1080	2010-12-05	ジャパンカップダート	G1	1	leader	200	200	10.7	https://www.jra.go.jp/datafile/seiseki/g1/jcd/result/jcd2010.html	https://www.keiba.go.jp/furlong/2010/highlight_data/12/1205-01.html
+1081	2013-10-14	マイルチャンピオンシップ南部杯	Jpn1	1	last	1000	600	35.1	https://www.keiba.go.jp/KeibaWeb/DataRoom/HorseMarkInfo?k_lineageLoginCode=30014402725	-
+1087	2007-09-30	スプリンターズS	G1	1	leader	200	200	10.3	https://www.jra.go.jp/datafile/seiseki/g1/sprint/result/sprint2007.html	-
+1088	2016-12-11	Hong Kong Vase	G1	1	split	2000	400	23.45	https://racing.hkjc.com/en-us/local/information/archive/displaysectionaltime?RaceNo=4&racedate=11%2F12%2F2016	-
+1090	2014-05-18	ヴィクトリアマイル	G1	1	leader	200	200	10.7	https://www.jra.go.jp/datafile/seiseki/g1/victoria/result/victoria2014.html	-
+1091	2018-12-09	Hong Kong Mile	G1	2	split	400	400	22.83	https://racing.hkjc.com/en-us/local/information/archive/displaysectionaltime?All=True&racedate=09%2F12%2F2018	-
+1098	2017-10-09	マイルチャンピオンシップ南部杯	Jpn1	1	last	1000	600	34.6	https://www.keiba.go.jp/KeibaWeb/DataRoom/HorseMarkInfo?k_lineageLoginCode=30028403475	-
+1099	2013-12-29	東京大賞典	G1	1	last	1400	600	36.0	https://www.keiba.go.jp/KeibaWeb/DataRoom/HorseMarkInfo?k_lineageLoginCode=30092406765	-
+1100	2014-06-25	帝王賞	Jpn1	1	last	1400	600	35.8	https://www.keiba.go.jp/KeibaWeb/DataRoom/HorseMarkInfo?k_lineageLoginCode=30068409635	-
+1104	1984-11-25	ジャパンカップ	G1	1	leader	2000	200	11.3	https://www.jra.go.jp/datafile/seiseki/g1/jc/result/jc1984.html	https://meiba-journey.com/horse/katsuragi-ace/
+1107	2003-11-30	ジャパンカップ	G1	1	leader	200	200	11.7	https://www.jra.go.jp/datafile/seiseki/g1/jc/result/jc2003.html	https://www.radionikkei.jp/keiba_article/news/entry-121606.html
+1107	2004-06-27	宝塚記念	G1	1	leader	1800	200	11.4	https://www.jra.go.jp/datafile/seiseki/g1/takara/result/takara2004.html	https://www.radionikkei.jp/keiba_article/news/entry-125126.html
+1120	2002-08-18	アイビスサマーダッシュ	G3	1	leader	600	200	9.6	https://jra-van.jp/fun/memorial/1998103333.html	https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde1004200203041120020818%2FB7
+1128	2019-10-06	Prix de l’Arc de Triomphe	G1	11	kmh	0	0	63.29	https://www7.france-galop.com/Casaques/Tracking/20191006LON04_last_times_fr.pdf#page=12	-
+1130	2019-12-08	Hong Kong Vase	G1	2	split	2000	400	23.22	https://racing.hkjc.com/en-us/local/information/archive/displaysectionaltime?RaceNo=4&racedate=08%2F12%2F2019	-
+1131	2021-11-21	マイルチャンピオンシップ	G1	1	last	1000	600	32.7	https://www.jra.go.jp/datafile/seiseki/g1/mile/result/mile2021.html	-
+1132	2021-04-25	QEII Cup	G1	1	split	1200	400	22.48	https://racing.hkjc.com/en-us/local/information/archive/displaysectionaltime?RaceNo=8&racedate=25%2F04%2F2021	-
+1133	2021-10-03	Prix de l’Arc de Triomphe	G1	7	kmh	0	0	60.26	https://www7.france-galop.com/Casaques/Tracking/20211003LON04_last_times_fr.pdf#page=8	-
+1135	2001-12-16	Hong Kong Vase	G1	1	race	0	2400	147.8	https://racing.hkjc.com/en-us/local/information/archive/localresults?RaceNo=5&Racecourse=ST&racedate=2001%2F12%2F16	-
+1137	2019-10-06	Prix de l’Arc de Triomphe	G1	7	kmh	0	0	62.96	https://www7.france-galop.com/Casaques/Tracking/20191006LON04_last_times_fr.pdf#page=8	-
+1137	2021-04-25	QEII Cup	G1	4	split	1200	400	22.60	https://racing.hkjc.com/en-us/local/information/archive/displaysectionaltime?RaceNo=8&racedate=25%2F04%2F2021	-
+1138	2024-11-02	Breeders’ Cup Classic	G1	3	mph	0	0	43.96	https://www.totalperformancedata.com/blogs/breeders-cup-review-adam-mills/	https://www.totalperformancedata.com/blogs/the-saudi-cup-adam-mills/
+1139	2008-05-10	Peter Pan Stakes	G2	1	race	0	1810.512	107.87	https://news.netkeiba.com/?no=28116&pid=news_view	-
+1140	2021-11-06	Breeders’ Cup Distaff	G1	1	race	0	1810.512	107.67	https://assets.contentstack.io/v3/assets/blt9b0ea57b1efe7a70/blt7c860ee2a9428327/6258431fe4b2fd4fda37b9d2/2021Distaff.pdf	-
+1141	2014-04-27	QEII Cup	G1	4	split	1200	400	22.73	https://racing.hkjc.com/en-us/local/information/archive/displaysectionaltime?RaceNo=8&racedate=27%2F04%2F2014	-
+1142	2016-06-05	安田記念	G1	1	leader	1200	200	10.9	https://www.jra.go.jp/datafile/seiseki/g1/yasuda/result/yasuda2016.html	-
+1142	2016-12-11	Hong Kong Mile	G1	5	split	400	400	22.66	https://racing.hkjc.com/en-us/local/information/archive/displaysectionaltime?RaceNo=7&racedate=11%2F12%2F2016	-
+1145	2012-04-29	QEII Cup	G1	1	split	1600	400	21.81	https://racing.hkjc.com/en-us/local/information/archive/displaysectionaltime?RaceNo=8&racedate=29%2F04%2F2012	-
+1146	2021-10-31	天皇賞(秋)	G1	1	last	1400	600	33.2	https://www.jra.go.jp/datafile/seiseki/g1/akiten/result/akiten2021.html	-
+1148	2021-10-24	菊花賞	G1	1	leader	200	200	11.1	https://www.jra.go.jp/datafile/seiseki/g1/kikka/result/kikka2021.html	-
+1148	2022-05-01	天皇賞(春)	G1	1	last	2600	600	36.4	https://www.jra.go.jp/datafile/seiseki/g1/haruten/result/haruten2022.html	-
+1148	2022-06-26	宝塚記念	G1	1	last	1600	600	36.1	https://www.jra.go.jp/datafile/seiseki/g1/takara/result/takara2022.html	-
+1148	2022-10-02	Prix de l’Arc de Triomphe	G1	11	kmh	0	0	63.83	https://www7.france-galop.com/Casaques/Tracking/20221002LON04_last_times_fr.pdf#page=12	-
+2004	2000-07-29	King George VI and Queen Elizabeth Diamond Stakes	G1	1	race	0	2414.016	149.98	https://db.netkeiba.com/horse/result/1996190001/	https://www.racingandsports.tv/2000-king-george-vi-and-queen-elizabeth-diamond-st-v-1AS0
+9046	1941-03-30	横浜農林省賞典4歳呼馬	Pre-G	1	race	0	1850	119.2	https://www.jra.go.jp/gallery/dendo/horse02/index.html	https://www.ne.jp/asahi/nagi/aflo/horse/st_lite.html
+9047	1970-05-31	宝塚記念	Pre-G	1	race	0	2200	133.3	https://www.jra.go.jp/gallery/dendo/horse17/index.html	-
+9048	1974-06-02	宝塚記念	Pre-G	1	leader	1800	200	11.4	https://www.jra.go.jp/gallery/dendo/horse11/11_haiseiko_denshi/book/pdf/32.pdf	https://www.jra.go.jp/gallery/dendo/horse11/11_haiseiko_denshi/book/pdf/33.pdf

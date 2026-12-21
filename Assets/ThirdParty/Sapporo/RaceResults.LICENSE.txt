@@ -1,0 +1,15 @@
+Sapporo race speed profiles
+
+The Japanese race results used to calculate the gear targets are adapted
+from JRA Horse Racing Dataset v1 by takamotoki, based on netkeiba results.
+https://www.kaggle.com/datasets/takamotoki/jra-horse-racing-dataset
+
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Changes include matching names to runners, selecting wins by grade,
+calculating sectional averages, and converting selected times to km/h.
+Additional timings and their individual sources are listed in the source
+repository under Tools/race_evidence.tsv and in the offline speed guide.
+The dataset attribution applies to the derived JRA results. It does not
+cover the game assets or the independent sources.

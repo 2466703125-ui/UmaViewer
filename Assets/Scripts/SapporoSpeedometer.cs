@@ -231,7 +231,7 @@ internal sealed class SapporoSpeedometer : IDisposable
         if(Visible) canvas.enabled=false;
     }
 
-    internal void Show(float metresPerSecond,int gear,Camera capture=null)
+    internal void Show(float metresPerSecond,int gear,float gaitBlend,Camera capture=null)
     {
         var ui=UmaViewerUI.Instance;
         if(Style==Face.Off || !ui || !ui.canvasScaler || !ui.canvasScaler.isActiveAndEnabled)
@@ -242,12 +242,13 @@ internal sealed class SapporoSpeedometer : IDisposable
         if(built!=Style) Layout();
         Arrange(ui);
         int value=Mathf.RoundToInt(metresPerSecond*3.6f*10);
-        if(Tenths==value && Gear==gear && chinese==UiLocale.Chinese) return;
+        // On leaving race mode, show the dominant gait as this runner slows down.
+        int gait=value==0?0:Mathf.Clamp(Mathf.RoundToInt(gaitBlend),1,4);
+        if(Tenths==value && Gear==gear && gait==lastGait && chinese==UiLocale.Chinese) return;
         Tenths=value;
         chinese=UiLocale.Chinese;
         speed.text=(value/10)+(built==Face.Number?"<size=24>.":"<size=29>.")+(value%10)+"</size>";
         float t=Mathf.Clamp01(value/(Range*10));
-        int gait=value==0?0:value<130?1:value<330?2:value<555?3:4;
         // Show the selection immediately, even while the measured speed is
         // catching up or the runner is standing still.
         state.text=gear>0?(chinese?GearsZh:Gears)[gear-1]:(chinese?GaitsZh:Gaits)[gait];

@@ -34,7 +34,12 @@ public sealed partial class CourseScene
                     if(!scene.walking) scene.ToggleWalk();
                     if(scene.walking) scene.ToggleRace();
                 },race?chosen:pale,18);
-            Label(zh?"时速表":"Speedometer",17,457,290,28,17,muted,true,true);
+            Label(zh?"时速表":"Speedometer",17,457,104,28,17,muted,true,true);
+            if(active && scene.walker!=null)
+            {
+                var p=scene.pace.Profile;
+                Label($"{p.Basis(zh)}  ·  {p.kmh:F1} km/h",123,457,195,28,16,ink,false,true);
+            }
             Button("SpeedStyle","K    "+scene.speedometer.StyleName,14,487,148,36,
                 ()=>scene.CycleSpeedometer(false),pale,17);
             Button("SpeedPosition","L    "+scene.speedometer.SideName,170,487,148,36,
