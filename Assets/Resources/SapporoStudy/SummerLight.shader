@@ -9,7 +9,9 @@ Shader "Course/SapporoSummerLight"
     }
     SubShader
     {
-        Tags { "Queue"="Transparent+20" }
+        // This composite reads the opaque copy. Draw before the character's
+        // transparent cloth and hair (3000) so it cannot paint over them.
+        Tags { "Queue"="Transparent-1" }
         Pass
         {
             Cull Off ZWrite Off ZTest Always

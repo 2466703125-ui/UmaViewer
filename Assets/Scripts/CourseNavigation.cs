@@ -29,7 +29,15 @@ public sealed partial class CourseScene
 
     void SuspendNavigation()
     {
-        if(walking) ReleaseWalkPointer();
+        if(walking)
+        {
+            ReleaseWalkPointer();
+            // FinalIK resets the limbs in Update, even on the last frame
+            // before a window switch. Sample the manual graph without
+            // advancing input, movement, the idle timer or the stride.
+            if(walker!=null && walker.Animated && walker.Model && walker.Model.isActiveAndEnabled)
+                walker.Pose(feet,heading,0,walkSpeed,0,turnBank,torsoLean,pace.Coasting);
+        }
         StopNavigation();
     }
 

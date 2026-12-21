@@ -456,6 +456,7 @@ public sealed partial class CourseScene : MonoBehaviour
 
     void LateUpdate()
     {
+        panel?.UpdateSelectionContext();
         if(details && statsVisible) meter.Tick();
         if (testing) return;
         if (Gallop.Live.Director.instance || !Application.isFocused || EditingText())

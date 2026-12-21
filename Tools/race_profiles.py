@@ -156,13 +156,49 @@ def render(items):
             ",\n".join("    " + json.dumps(item, ensure_ascii=False) for item in items) + "\n  ]\n}\n")
 
 
+# The archive is central racing. These fixtures from the supplemental
+# evidence are classified by where they were run, not by grade or horse.
+LOCAL_TRACKS = {
+    "帝王賞": "大井", "東京大賞典": "大井", "川崎記念": "川崎", "かしわ記念": "船桥",
+    "マイルチャンピオンシップ南部杯": "盛冈", "高知 4才4": "高知", "YSダービージョッキー特別F8": "高知",
+}
+OVERSEAS = {
+    "Hong Kong Sprint": "香港", "Hong Kong Mile": "香港", "Hong Kong Vase": "香港", "QEII Cup": "香港",
+    "Prix de l’Arc de Triomphe": "法国", "King George VI and Queen Elizabeth Diamond Stakes": "英国",
+    "Breeders’ Cup Classic": "美国", "Breeders’ Cup Distaff": "美国", "Peter Pan Stakes": "美国",
+}
+# The dataset groups JpnI with G1. Use the contemporary JRA label in
+# the report, retaining the original evidence and the same target speeds.
+JPN_I_RESULTS = {
+    ("2007-05-27", "東京優駿"): "https://www.jra.go.jp/datafile/seiseki/g1/derby/result/derby2007.html",
+    ("2009-04-12", "桜花賞"): "https://www.jra.go.jp/datafile/seiseki/g1/ouka/result/ouka2009.html",
+}
+
+
+def report_entry(target):
+    row = dict(target)
+    race = row.get("race")
+    if not race:
+        row["circuit"] = "none"
+    elif race in LOCAL_TRACKS:
+        row.update(circuit="local", area=LOCAL_TRACKS[race])
+    elif race in OVERSEAS:
+        row.update(circuit="overseas", area=OVERSEAS[race])
+    else:
+        row["circuit"] = "central"
+        result = JPN_I_RESULTS.get((row["date"], race))
+        if result:
+            row.update(grade="Jpn1", support=result)
+    return row
+
+
 def report(items, path):
     localized = {1139: "赌城大道", **names("zh-CN")}
     targets = {r["id"]: r for r in items}
     rows = []
     for i, name in sorted(names("ja").items()):
         target = targets.get(i, dict(id=i, name=name, kmh=66, kind="default", date=""))
-        rows.append(dict(zh=localized[i], **target))
+        rows.append(dict(zh=localized[i], **report_entry(target)))
     template = (TOOLS / "race_profiles.html").read_text(encoding="utf-8")
     data = json.dumps(rows, ensure_ascii=False).replace("<", "\\u003c")
     path.write_text(template.replace("__RACES__", data), encoding="utf-8")

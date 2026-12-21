@@ -18,6 +18,7 @@ public sealed partial class CourseScene
         internal Sprite RoundedPanel => round;
         readonly Texture2D mask;
         readonly RectTransform root;
+        RectTransform characterBar;
         readonly Color ink = new Color32(44,58,87,255);
         readonly Color muted = new Color32(82,99,131,255);
         readonly Color green = new Color32(99,184,8,255);
@@ -64,6 +65,7 @@ public sealed partial class CourseScene
         public void Dispose()
         {
             if (root) Destroy(root.gameObject);
+            if (characterBar) Destroy(characterBar.gameObject);
             UiLocale.Changed -= Refresh;
             Destroy(round);
             Destroy(mask);
@@ -80,18 +82,18 @@ public sealed partial class CourseScene
             return rt;
         }
 
-        Image Box(string key,int x,int y,int w,int h,Color color)
+        Image Box(string key,int x,int y,int w,int h,Color color,Transform parent=null)
         {
-            var image = Rect(root,key,x,y,w,h).gameObject.AddComponent<Image>();
+            var image = Rect(parent??root,key,x,y,w,h).gameObject.AddComponent<Image>();
             image.sprite = round;
             image.type = Image.Type.Sliced;
             image.color = color;
             return image;
         }
 
-        void Label(string value,int x,int y,int w,int h,int size,Color color,bool left=false,bool bold=false)
+        void Label(string value,int x,int y,int w,int h,int size,Color color,bool left=false,bool bold=false,Transform parent=null)
         {
-            var text = Rect(root,"Label",x,y,w,h).gameObject.AddComponent<Text>();
+            var text = Rect(parent??root,"Label",x,y,w,h).gameObject.AddComponent<Text>();
             text.font = UiLocale.FontFor(bold ? LabelWeight.Bold : LabelWeight.Medium);
             text.fontSize = size;
             text.fontStyle = FontStyle.Normal;
@@ -105,9 +107,9 @@ public sealed partial class CourseScene
         }
 
         void Button(string key,string title,int x,int y,int w,int h,Action click,
-                    Color fill,int size=21,bool bright=false,bool left=false,string direction="")
+                    Color fill,int size=21,bool bright=false,bool left=false,string direction="",Transform parent=null)
         {
-            var image = Box(key,x,y,w,h,fill);
+            var image = Box(key,x,y,w,h,fill,parent);
             var button = image.gameObject.AddComponent<UnityEngine.UI.Button>();
             button.targetGraphic = image;
             var colors = button.colors;
@@ -123,18 +125,48 @@ public sealed partial class CourseScene
                 int bx = x+w-right-30, by = y+(h-30)/2;
                 bool clockwise = direction=="顺";
                 Box("Direction",bx,by,30,30,clockwise ? new Color32(215,242,232,255) :
-                    new Color32(220,234,255,255)).raycastTarget = false;
+                    new Color32(220,234,255,255),parent).raycastTarget = false;
                 Label(direction,bx,by,30,30,UiLocale.Chinese?19:12,clockwise ? new Color32(19,107,78,255) :
-                    new Color32(43,81,157,255),false,true);
+                    new Color32(43,81,157,255),false,true,parent);
                 right += 34;
             }
             Label(title,x+(left?12:3),y+margin,w-(left?12+right:6),h-2*margin,size,
-                bright?Color.white:ink,left,bright || fill==chosen);
+                bright?Color.white:ink,left,bright || fill==chosen,parent);
+        }
+
+        // The character tab stays open across the change back to the studio.
+        void RefreshCharacterBar()
+        {
+            if(characterBar)
+            {
+                characterBar.gameObject.SetActive(false);
+                Destroy(characterBar.gameObject);
+                characterBar=null;
+            }
+            if(!scene.SelectingRunner) return;
+            var ui=UmaViewerUI.Instance;
+            var types=ui.SelectCharacterPannel.transform.Find("Type") as RectTransform;
+            if(!types) return;
+            characterBar=Rect(types,"CourseCharacterBar",525,0,270,30);
+            Box("TrackMode",0,0,144,30,chosen,characterBar);
+            Label(UiLocale.Chinese?"札幌 · 赛道选角":"Sapporo · Track",0,0,144,30,17,ink,false,true,characterBar);
+            Button("Gallery",UiLocale.Chinese?"单独观赏  ›":"Solo view  ›",148,0,122,30,
+                scene.ExitCourse,Color.white,17,parent:characterBar);
+            UpdateSelectionContext();
+        }
+
+        public void UpdateSelectionContext()
+        {
+            // The Live slot picker reuses this tab and the space next to Unload.
+            if(!characterBar) return;
+            bool visible=!UmaViewerUI.Instance.CurrentSeletChara;
+            if(characterBar.gameObject.activeSelf!=visible) characterBar.gameObject.SetActive(visible);
         }
 
         public void Refresh()
         {
             if (!root) return;
+            RefreshCharacterBar();
             foreach (Transform child in root)
             {
                 child.gameObject.SetActive(false);
@@ -284,10 +316,11 @@ public sealed partial class CourseScene
 
         public void Click(string key)
         {
-            var button = root.GetComponentsInChildren<UnityEngine.UI.Button>().Single(b=>b.name==key);
+            var area=key=="Gallery"?characterBar:root;
+            var button = area.GetComponentsInChildren<UnityEngine.UI.Button>().Single(b=>b.name==key);
             Canvas.ForceUpdateCanvases();
             var rect = (RectTransform)button.transform;
-            var canvas = root.GetComponentInParent<Canvas>().rootCanvas;
+            var canvas = area.GetComponentInParent<Canvas>().rootCanvas;
             var camera = canvas.renderMode==RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             var pointer = new PointerEventData(EventSystem.current) {
                 position = RectTransformUtility.WorldToScreenPoint(camera,rect.TransformPoint(rect.rect.center))

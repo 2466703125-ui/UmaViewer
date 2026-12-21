@@ -17,6 +17,7 @@ internal struct SapporoPace
     int stage;
     float start,goal,elapsed,duration;
     float releaseSpeed,releaseElapsed;
+    internal bool Coasting=>releaseSpeed>0;
     Ease ease;
 
     internal void SetRunner(SapporoRaceProfile profile,float speed)
@@ -67,13 +68,31 @@ internal struct SapporoPace
             releaseSpeed=speed;
             releaseElapsed=0;
         }
-        // Seconds from the speed at key-up (m/s). Short taps should not
-        // produce a long shuffle. A jog takes 0.90 s, 66 km/h takes 2.42 s.
-        float seconds=Mathf.Min(.25f*releaseSpeed,.22f+.12f*releaseSpeed);
+        // Keep momentum through the first strides, then take a couple of
+        // short steps. Both speed and deceleration agree at the handoff.
+        const float settleSpeed=2.6f, settleSeconds=1.3f;
+        float runOut=Mathf.Max(0,releaseSpeed-settleSpeed)*.17f;
         releaseElapsed+=dt;
-        if(releaseElapsed>=seconds) { Stop(); return 0; }
+        float target;
+        if(releaseElapsed<runOut)
+        {
+            float t=releaseElapsed/runOut;
+            // Cubic Hermite from zero acceleration to -2 m/s².
+            target=Mathf.SmoothStep(releaseSpeed,settleSpeed,t)
+                +runOut*(settleSpeed/settleSeconds)*t*t*(1-t);
+        }
+        else
+        {
+            // A release from walking speed or a short tap still stops promptly.
+            float entry=Mathf.Min(releaseSpeed,settleSpeed);
+            float blend=Mathf.InverseLerp(SapporoWalker.Walk,settleSpeed,entry);
+            float seconds=Mathf.Lerp(.25f*entry,settleSeconds,blend);
+            float t=(releaseElapsed-runOut)/seconds;
+            if(t>=1) { Stop(); return 0; }
+            target=entry*(1-t)*(1-t)*(1+(2-blend)*t);
+        }
         // Never recover speed lost against a rail while input is released.
-        return Mathf.Min(speed,DOVirtual.EasedValue(releaseSpeed,0,releaseElapsed/seconds,Ease.InOutSine));
+        return Mathf.Min(speed,target);
     }
 
     internal float Step(float speed,float dt)

@@ -1093,6 +1093,12 @@ public class UmaViewerUI : MonoBehaviour
                     return;
                 }
                 if (UmaAssetManager.LoadCoroutine != null) return;
+                if (mini && Main.GetComponent<CourseScene>()?.SelectingRunner == true)
+                {
+                    ShowMessage(UiLocale.Chinese ? "迷你角色仅支持单独观赏，请先点击「单独观赏」。"
+                        : "Choose Solo view first to preview a mini character.", UIMessageType.Warning);
+                    return;
+                }
                 HighlightChildImage(costumeList.content, container);
                 LoadCharacterPreview(chara, costumeId, mini, CurrentHeadCostumeId);
             });

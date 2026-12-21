@@ -85,7 +85,8 @@ public string[] NormalBodyKeywords  = new[] { "skin", "body", "bdy", "face", "he
 
     public IEnumerator LoadUma(CharaEntry chara, string costumeId, bool mini, string haedCostumeId = "")
     {
-        Main.GetComponent<CourseScene>()?.BeforePreviewLoad(mini);
+        var course=Main.GetComponent<CourseScene>();
+        course?.BeforePreviewLoad(mini);
         int id = chara.Id;
         var umaContainer = new GameObject($"Chara_{id}_{costumeId}").AddComponent<UmaContainerCharacter>();
         CurrentUMAContainer = umaContainer;
@@ -112,6 +113,7 @@ public string[] NormalBodyKeywords  = new[] { "skin", "body", "bdy", "face", "he
             LoadNormalUma(umaContainer, chara, costumeId, true, haedCostumeId);
         }
 
+        course?.AfterPreviewLoad();
         yield break;
     }
 

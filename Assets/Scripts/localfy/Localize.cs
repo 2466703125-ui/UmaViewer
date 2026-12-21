@@ -210,6 +210,7 @@ namespace Gallop
             public const string Chara1098 = "小林历奇"; // コパノリッキー
             public const string Chara1099 = "北港火山"; // ホッコータルマエ
             public const string Chara1100 = "奇锐骏"; // ワンダーアキュート
+            public const string Chara1101 = "大森逊"; // サムソンビッグ
             public const string Chara1102 = "万籁争鸣"; // サウンズオブアース
             public const string Chara1103 = "莱斯莱斯"; // ロイスアンドロイス
             public const string Chara1104 = "葛城王牌"; // カツラギエース
@@ -572,6 +573,9 @@ namespace Gallop
 
                     case 1100:
                         return Chara1100;
+
+                    case 1101:
+                        return Chara1101;
 
                     case 1102:
                         return Chara1102;

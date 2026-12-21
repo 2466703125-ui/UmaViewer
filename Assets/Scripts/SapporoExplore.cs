@@ -29,8 +29,10 @@ public sealed partial class CourseScene
     float heading,walkRadius,walkFov,walkSpeed,turnBank,torsoLean,sprintView;
     const float LookReturnSeconds=.32f;
     bool lookingAround;
-    Vector2 lookOffset,returnOffset,heldMovement;
-    float lookReturn;
+    Vector2 lookOffset,returnOffset;
+    float lookReturn,moveAngle;
+    const float MaxLateralAcceleration=19f;
+    float steerAngle,steerTime,steerReturnFrom,steerReturnProgress;
     Quaternion WalkRotation=>Quaternion.Euler(Mathf.Clamp(pitch+lookOffset.y,-24,72),yaw+lookOffset.x,0);
 
     void CycleSpeedometer(bool position)
@@ -75,14 +77,25 @@ public sealed partial class CourseScene
         surface?.Dispose();
     }
 
-    // Preserve the course only for normal body replacements while walking.
-    // Ordinary character previews (including minis) keep the viewer's exit path.
+    // A loaded explorable course owns the character selection even in free camera.
+    // Miniatures need the standalone preview. Reject them before unloading the runner.
+    internal bool SelectingRunner=>NaturalPreview;
+
     internal void BeforePreviewLoad(bool mini)
     {
-        if(!walking || mini) { ExitCourse(); return; }
+        if(!SelectingRunner || mini) { ExitCourse(); return; }
         ReleaseExposure();
         walker?.Dispose();
         walker=null;
+    }
+
+    internal void AfterPreviewLoad()
+    {
+        // ToggleWalk can itself request a first local model. In that case or
+        // on an in-place replacement, the active walk already owns placement.
+        if(!SelectingRunner || walking) return;
+        ToggleWalk();
+        if(walking) ReleaseWalkPointer();
     }
 
     void LoadFirstLocalModel()
@@ -236,30 +249,40 @@ public sealed partial class CourseScene
     void ResetWalkLook()
     {
         lookingAround=false;
-        lookReturn=0;
+        lookReturn=moveAngle=steerAngle=steerTime=steerReturnProgress=0;
         lookOffset=Vector2.zero;
+    }
+
+    void SetWalkForward(float forward)
+    {
+        // Move the keyboard reference without moving the orbit in world space.
+        lookOffset.x=Mathf.DeltaAngle(forward,yaw+lookOffset.x);
+        yaw=forward;
     }
 
     // The offset only affects the camera. Steering never samples the
     // camera's orbit, including while it is returning to the follow view.
     void UpdateWalkLook(bool held,Vector2 axes,float dt)
     {
-        if(held && !lookingAround)
+        // Finish a free-look turn on the bearing actually reached, even on
+        // a short tap or when C and the steering key are released together.
+        if(lookingAround && axes.x==0 && axes.y>=0 && steerAngle!=0)
         {
-            heldMovement=axes;
-            lookReturn=0;
+            SetWalkForward(heading);
+            moveAngle=steerAngle=steerTime=steerReturnProgress=0;
         }
-        else if(!held && lookingAround)
+        if(held!=lookingAround)
         {
-            // A runner partway through a turn can face away from yaw.
-            // Rebase the controls on the actual body heading without
-            // jumping the camera or turning a held diagonal into a swerve.
-            float current=yaw+lookOffset.x;
-            yaw=heading-(axes.sqrMagnitude>0?Mathf.Atan2(axes.x,axes.y)*Mathf.Rad2Deg:0);
-            returnOffset=new Vector2(Mathf.DeltaAngle(yaw,current),lookOffset.y);
-            lookReturn=LookReturnSeconds;
+            // Freeze the keyboard reference, not the body. Subtract the
+            // previous input angle so a held diagonal is not applied twice.
+            // On release keep steering through a turn, or recenter behind
+            // the runner if the movement keys have been released.
+            if(held || axes.sqrMagnitude==0)
+                SetWalkForward(held?heading-moveAngle:heading);
+            lookingAround=held;
+            returnOffset=lookOffset;
+            lookReturn=held?0:LookReturnSeconds;
         }
-        lookingAround=held;
         if(lookReturn>0)
         {
             lookReturn=Mathf.Max(0,lookReturn-dt);
@@ -314,14 +337,47 @@ public sealed partial class CourseScene
         MoveWalk(axes,Mathf.Min(Time.deltaTime,.09f),look);
     }
 
+    // Ramp only the keyboard offset from forward. Mouse yaw and the free
+    // look orbit remain independent. Rate in m/s² gives a brief correction
+    // roughly the same width at a jog and at full sprint.
+    float ForwardSteering(float target,float speed,float dt)
+    {
+        if(target==0 && speed>2 && steerAngle!=0)
+        {
+            // Ease the released offset independently of mouse yaw. Small taps
+            // need time to settle too. SmoothStep peaks at 1.5 times its mean
+            // rate, so leave enough time to respect the lateral limit.
+            steerTime=0;
+            if(steerReturnProgress==0) steerReturnFrom=steerAngle;
+            float atLimit=Mathf.Abs(steerReturnFrom)*Mathf.Deg2Rad*speed/MaxLateralAcceleration;
+            float seconds=Mathf.Max(.2f+1.25f*atLimit,1.5f*atLimit);
+            steerReturnProgress=Mathf.MoveTowards(steerReturnProgress,1,dt/seconds);
+            steerAngle=Mathf.SmoothStep(steerReturnFrom,0,steerReturnProgress);
+            return steerAngle;
+        }
+        // A new key press immediately takes over at the current offset.
+        steerReturnProgress=0;
+        if(speed<=2 || target==0)
+        {
+            steerTime=0;
+            steerAngle=target;
+            return steerAngle;
+        }
+        bool reversing=target*steerAngle<0;
+        steerTime=reversing?0:Mathf.Min(.35f,steerTime+dt);
+        float ramp=reversing
+            ? Mathf.InverseLerp(.7f,3f,Mathf.Abs(steerAngle)*Mathf.Deg2Rad*speed)
+            : Mathf.InverseLerp(.08f,.35f,steerTime);
+        float acceleration=Mathf.SmoothStep(reversing?7.5f:5.5f,MaxLateralAcceleration,ramp);
+        steerAngle=Mathf.MoveTowards(steerAngle,target,acceleration*Mathf.Rad2Deg*dt/speed);
+        return steerAngle;
+    }
+
     void MoveWalk(Vector2 axes,float dt,bool hasControl=true)
     {
-        var input=Quaternion.Euler(0,yaw,0)*V.ClampMagnitude(new V(axes.x,0,axes.y),1);
-        float amount=input.magnitude;
-        // Keep running on W or the movement key held on entry. A new
-        // sideways/backward key alone must not launch a stationary runner.
-        if(lookingAround && axes.y<=0 && Vector2.Dot(heldMovement,axes)<=0) amount=0;
-        float bearing=amount>0 && !lookingAround?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:heading;
+        float amount=Mathf.Clamp01(axes.magnitude);
+        float target=amount>0?Mathf.Atan2(axes.x,axes.y)*Mathf.Rad2Deg:0;
+        if(dt>0 && axes.y!=1) steerTime=steerAngle=steerReturnProgress=0;
         if(!hasControl) pace.Stop();
         float distance=0;
         int steps=Mathf.Max(1,Mathf.CeilToInt(dt*60));
@@ -330,11 +386,13 @@ public sealed partial class CourseScene
         for(int i=0;i<steps && step>0;i++)
         {
             float before=walkSpeed;
+            moveAngle=axes.y==1?ForwardSteering(target,before,step):target;
+            float bearing=amount>0?yaw+moveAngle:heading;
             float fast=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,pace.Profile.Run,before));
             float angle=Mathf.DeltaAngle(heading,bearing);
             // Brake before reversing. At full speed lateral acceleration limits
             // the turn, rather than snapping the body to a new camera bearing.
-            float limit=Mathf.Lerp(680,Mathf.Rad2Deg*19f/Mathf.Max(1,before),fast);
+            float limit=Mathf.Lerp(680,Mathf.Rad2Deg*MaxLateralAcceleration/Mathf.Max(1,before),fast);
             float turn=Mathf.Clamp(angle,-limit*step,limit*step);
             heading+=turn;
             float requested;
@@ -365,7 +423,7 @@ public sealed partial class CourseScene
             float rush=Mathf.InverseLerp(pace.Profile.Run,pace.Profile.Sprint,walkSpeed);
             sprintView=Mathf.MoveTowards(sprintView,rush,step*2.8f);
         }
-        walker.Pose(feet,heading,distance,walkSpeed,photoActive && walkSpeed<.001f?0:dt,turnBank,torsoLean);
+        walker.Pose(feet,heading,distance,walkSpeed,photoActive && walkSpeed<.001f?0:dt,turnBank,torsoLean,pace.Coasting);
         // Keep the user's zoom independent of the temporary sprint pullback.
         cam.fieldOfView=walkFov+5*sprintView;
         focus=feet+V.up*((1.07f-.12f*sprintView)*walker.Model.BodyScale);

@@ -17,36 +17,56 @@ header p{margin:0;color:#deefe5}header strong{color:var(--lime)}
 input,select,button{font:inherit;color:inherit;border:1px solid #ccdcd2;border-radius:9px;background:#fff;padding:8px 12px;min-width:0}
 select,button{cursor:pointer}
 input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #67ba8b}
-.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:22px 0 12px}
-input{flex:1;max-width:430px}
+.controls,.circuits,.tools,.line,.sort{display:flex;align-items:center;gap:10px}
+.controls{margin:20px 0 12px}
+input{flex:1}
+.tools{flex-wrap:wrap;justify-content:space-between;margin:18px 0 14px}
+.circuits{flex-wrap:wrap;gap:6px}
+.circuits button{display:flex;align-items:center;gap:7px;border-radius:24px;padding:6px 13px;font-size:14px;font-weight:600}
+.circuits span{font-size:12px;opacity:.8;font-weight:500}
+.circuits button[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+.sort{color:var(--sub);font-size:14px;gap:8px}
+.sort select{color:var(--ink);padding:6px 10px}
 button:hover{background:#e4f7eb}
 a{color:var(--green);text-decoration:underline;text-decoration-color:#9bcbb1;text-underline-offset:4px}
 details{background:#e5efe7;border-radius:9px;margin:0 0 16px;padding:9px 16px;color:#36554a;font-size:14px}
 summary{cursor:pointer;font-weight:600}
-details p{max-width:80ch;margin:7px 0}
-.line{display:flex;justify-content:space-between;align-items:center;color:var(--sub);font-size:14px;margin:6px 1px 9px}
+details p{max-width:92ch;margin:7px 0}
+.line{justify-content:space-between;color:var(--sub);font-size:14px;margin:6px 1px 9px}
 #count{font-size:16px;color:var(--ink);font-weight:700}
 table{border-collapse:separate;border-spacing:0;width:100%;background:white;border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 15px #153e3505;table-layout:fixed}
 th{position:sticky;top:0;z-index:1;background:#e2ece5;text-align:left;font-weight:600;color:#395a50;font-size:14px;padding:11px 8px}
 th:first-child{border-radius:12px 0 0 0}th:last-child{border-radius:0 12px 0 0}
 td{border-top:1px solid var(--line);padding:13px 8px;overflow-wrap:anywhere}
 th:first-child,td:first-child{padding-left:18px}
-th:nth-child(1){width:21%}th:nth-child(6){width:21%}th:last-child{width:9%}
+th:first-child{width:18%}th:nth-child(6){width:16%}th:nth-child(7){width:11%}th:last-child{width:9%}
 td:nth-child(n+2):nth-child(-n+5),th:nth-child(n+2):nth-child(-n+5){text-align:center}
-th:nth-child(n+2):nth-child(-n+5){width:7%}
+th:nth-child(n+2):nth-child(-n+5){width:6.5%;padding-inline:2px}
 td:nth-child(n+2):nth-child(-n+5){font-size:17px;font-weight:500}
 th:nth-child(5){color:white;background:var(--green)}
 td:nth-child(5){font-weight:750;background:#eef9e1;color:#175c39;font-size:20px}
+th button{background:transparent;border:0;border-radius:5px;padding:5px 0;width:100%;text-align:inherit;font:inherit;white-space:nowrap}
+th button:hover{background:#08705214}
+th:nth-child(5) button:hover{background:#ffffff24}
+th button::after{content:"↕";display:inline-block;margin-left:4px;opacity:.53}
+th[aria-sort=ascending] button::after{content:"↑";opacity:1}
+th[aria-sort=descending] button::after{content:"↓";opacity:1}
+th[aria-sort]:not(:nth-child(5)){color:var(--green);background:#d5e9dd}
 tbody tr:hover{background:#f8fbf5}
 .name{font-size:17px;font-weight:700} small{color:var(--sub);display:block;font-size:12px;line-height:1.55;margin-top:3px}
 .num{font-size:12px;font-weight:500;color:var(--sub);margin-left:7px}
 .basis{display:inline-block;border-radius:6px;background:#e6f1f7;color:#215b7e;padding:1px 7px;font-size:13px;font-weight:600}
 .peak{background:var(--lime);color:#25582c}.leader,.first{background:#fff2da;color:#875316}.race{background:#eeebf9;color:#574a89}
+.grade{display:inline-block;min-width:45px;text-align:center;padding:1px 8px;border-radius:6px;font-size:13px;font-weight:700;background:#edf1ef;color:#4c625c}
+.G1{background:#fff0c5;color:#81500a}.G2{background:#dfeaff;color:#244d95}.G3{background:#d8f1e2;color:#156547}
+.Jpn1{background:#eee5ff;color:#66429b}.Local{background:#fbe8de;color:#913f24}
 td a{font-size:14px;margin-right:9px;white-space:nowrap}
 footer{padding:20px 0 32px;font-size:13px;color:var(--sub)}
 #empty{text-align:center;color:var(--sub);padding:42px 0}
-@media(max-width:920px){
-header svg{opacity:.14}input{min-width:100%;max-width:none}
+@media(max-width:960px){
+header svg{opacity:.14}
+.controls{flex-wrap:wrap;gap:7px}.controls input{min-width:100%}
+.tools{gap:12px}.sort{margin-left:auto}.circuits button{padding:5px 10px}
 select{flex:1;font-size:14px}button{font-size:14px}
 table,tbody{display:block;background:none;border:0}thead{display:none}
 tbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:12px}
@@ -55,8 +75,16 @@ td{display:block;padding:10px}
 td:first-child{grid-column:span 4;border:0;padding-left:12px}
 td:nth-child(n+2):nth-child(-n+5)::before{display:block;content:attr(data-label);font-size:12px;color:var(--sub)}
 td:nth-child(6),td:nth-child(7){grid-column:span 2;font-size:14px}
-td:last-child{grid-column:span 4;padding:6px 10px}
+td:nth-child(8){grid-column:span 3;font-size:14px}
+td:last-child{grid-column:span 1;display:flex;flex-wrap:wrap;align-content:center;justify-content:flex-end;gap:4px}
+td a{margin:0}
 td:first-child small{display:inline;margin-left:10px}
+}
+@media(max-width:520px){
+.controls select{padding:8px 4px}.controls button{padding:8px 9px}
+.circuits{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;width:100%}
+.circuits button{font-size:13px;padding:4px 1px;gap:0;flex-direction:column;border-radius:9px}
+.sort{width:100%}.line,#count{font-size:13px}
 }
 </style>
 <header>
@@ -73,20 +101,41 @@ td:first-child small{display:inline;margin-left:10px}
 </header>
 <main class="wrap">
 <div class="controls">
-<input type="search" id="query" aria-label="搜索角色或赛事" placeholder="搜索角色名、日文名、编号或赛事">
-<select id="basis" aria-label="数据依据"><option value="">全部依据</option></select>
-<select id="sort" aria-label="排序方式"><option value="id">按角色编号</option><option value="high">四挡从高到低</option><option value="low">四挡从低到高</option><option value="date">最近赛事在前</option></select>
+<input type="search" id="query" aria-label="搜索角色或赛事" placeholder="搜索角色名、编号、赛事或赛场">
+<select id="grade" aria-label="赛事等级"><option value="">全部赛事等级</option></select>
+<select id="basis" aria-label="计时依据"><option value="">全部计时依据</option></select>
 <button id="reset">重置</button>
 </div>
 <details>
-<summary>四挡目标值如何计算？</summary>
+<summary>怎么看赛事等级和四挡速度？</summary>
+<p><strong>赛事体系</strong>按所选成绩的举办地划分，和角色所属地区无关。中央赛包含 1941 年的前身赛事。日本以外的赛事归入海外赛。各项数字统计角色数，同一场比赛可以对应多个角色。</p>
+<p><strong>赛事等级</strong>按比赛当年的标注显示。日本中央赛从 1984 年开始分级，G1、G2、G3 依次为一级、二级、三级。日本平地重赏自 2007 年起区分国际分级 G 和国内分级 Jpn，JpnⅠ 为国内一级。<a href="https://www.jra.go.jp/kouza/yougo/w323.html" target="_blank" rel="noopener noreferrer">JRA 分级说明</a></p>
+<p><strong>地方赛</strong>也可以是 G1 或 JpnⅠ。例如大井的<a href="https://www.keiba.go.jp/old_topics/2013/1229.html" target="_blank" rel="noopener noreferrer">东京大赏典</a>是 G1，帝王赏是 JpnⅠ。地方一般赛单独列出。<a href="https://www.keiba.go.jp/beginner/index.html" target="_blank" rel="noopener noreferrer">地方竞马全国协会分级说明</a></p>
+<p><strong>其他标记</strong>中，L 表示表列赛，胜级表示参赛条件。早年的条件赛按对应的现代胜级展示。<a href="https://www.jra.go.jp/keiba/rules/class.html" target="_blank" rel="noopener noreferrer">JRA 赛事类别</a></p>
+<p><strong>速度排序</strong>按未取整的目标时速排列，同速时编号小的在前。四个挡位按同一比例换算，排序一致。只想比较有计时记录的角色，可在计时依据中选择「有赛事依据」。</p>
 <p>优先参考个人追踪峰值和可靠短分段。领放段用比赛计时配合领跑记录推定，名次为最终名次。参赛马匹的分段均速只代表该段表现，无法确定生涯瞬时极速。</p>
 <p>缺少这些数据时，先找最高级别的冠军赛，再比较同级获胜场次。优先使用可核实的个人计时。前段时间由同一匹马的全程用时减去末段用时得到。若长分段已快过某一场的实测或短分段，保留更快的有效记录。</p>
 <p>只有全程用时的比赛按距离 × 3.6 ÷ 秒数换算。分级前的主要赛事标为「分级前」。春乌拉拉没有胜场，采用有记录的高知 1300 米成绩。缺少可靠原型或计时的角色使用通用四挡，表中只列出本项目的普通角色和剧情角色。台服可用角色以本机数据为准。</p>
 </details>
+<div class="tools">
+<div id="circuits" class="circuits" role="group" aria-label="赛事体系"></div>
+<label class="sort">排序<select id="sort" aria-label="排序方式">
+<option value="id">角色编号升序（默认）</option><option value="id-desc">角色编号降序</option>
+<option value="high">速度从高到低</option><option value="low">速度从低到高</option>
+<option value="date">最近赛事在前</option><option value="oldest">最早赛事在前</option>
+</select></label>
+</div>
 <div class="line"><output id="count" aria-live="polite"></output><span>直道目标速度 · km/h</span></div>
 <table aria-label="赛跑四挡时速和成绩依据">
-<thead><tr><th>角色 / 编号</th><th>一挡</th><th>二挡</th><th>三挡</th><th>四挡</th><th>计时依据</th><th>赛事 / 日期 / 名次</th><th>出处</th></tr></thead>
+<thead><tr>
+<th><button data-asc="id" data-desc="id-desc">角色 / 编号</button></th>
+<th><button data-asc="low" data-desc="high">一挡</button></th>
+<th><button data-asc="low" data-desc="high">二挡</button></th>
+<th><button data-asc="low" data-desc="high">三挡</button></th>
+<th><button data-asc="low" data-desc="high">四挡</button></th>
+<th>计时依据</th><th>等级 / 体系</th>
+<th><button data-asc="oldest" data-desc="date">赛事 / 日期 / 名次</button></th><th>出处</th>
+</tr></thead>
 <tbody id="rows"></tbody>
 </table>
 <div id="empty" hidden>没有匹配的角色。可换用编号或清除筛选。</div>
@@ -97,8 +146,19 @@ td:first-child small{display:inline;margin-left:10px}
 const $=id=>document.getElementById(id);
 const entries=JSON.parse($('data').textContent);
 const kinds={peak:'实测峰值',split:'个人短分段',leader:'领放段推定',last:'个人末段',first:'前段推算',race:'全程均速',default:'通用速度'};
-const grades={'Pre-G':'分级前',Local:'地方赛',Class1:'1 胜级',Class2:'2 胜级',Class3:'3 胜级',Jpn1:'JpnⅠ'};
+const grades={G1:'G1',G2:'G2',G3:'G3',Jpn1:'JpnⅠ',L:'L 表列赛',OP:'公开赛',Class3:'3 胜级',Class2:'2 胜级',Class1:'1 胜级',Maiden:'未胜利赛',Local:'地方一般赛','Pre-G':'分级前'};
+const circuits={'':'全部',central:'中央赛',local:'地方赛',overseas:'海外赛',none:'无赛事'};
 const gears=['一挡','二挡','三挡','四挡'];
+let circuit='';
+for(const [key,title] of Object.entries(circuits)){
+    const button=add($('circuits'),'button',title);
+    button.dataset.circuit=key;
+    add(button,'span');
+    button.onclick=()=>{circuit=key;draw()};
+}
+for(const [key,title] of Object.entries(grades)){
+    if(entries.some(r=>r.grade===key)) $('grade').add(new Option(title,key));
+}
 $('basis').add(new Option('有赛事依据 · '+entries.filter(r=>r.source).length,'recorded'));
 for(const [key,title] of Object.entries(kinds)){
     const n=entries.filter(r=>r.kind===key).length;
@@ -118,13 +178,58 @@ function add(parent,tag,text,cls){
     parent.append(el);
     return el;
 }
-function draw(){
-    const q=$('query').value.trim().toLowerCase(),kind=$('basis').value;
-    const list=entries.filter(r=>(!kind||r.kind===kind||(kind==='recorded'&&r.source))&&[r.zh,r.name,r.id,r.race,r.date,r.grade].join(' ').toLowerCase().includes(q));
+const heads=[...document.querySelectorAll('th button')];
+let activeHead=heads[0];
+for(const button of heads){
+    button.onclick=()=>{
+        const {asc,desc}=button.dataset;
+        const first=asc==='id'?asc:desc;
+        $('sort').value=activeHead!==button?first:$('sort').value===asc?desc:asc;
+        activeHead=button;
+        draw();
+    };
+}
+function selectSort(){
     const by=$('sort').value;
-    if(by==='high') list.sort((a,b)=>b.kmh-a.kmh);
-    if(by==='low') list.sort((a,b)=>a.kmh-b.kmh);
-    if(by==='date') list.sort((a,b)=>b.date.localeCompare(a.date));
+    activeHead=heads.filter(b=>[b.dataset.asc,b.dataset.desc].includes(by)).pop();
+    draw();
+}
+function sortRows(list){
+    const by=$('sort').value;
+    for(const b of heads){
+        const th=b.parentElement;
+        if(b===activeHead) th.setAttribute('aria-sort',b.dataset.asc===by?'ascending':'descending');
+        else th.removeAttribute('aria-sort');
+    }
+    list.sort((a,b)=>{
+        const id=a.id-b.id;
+        if(by==='id') return id;
+        if(by==='id-desc') return -id;
+        if(by==='high') return b.kmh-a.kmh||id;
+        if(by==='low') return a.kmh-b.kmh||id;
+        if(!a.date||!b.date) return Number(!!b.date)-Number(!!a.date)||id;
+        return (by==='date'?-1:1)*a.date.localeCompare(b.date)||id;
+    });
+}
+function draw(){
+    const q=$('query').value.trim().normalize('NFKC').toLowerCase(),kind=$('basis').value,grade=$('grade').value;
+    const matches=entries.filter(r=>(!kind||r.kind===kind||(kind==='recorded'&&r.source))&&
+        [r.zh,r.name,r.id,r.race,r.date,r.grade,grades[r.grade],circuits[r.circuit],r.area].join(' ').normalize('NFKC').toLowerCase().includes(q));
+    const inGrade=r=>!grade||r.grade===grade;
+    const inCircuit=matches.filter(r=>!circuit||r.circuit===circuit);
+    for(const button of $('circuits').children){
+        const key=button.dataset.circuit;
+        button.setAttribute('aria-pressed',key===circuit);
+        button.lastElementChild.textContent=matches.filter(r=>inGrade(r)&&(!key||key===r.circuit)).length;
+    }
+    for(const opt of $('grade').options){
+        if(!opt.value) continue;
+        const count=inCircuit.filter(r=>r.grade===opt.value).length;
+        opt.textContent=grades[opt.value]+' · '+count;
+        opt.disabled=!count&&!opt.selected;
+    }
+    const list=inCircuit.filter(inGrade);
+    sortRows(list);
     $('count').textContent=list.length+' / '+entries.length+' 个角色';
     $('empty').hidden=list.length>0;
     const rows=document.createDocumentFragment();
@@ -135,10 +240,13 @@ function draw(){
         const time=add(tr,'td');
         add(time,'span',kinds[r.kind],'basis '+r.kind);add(time,'small',timing(r));
         if(r.kind==='default'){
-            add(tr,'td','无对应计时');add(tr,'td','—');continue;
+            add(tr,'td','无赛事');add(tr,'td','无对应计时');add(tr,'td','—');continue;
         }
+        const level=add(tr,'td');
+        add(level,'span',grades[r.grade]||r.grade,'grade '+r.grade);
+        add(level,'small',circuits[r.circuit]+(r.area?' · '+r.area:''));
         const race=add(tr,'td',r.race);
-        add(race,'small',(grades[r.grade]||r.grade)+' · '+r.date+' · 第 '+r.place+' 名');
+        add(race,'small',r.date+' · 第 '+r.place+' 名');
         const refs=add(tr,'td');
         for(const [url,title] of [[r.source,'记录'],[r.support,'佐证']]){
             if(!url||!url.startsWith('https://')) continue;
@@ -149,8 +257,12 @@ function draw(){
     }
     $('rows').replaceChildren(rows);
 }
-$('query').oninput=$('basis').onchange=$('sort').onchange=draw;
-$('reset').onclick=()=>{$('query').value=$('basis').value='';$('sort').value='id';draw();$('query').focus()};
+$('query').oninput=$('basis').onchange=$('grade').onchange=draw;
+$('sort').onchange=selectSort;
+$('reset').onclick=()=>{
+    circuit=$('query').value=$('basis').value=$('grade').value='';
+    $('sort').value='id';selectSort();$('query').focus();
+};
 draw();
 </script>
 </html>

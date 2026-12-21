@@ -54,7 +54,8 @@ cn = json.loads((assets / "Resources/Localization/names-zh-CN.json").read_text(e
                 object_pairs_hook=name_table)
 assert cn["6"]["1003"] == "东海帝王" and cn["6"]["9001"] == "骏川手纲"
 assert cn["59"]["9001"] == "玳瑁甲胄" and cn["59"]["9100"] == "柯巴之瞳"
-for key, expected in {"1042": "采珠", "1090": "极峰", "1091": "强击", "1131": "放声欢呼",
+for key, expected in {"1042": "采珠", "1090": "极峰", "1091": "强击", "1101": "大森逊",
+                      "1127": "超常骏骥", "1131": "放声欢呼",
                       "9005": "安心泽刺刺美", "9007": "美丽安心泽", "9041": "高多芬柏布"}.items():
     assert cn["6"][key] == expected, key
 

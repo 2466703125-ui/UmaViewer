@@ -16,26 +16,32 @@ internal sealed class SapporoWalker : IDisposable
     readonly bool applyMotion;
     readonly AnimatorCullingMode culling;
     readonly RuntimeAnimatorController preview;
+    readonly AnimationClip fallbackIdle;
     readonly AnimatorStateInfo[] states;
     readonly bool wasEnabled;
     readonly bool physics;
     bool latched;
     PlayableGraph graph;
     AnimationMixerPlayable mixer;
-    readonly AnimationClipPlayable[] inputs=new AnimationClipPlayable[5];
-    readonly float[] lengths=new float[5];
+    readonly AnimationClipPlayable[] inputs=new AnimationClipPlayable[6];
+    readonly float[] lengths=new float[6];
+    readonly int gaitCount;
     readonly Transform spine;
     // Indices are shared by the mixer and the contact calibration below.
     // Idle, walk, short step, race, sprint.
-    internal const float Walk=1.62f, Jog=5.7f;
+    // At the measured 1.15 m per cycle this gives about 115 steps/min.
+    // Keep the stride tied to ground travel so the planted foot stays put.
+    internal const float Walk=1.10f, Jog=5.7f;
     internal readonly SapporoRaceProfile Profile;
     readonly float[] contact={0,.492f,.533f,.525f,.525f};
     readonly float[] cycle={0,1.15f,3.77f,6.58f,9.75f};
     internal int RunningType {get; private set;}
     internal bool CanRace=>Animated && RunningType!=0;
-    float gait,phase,idleTime;
+    const float StandSeconds=3f, SettleSeconds=.6f, LeaveSeconds=.22f;
+    float gait,phase,recovery,idleTime,stillTime,personalTime,personalBlend;
     internal bool Animated=>graph.IsValid();
     internal float Gait=>gait;
+    internal float PersonalWeight=>Animated && mixer.GetInputCount()>gaitCount ? mixer.GetInputWeight(gaitCount) : 0;
 
     static AnimationClip Clip(string path)
     {
@@ -92,11 +98,14 @@ internal sealed class SapporoWalker : IDisposable
             var body=model.PreviewBody??model.CharaEntry;
             int id=body?.Id??0;
             Profile=SapporoRaceProfile.For(body!=null && !body.IsMob?id:0);
-            var idle=Clip($"3d/motion/event/body/chara/chr{id}_00/anm_eve_chr{id}_00_idle01_loop");
-            if(!idle) idle=Clip(common+"idle01_loop");
-            if(!idle && model.OverrideController) idle=model.OverrideController["clip_2"];
+            var personal=Clip($"3d/motion/event/body/chara/chr{id}_00/anm_eve_chr{id}_00_idle01_loop");
+            var stand=Clip(common+"homestand01_loop");
+            if(!stand) stand=Clip(common+"idle01_loop");
+            if(!stand) stand=personal;
+            fallbackIdle=personal ? personal : stand;
+            if(!stand && model.OverrideController) stand=model.OverrideController["clip_2"];
             var walk=Clip(common+"walk01_loop");
-            var clips=new AnimationClip[]{idle,walk,null,null,null};
+            var clips=new AnimationClip[]{stand,walk,null,null,null,null};
             var data=body!=null && body!=model.CharaEntry?UmaDatabaseController.ReadCharaData(body):model.CharaData;
             int type=1;
             if(data!=null && data.Table.Columns.Contains("race_running_type") &&
@@ -107,9 +116,9 @@ internal sealed class SapporoWalker : IDisposable
                 contact[2]=.025f;
                 cycle[2]=3.94f;
             }
-            if(!idle || !walk || !clips[2])
+            if(!stand || !walk || !clips[2])
             {
-                Debug.LogWarning($"[Walk] Incomplete local motion set idle={!!idle} walk={!!walk} jog={!!clips[2]}");
+                Debug.LogWarning($"[Walk] Incomplete local motion set stand={!!stand} walk={!!walk} jog={!!clips[2]}");
                 return;
             }
             spine=model.GetHumanBones().Find(b=>b.name=="Spine");
@@ -119,7 +128,10 @@ internal sealed class SapporoWalker : IDisposable
             animator.cullingMode=AnimatorCullingMode.AlwaysAnimate;
             graph=PlayableGraph.Create("Sapporo locomotion");
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-            int count=RunningType==0?3:5;
+            // The optional personal pose never participates in gait interpolation.
+            gaitCount=RunningType==0?3:5;
+            int count=gaitCount;
+            if(personal && personal!=stand) clips[count++]=personal;
             mixer=AnimationMixerPlayable.Create(graph,count);
             for(int i=0;i<count;i++)
             {
@@ -136,7 +148,27 @@ internal sealed class SapporoWalker : IDisposable
 
     internal void ResetStride()
     {
-        gait=phase=idleTime=0;
+        gait=phase=recovery=idleTime=stillTime=personalTime=personalBlend=0;
+    }
+
+    void BlendIdle(float dt)
+    {
+        idleTime=Mathf.Repeat(idleTime+dt,lengths[0]);
+        inputs[0].SetTime(idleTime);
+        float idle=Mathf.Clamp01(1-gait);
+        if(mixer.GetInputCount()>gaitCount)
+        {
+            // Let the coast finish. A new step cancels the wait even during the fade.
+            stillTime=gait==0 ? Mathf.Min(StandSeconds,stillTime+dt) : 0;
+            bool settled=stillTime>=StandSeconds;
+            personalBlend=Mathf.MoveTowards(personalBlend,settled?1:0,dt/(settled?SettleSeconds:LeaveSeconds));
+            personalTime=personalBlend>0 ? Mathf.Repeat(personalTime+dt,lengths[gaitCount]) : 0;
+            inputs[gaitCount].SetTime(personalTime);
+            float weight=idle*Mathf.SmoothStep(0,1,personalBlend);
+            mixer.SetInputWeight(gaitCount,weight);
+            idle-=weight;
+        }
+        mixer.SetInputWeight(0,idle);
     }
 
     internal float GaitAt(float speed)
@@ -147,25 +179,28 @@ internal sealed class SapporoWalker : IDisposable
         return 3+Mathf.InverseLerp(Profile.Run,Profile.Sprint,speed);
     }
 
-    internal void Pose(Vector3 feet,float heading,float distance,float speed,float dt,float bank,float lean)
+    internal void Pose(Vector3 feet,float heading,float distance,float speed,float dt,float bank,float lean,bool coasting)
     {
         bool teleport=(Model.transform.position-feet).sqrMagnitude>4;
         var rotation=Quaternion.Euler(0,heading,-bank);
         Model.transform.SetPositionAndRotation(feet,rotation);
         if(Animated)
         {
-            int count=mixer.GetInputCount();
-            float desired=Mathf.Min(count-1,GaitAt(speed));
+            float desired=Mathf.Min(gaitCount-1,GaitAt(speed));
+            // Come out of the sprint tuck and shorten the first strides while
+            // still moving quickly. Use the same contact phase through a restart.
+            recovery=Mathf.MoveTowards(recovery,coasting?1:0,dt*(coasting?2.5f:4f));
+            float lift=recovery*Mathf.InverseLerp(Jog,Profile.Run,speed);
+            desired-=.25f*lift;
+            lean-=3f*lift;
             // Speed already ramps up/down. Only limit abrupt changes on
             // impacts, so the legs settle rather than freeze in midair.
             gait=Mathf.MoveTowards(gait,desired,dt*(speed<.05f?18:10));
-            idleTime=Mathf.Repeat(idleTime+dt,lengths[0]);
-            int lower=Mathf.Clamp((int)gait,1,count-2);
+            BlendIdle(dt);
+            int lower=Mathf.Clamp((int)gait,1,gaitCount-2);
             float metres=Mathf.Lerp(cycle[lower],cycle[lower+1],gait-lower)*Mathf.Max(.75f,Model.BodyScale)/.983f;
             phase=gait==0?0:Mathf.Repeat(phase+distance/metres,1);
-            inputs[0].SetTime(idleTime);
-            mixer.SetInputWeight(0,Mathf.Clamp01(1-gait));
-            for(int i=1;i<count;i++)
+            for(int i=1;i<gaitCount;i++)
             {
                 inputs[i].SetTime(Mathf.Repeat(phase+contact[i],1)*lengths[i]);
                 mixer.SetInputWeight(i,Mathf.Max(0,1-Mathf.Abs(i-gait)));
@@ -174,6 +209,7 @@ internal sealed class SapporoWalker : IDisposable
             // Pitch just the animated torso on push-off and braking. Keep
             // the feet at ground level and the look target horizontal.
             if(spine && lean!=0) spine.Rotate(rotation*Vector3.right,lean,Space.World);
+            Model.StandingGazeWeight=Mathf.Clamp01(1-gait);
         }
         Model.transform.SetPositionAndRotation(feet,rotation);
         if(teleport) Model.ResetDynamicBone();
@@ -186,25 +222,49 @@ internal sealed class SapporoWalker : IDisposable
         Model.EnablePhysics=physics && !freeze;
     }
 
+    void RestorePreview()
+    {
+        animator.applyRootMotion=applyMotion;
+        animator.cullingMode=culling;
+        animator.runtimeAnimatorController=preview;
+        animator.enabled=wasEnabled;
+        if(!preview || !animator.isActiveAndEnabled) return;
+
+        // A newly selected runner can enter the track before the preview's
+        // first transition. motion_1 still contains an empty placeholder.
+        // Resume the actual idle directly, leaving custom clips untouched.
+        bool pending=states.Length==0 || states[0].fullPathHash==0 || states[0].IsName("motion_1");
+        var idle=preview==Model.OverrideController ? Model.OverrideController["clip_2"] : null;
+        if(pending && idle && idle.name=="clip_2" && fallbackIdle && UmaViewerUI.Instance &&
+           UmaViewerUI.Instance.ModelSettings && !UmaViewerUI.Instance.ModelSettings.IsTPose)
+        {
+            idle=fallbackIdle;
+            Model.OverrideController["clip_2"]=idle;
+        }
+        bool startIdle=pending && idle && (idle.name.EndsWith("_idle01_loop",StringComparison.Ordinal) ||
+            idle.name.Contains("_homestand"));
+        if(startIdle)
+        {
+            animator.ResetTrigger("next");
+            animator.ResetTrigger("next_s");
+            animator.ResetTrigger("next_e");
+            animator.Play("motion_2",0,0);
+        }
+        for(int i=startIdle?1:0;i<states.Length;i++)
+            if(states[i].fullPathHash!=0) animator.Play(states[i].fullPathHash,i,states[i].normalizedTime);
+        animator.Update(0);
+    }
+
     public void Dispose()
     {
         Freeze(false);
         shadow?.Dispose();
         if(Animated) graph.Destroy();
-        if(animator)
-        {
-            animator.applyRootMotion=applyMotion;
-            animator.cullingMode=culling;
-            animator.runtimeAnimatorController=preview;
-            animator.enabled=wasEnabled;
-            if(preview && wasEnabled)
-                for(int i=0;i<states.Length;i++)
-                    if(states[i].fullPathHash!=0) animator.Play(states[i].fullPathHash,i,states[i].normalizedTime);
-        }
         if(Model)
         {
             Model.transform.SetPositionAndRotation(savedPosition,savedRotation);
             Model.SetForwardGaze(false);
+            if(animator) RestorePreview();
             Model.ResetDynamicBone();
         }
     }

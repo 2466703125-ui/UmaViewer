@@ -47,6 +47,7 @@ public partial class UmaContainerCharacter : UmaContainer
     public float EyeHeight;
     public bool EnableEyeTracking = true;
     private bool forwardGaze;
+    internal float StandingGazeWeight { private get; set; }
     private Vector3 previewTarget;
     private Vector4? previewEyes;
 
@@ -999,6 +1000,7 @@ public partial class UmaContainerCharacter : UmaContainer
         {
             IK.solvers.lookAt.OnPreUpdate -= AimForward;
             IK.solvers.lookAt.OnPostUpdate -= AlignEyes;
+            StandingGazeWeight = 0f;
             IK.enabled = EnableEyeTracking && !isAnimatorControl;
             TrackTarget.localPosition = previewTarget;
             if (face && previewEyes is Vector4 eyes)
@@ -1017,6 +1019,14 @@ public partial class UmaContainerCharacter : UmaContainer
 
     private void AlignEyes()
     {
+        // Level the standing pose after the look-at solver has rotated the
+        // spine and neck. Leave a little breathing motion in the idle loop.
+        if (StandingGazeWeight > 0f)
+        {
+            var head = HeadBone.transform;
+            head.rotation = Quaternion.Slerp(head.rotation, transform.rotation, 0.95f * StandingGazeWeight);
+            AimForward();
+        }
         if (previewEyes.HasValue && FaceDrivenKeyTarget)
             FaceDrivenKeyTarget.SetEyeTrack(FaceDrivenKeyTarget.GetEyeTrackRotation(TrackTarget.position));
     }
