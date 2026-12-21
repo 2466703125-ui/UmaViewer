@@ -14,17 +14,20 @@ internal sealed class SapporoSpeedometer : IDisposable
     static readonly string[] Shapes={"Dial","Bar","Digits","Off"}, ShapesZh={"圆弧表","横条表","数字表","关闭"};
     static readonly string[] Sides={"Right","Centre","Left"}, SidesZh={"右下","底部居中","左下"};
     static readonly string[] Gaits={"IDLE","WALK","JOG","RUN","SPRINT"}, GaitsZh={"静止","步行","慢跑","赛跑","冲刺"};
+    static readonly string[] Gears={"GEAR 1","GEAR 2","GEAR 3","GEAR 4"}, GearsZh={"1 挡","2 挡","3 挡","4 挡"};
     static readonly Color32 Ink=new Color32(76,50,77,255), Plum=new Color32(109,83,126,255);
     static readonly Color32[] Ribbons={
         new Color32(145,126,177,255),new Color32(49,170,223,255),new Color32(20,189,136,255),
         new Color32(116,195,0,255),new Color32(255,129,19,255)
     };
+    static readonly Color32[] GearColors={Ribbons[3],new Color32(186,190,0,255),new Color32(255,171,12,255),Ribbons[4]};
     internal Face Style {get;private set;}
     internal Corner Position {get;private set;}
     internal string StyleName=>(UiLocale.Chinese?ShapesZh:Shapes)[(int)Style];
     internal string SideName=>(UiLocale.Chinese?SidesZh:Sides)[(int)Position];
     internal bool Visible=>canvas && canvas.isActiveAndEnabled;
     internal int Tenths {get;private set;}=-1;
+    internal int Gear {get;private set;}
     readonly bool testing;
     readonly Sprite panel;
     Canvas canvas;
@@ -228,7 +231,7 @@ internal sealed class SapporoSpeedometer : IDisposable
         if(Visible) canvas.enabled=false;
     }
 
-    internal void Show(float metresPerSecond,Camera capture=null)
+    internal void Show(float metresPerSecond,int gear,Camera capture=null)
     {
         var ui=UmaViewerUI.Instance;
         if(Style==Face.Off || !ui || !ui.canvasScaler || !ui.canvasScaler.isActiveAndEnabled)
@@ -239,17 +242,20 @@ internal sealed class SapporoSpeedometer : IDisposable
         if(built!=Style) Layout();
         Arrange(ui);
         int value=Mathf.RoundToInt(metresPerSecond*3.6f*10);
-        if(Tenths==value && chinese==UiLocale.Chinese) return;
+        if(Tenths==value && Gear==gear && chinese==UiLocale.Chinese) return;
         Tenths=value;
         chinese=UiLocale.Chinese;
         speed.text=(value/10)+(built==Face.Number?"<size=24>.":"<size=29>.")+(value%10)+"</size>";
         float t=Mathf.Clamp01(value/(Range*10));
         int gait=value==0?0:value<130?1:value<330?2:value<555?3:4;
-        state.text=(chinese?GaitsZh:Gaits)[gait];
-        if(gait!=lastGait)
+        // Show the selection immediately, even while the measured speed is
+        // catching up or the runner is standing still.
+        state.text=gear>0?(chinese?GearsZh:Gears)[gear-1]:(chinese?GaitsZh:Gaits)[gait];
+        if(gait!=lastGait || Gear!=gear)
         {
+            Gear=gear;
             lastGait=gait;
-            Color color=Ribbons[gait];
+            Color color=gear>0?GearColors[gear-1]:Ribbons[gait];
             ribbon.color=color;
             lettering.effectColor=Color.Lerp(color,Ink,.46f);
         }

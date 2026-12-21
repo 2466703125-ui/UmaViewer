@@ -22,6 +22,7 @@ public sealed partial class CourseScene
         {
             ToggleWalk();
             if(!walking) { Application.Quit(3); yield break; }
+            pace.Shift(walkSpeed);
         }
         int flag=Array.IndexOf(args,"-measure-quality");
         if(flag+1>=args.Length || !int.TryParse(args[flag+1],out int duration)) duration=12;
@@ -33,7 +34,7 @@ public sealed partial class CourseScene
         while(Time.time<ready && Time.realtimeSinceStartup<deadline)
         {
             yield return null;
-            if(walk) MoveWalk(Vector2.zero,false,Time.deltaTime);
+            if(walk) MoveWalk(Vector2.zero,Time.deltaTime);
             Place();
         }
         if(rain && (Shader.GetGlobalVector("_SapporoWeather").y!=1 || Shader.GetGlobalVector("_SapporoTime").y!=1))
@@ -59,7 +60,7 @@ public sealed partial class CourseScene
             {
                 float t=(float)(now-start)*Mathf.PI*2/duration;
                 yaw=initial.yaw+22*Mathf.Sin(t);
-                MoveWalk(Vector2.up,true,Mathf.Min(.09f,Time.deltaTime));
+                MoveWalk(Vector2.up,Mathf.Min(.09f,Time.deltaTime));
             }
             else if(tour)
             {

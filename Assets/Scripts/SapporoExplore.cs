@@ -19,9 +19,10 @@ public sealed partial class CourseScene
     SapporoWalker walker;
     SapporoSpeedometer speedometer;
     bool captureSpeedometer;
-    bool walking,walkerPlaced,racing;
-    bool walkCursorFree,shiftPending,jogging,sprinting;
-    bool FastPace=>racing?sprinting:jogging;
+    bool walking,walkerPlaced;
+    bool walkCursorFree,shiftPending;
+    SapporoPace pace;
+    bool racing=>pace.Gear>0;
     internal bool UsesWalkEscape=>walking && (!walkCursorFree || exportPending);
     int walkSpot;
     V feet;
@@ -37,7 +38,7 @@ public sealed partial class CourseScene
     {
         if(!walking || photoArmed || exportPending || (testing && !captureSpeedometer))
             speedometer.Hide();
-        else speedometer.Show(walkSpeed,captureSpeedometer?cam:null);
+        else speedometer.Show(walkSpeed,pace.Gear,captureSpeedometer?cam:null);
     }
 
     IEnumerator BeginWalk(bool startRacing)
@@ -56,7 +57,7 @@ public sealed partial class CourseScene
             PhotoNotice(UiLocale.Chinese?"本地缺少比赛动作，保留探索模式":"Race clips missing. Staying in exploration.",4);
             return;
         }
-        racing=!racing;
+        pace.ToggleMode(walkSpeed);
         shiftPending=false;
         modeExpires=Time.unscaledTime+6;
         panel.Refresh();
@@ -104,8 +105,8 @@ public sealed partial class CourseScene
         walker=new SapporoWalker(model,cam);
         if(racing && !walker.CanRace)
         {
-            racing=false;
-            shiftPending=sprinting=false;
+            pace.ToggleMode(walkSpeed);
+            shiftPending=false;
             panel.Refresh();
             PhotoNotice(UiLocale.Chinese?"本地缺少比赛动作，已返回探索模式":"Race clips missing. Back to exploration.",4);
         }
@@ -148,10 +149,10 @@ public sealed partial class CourseScene
     {
         if(!walking) return;
         walking=false;
-        walkCursorFree=shiftPending=jogging=sprinting=false;
+        walkCursorFree=shiftPending=false;
+        pace=default;
         speedometer.Hide();
         walkerPlaced=false;
-        racing=false;
         if(cam) cam.fieldOfView=walkFov;
         walkSpeed=turnBank=torsoLean=sprintView=0;
         if(exportPending) CancelStill();
@@ -183,11 +184,12 @@ public sealed partial class CourseScene
         feet=landing;
         walkerPlaced=true;
         walkSpeed=turnBank=torsoLean=sprintView=0;
+        pace.Stop();
         walker.ResetStride();
         heading=yaw=point.heading;
         pitch=9;
         radius=walkRadius=4.15f;
-        MoveWalk(Vector2.zero,false,0);
+        MoveWalk(Vector2.zero,0);
         Place();
         modeExpires=Time.unscaledTime+8;
         panel.Refresh();
@@ -216,8 +218,7 @@ public sealed partial class CourseScene
         if(shortcut) shiftPending=false;
         if(!released || !shiftPending) return;
         shiftPending=false;
-        if(racing) sprinting=!sprinting;
-        else jogging=!jogging;
+        pace.Shift(walkSpeed);
         modeExpires=Time.unscaledTime+2;
     }
 
@@ -256,15 +257,15 @@ public sealed partial class CourseScene
             WalkShift(pressed,released,shortcut);
         }
         var axes=look?new Vector2(Axis(KeyCode.D,KeyCode.A),Axis(KeyCode.W,KeyCode.S)):Vector2.zero;
-        MoveWalk(axes,FastPace,Mathf.Min(Time.deltaTime,.09f));
+        MoveWalk(axes,Mathf.Min(Time.deltaTime,.09f));
     }
 
-    void MoveWalk(Vector2 axes,bool fastPace,float dt)
+    void MoveWalk(Vector2 axes,float dt)
     {
         var input=Quaternion.Euler(0,yaw,0)*V.ClampMagnitude(new V(axes.x,0,axes.y),1);
-        float target=racing?(fastPace?SapporoWalker.Sprint:SapporoWalker.Run):(fastPace?SapporoWalker.Jog:SapporoWalker.Walk);
-        float desired=target*input.magnitude;
-        float bearing=desired>0?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:heading;
+        float amount=input.magnitude;
+        float bearing=amount>0?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:heading;
+        if(amount==0 && dt>0) pace.Stop();
         float distance=0;
         int steps=Mathf.Max(1,Mathf.CeilToInt(dt*60));
         float step=dt/steps;
@@ -279,16 +280,19 @@ public sealed partial class CourseScene
             float limit=Mathf.Lerp(680,Mathf.Rad2Deg*19f/Mathf.Max(1,before),fast);
             float turn=Mathf.Clamp(angle,-limit*step,limit*step);
             heading+=turn;
+            float desired=amount>0?pace.Step(before,step)*amount:0;
             float goal=desired*Mathf.InverseLerp(115,25,Mathf.Abs(angle-turn));
             float rate=goal<before?(desired==0?31:22):(before>=SapporoWalker.Run?8:13);
-            float pace=Mathf.MoveTowards(before,goal,rate*step);
-            V next=surface.Move(feet,Quaternion.Euler(0,heading,0)*V.forward*(pace*step));
+            float requested=Mathf.MoveTowards(before,goal,rate*step);
+            V next=surface.Move(feet,Quaternion.Euler(0,heading,0)*V.forward*(requested*step));
             V displacement=next-feet;
             displacement.y=0;
             float travel=displacement.magnitude;
             distance+=travel;
             feet=next;
             walkSpeed=travel/step;
+            // Pushing into a barrier must not charge up a stationary sprint.
+            if(requested>.03f && walkSpeed<.01f) pace.Stop();
             float lateral=walkSpeed*turn*Mathf.Deg2Rad/step;
             float bank=Mathf.Clamp(lateral*.72f,-14,14)*Mathf.InverseLerp(3,10,walkSpeed);
             turnBank=Mathf.Lerp(turnBank,bank,1-Mathf.Exp(-step*11));
