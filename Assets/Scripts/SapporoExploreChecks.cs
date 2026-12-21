@@ -118,6 +118,124 @@ public sealed partial class CourseScene
         Application.Quit(failed==0 && tested>0?0:3);
     }
 
+    // Run the same look -> mouse -> locomotion sequence as NavigateWalk.
+    void CheckWalkFollow(int fps,System.Action<bool,string> expect)
+    {
+        float dt=1f/fps;
+        void Frame(Vector2 keys,float dx=0,float dy=0,bool held=false,float scroll=0)
+        {
+            UpdateWalkLook(held,keys,dt);
+            OrbitWalk(new Vector2(dx,dy),scroll);
+            MoveWalk(keys,dt);
+        }
+        void Run(Vector2 keys,float seconds)
+        {
+            for(int n=0;n<Mathf.RoundToInt(seconds*fps);n++) Frame(keys);
+        }
+        var w=Vector2.up;
+        var right=w+Vector2.right;
+        // Check actual displacement, including the first frame after releasing
+        // the steering key. A camera that merely looks right can mask a swerve.
+        foreach(float side in new[]{-1f,1f})
+        {
+            Travel(0);
+            Run(w,7);
+            float entry=heading;
+            Run(new Vector2(side,1),1);
+            float exit=heading,turn=side*Mathf.DeltaAngle(entry,exit);
+            float lag=side*Mathf.DeltaAngle(yaw,exit);
+            var atExit=feet;
+            Run(w,.6f);
+            Place();
+            var line=Quaternion.Euler(0,exit,0)*V.forward;
+            float error=Mathf.Abs(Mathf.DeltaAngle(exit,cam.transform.eulerAngles.y));
+            expect(walkFollowing && pace.Gear==4 && turn>18 && turn<29 && lag>0 && lag<4.5f &&
+                Mathf.Abs(Mathf.DeltaAngle(exit,heading))<.01f && error<.05f &&
+                V.Dot((feet-atExit).normalized,line)>.9999f && walkSpeed>17,
+                $"follow bend {fps}fps side={side} turn={turn:F2} lag={lag:F2} exit={exit:F2} heading={heading:F2} cameraError={error:F3}");
+            Frame(w,side*3);
+            Run(w,.6f);
+            expect(!walkFollowing && side*Mathf.DeltaAngle(exit,heading)>3,
+                $"mouse takes over after follow {fps}fps side={side}");
+        }
+
+        // A jog fits a half-turn between the two turf rails. The unwrapped
+        // heading crosses -180 while the camera must keep turning left.
+        Travel(0);
+        ToggleRace();
+        Run(w,2.5f);
+        float start=heading;
+        bool smooth=true;
+        for(int i=0;i<Mathf.RoundToInt(2.3f*fps);i++)
+        {
+            float last=yaw;
+            Frame(w+Vector2.left);
+            float change=Mathf.DeltaAngle(last,yaw);
+            smooth&=change<=.001f && change>=-90f*dt;
+        }
+        float finish=heading;
+        Run(w,.65f);
+        expect(smooth && start-finish>170 && start-finish<195 && heading==finish &&
+            Mathf.Abs(Mathf.DeltaAngle(yaw,finish))<.05f && Mathf.Abs(walkSpeed-SapporoWalker.Jog)<.015f,
+            $"follow half-turn {fps}fps angle={start-finish:F2} exit={finish:F2} heading={heading:F2} yaw={yaw:F2}");
+
+        WalkShift(true,false,false);
+        WalkShift(false,true,false);
+        Travel(0);
+        Run(w,1.4f);
+        Frame(w,0,-1);
+        float savedPitch=pitch,savedYaw=yaw;
+        Run(w,1.6f);
+        Run(right,.25f);
+        expect(!walkFollowing && yaw==savedYaw && Mathf.DeltaAngle(savedYaw,heading)>20,
+            $"mouse restarts follow delay {fps}fps");
+        Run(right,.8f);
+        Frame(right,scroll:1);
+        float bearing=heading,zoom=walkRadius;
+        Run(w,.7f);
+        expect(walkFollowing && Mathf.DeltaAngle(savedYaw,bearing)>90 && heading==bearing &&
+            Mathf.Abs(Mathf.DeltaAngle(yaw,bearing))<.05f && pitch==savedPitch && zoom<4.15f && walkRadius==zoom,
+            $"continuous walk turn and zoom {fps}fps turn={Mathf.DeltaAngle(savedYaw,bearing):F2}");
+        Run(Vector2.left,1.6f);
+        float singleTurn=Mathf.DeltaAngle(bearing,heading);
+        Frame(Vector2.left,0,1);
+        Run(Vector2.left,2.2f);
+        expect(walkFollowing && Mathf.Abs(Mathf.DeltaAngle(bearing,heading)+90)<.05f,
+            $"mouse handover with held A {fps}fps");
+        Run(w,.5f);
+        expect(Mathf.Abs(singleTurn+90)<.05f && Mathf.Abs(Mathf.DeltaAngle(heading,yaw))<.1f,
+            $"held A turns once {fps}fps angle={singleTurn:F2}");
+        bearing=heading;
+        Run(Vector2.down,1.8f);
+        Run(w,.5f);
+        expect(walkFollowing && Mathf.Abs(Mathf.DeltaAngle(bearing+180,heading))<.05f &&
+            Mathf.Abs(Mathf.DeltaAngle(heading,yaw))<.05f,$"held S turns once {fps}fps");
+        Frame(w,45,0,true);
+        float locked=yaw+lookOffset.x;
+        for(int i=0;i<3*fps;i++) Frame(w,held:true);
+        expect(!walkFollowing && Mathf.Abs(Mathf.DeltaAngle(locked,yaw+lookOffset.x))<.05f,
+            $"C blocks automatic follow {fps}fps");
+        Run(w,2.2f);
+        Run(right,.2f);
+        bearing=heading;
+        Frame(w,0,1);
+        Run(w,.5f);
+        expect(!walkFollowing && Mathf.Abs(Mathf.DeltaAngle(heading,bearing))<.01f,
+            $"pitch takeover preserves exit direction {fps}fps");
+        Run(w,2);
+        ReleaseWalkPointer();
+        expect(!walkFollowing && walkMouseIdle==0 && followVelocity==0,
+            $"pointer release clears follow {fps}fps");
+        UpdateWalkCapture(false,false,true);
+        Travel(0);
+        Frame(Vector2.zero,40);
+        float view=yaw;
+        Run(Vector2.zero,3);
+        expect(!walkFollowing && yaw==view && heading!=view,$"no follow at rest {fps}fps");
+        Run(w,.6f);
+        expect(Mathf.Abs(Mathf.DeltaAngle(view,heading))<.05f,$"stationary orbit sets next start {fps}fps");
+    }
+
     IEnumerator CheckExplore()
     {
         QualitySettings.vSyncCount=0;
@@ -822,8 +940,7 @@ public sealed partial class CourseScene
             MoveWalk(Vector2.up,1f/fps);
             Expect(Mathf.DeltaAngle(lastTurn,tapped)>.5f && Mathf.Abs(Mathf.DeltaAngle(tapped,yaw))<.02f &&
                 Mathf.Abs(Mathf.DeltaAngle(tapped,heading))<.02f,$"C and D released together {fps}fps");
-            ToggleRace();
-            TapShift();
+            CheckWalkFollow(fps,Expect);
             yield return null;
         }
         Travel(0);

@@ -6,7 +6,7 @@
 
 - 本机工作目录为 `D:\Projects\赛马娘`。下文的 `..` 均以其中的 `Viewer` 为起点。只有 `Viewer` 是本项目的 Unity 工程与 Git 仓库。换机器时可按相同层级放置播放器和测试数据。
 - 开发分支为 `codex/sapporo-natural-dxr`，本机跟踪 `personal/codex/sapporo-natural-dxr`。目标仓库为 [2466703125-ui/UmaViewer](https://github.com/2466703125-ui/UmaViewer)。新克隆的远端名可能不同，推送前先核对 URL。本机 `origin` 指向上游。
-- 场景选角和姿势修正基线为 `5f5b6f2`。[本次操控提交](https://github.com/2466703125-ui/UmaViewer/commit/6c3b982fcb8bbe9d8067adcdf81cd3f22c652717) 为 `6c3b982`，包含随速度变化的转向阻尼、非线性减速和收步期间的鼠标控制。下面的命令可核对接手时的实际版本。
+- 场景选角和姿势修正基线为 `5f5b6f2`。[操控基线](https://github.com/2466703125-ui/UmaViewer/commit/6c3b982fcb8bbe9d8067adcdf81cd3f22c652717) 为 `6c3b982`，包含随速度变化的转向阻尼、非线性减速和收步期间的鼠标控制。札幌镜头跟随功能在 `8bae8cf` 之后开发。下面的命令可核对接手时的实际版本。
 
 ```powershell
 Set-Location -LiteralPath 'D:\Projects\赛马娘\Viewer'
@@ -45,11 +45,19 @@ git ls-remote --exit-code --heads personal refs/heads/codex/sapporo-natural-dxr
 
 1. **选角和站姿**　在札幌写实全景中打开“角色”，选择普通角色的服装进入赛道。换人、换装、换头保留位置和挡位。`V` 返回赛场自由镜头，“单独观赏”退出赛道并恢复观赏动作。停稳后先面向身体前方自然站立约 3 秒，再用约 0.6 秒过渡到角色待机。缺少比赛动作时尝试通用动作，仍缺失则保留探索。
 2. **起步和换挡**　`WASD` 相对镜头移动。点按 `Shift` 切换步行和慢跑（1.10 / 5.70 m/s），起步约 0.5 / 1.2 秒。`R` 进出赛跑约 2 秒，每次进入从一挡起。赛跑时点按 `Shift` 循环 1 → 2 → 3 → 4 → 1。升挡各约 1.5 秒，四回一约 1.8 秒。`Gear` 表示所选挡，`stage` 表示当前加速段，连续点按可排队。
-3. **过弯**　`ForwardSteering` 处理 W 加 A/D 的渐进转向、回正和反打。`StepWalkMouse` 随实际速度将水平输入系数从 2.4 降至 1.15，阻尼时间从 30 增至 95 毫秒。慢跑及以上按 `8.4 / 当前速度` 限制角速度（弧度/秒，速度用 m/s）。鼠标和按键共用该限制。俯仰、滚轮和 C 环视独立。
+3. **过弯**　`ForwardSteering` 处理 W 加 A/D 的渐进转向和反打。手动控制时松开 A/D 平滑回到镜头方向，自动跟随时沿实际出弯方向直跑。`StepWalkMouse` 随实际速度将水平输入系数从 2.4 降至 1.15，阻尼时间从 30 增至 95 毫秒。慢跑及以上按 `8.4 / 当前速度` 限制角速度（弧度/秒，速度用 m/s）。鼠标和按键共用该限制。
 4. **看向别处**　按住 `C` 时鼠标只环视，W 加 A/D 仍能拐弯。保持 W、松开 A/D 后沿新方向跑。松开 C 后镜头约 0.32 秒回到角色后方。按住 `Alt` 操作界面或 `Esc` 释放指针时会快速停下。失焦时清除缓存的转向和按键状态。
 5. **松键收步**　松开最后一个移动键，沿退出时的实际朝向减速。仍有位移时鼠标可以修正路线，停稳后只转镜头。收步中重按 W 从余速续跑，挡位保留。碰撞损失的速度不能在松键期间自行恢复。
 
 在 `Coast` 中，令 `x = max(0, 松键时速度 − 2.6)`，第一段用时为 `x × (0.19 + 0.0002 × x²)` 秒。中段减速最明显，降至 2.6 m/s 后再用约 1.3 秒收步。低于该速度直接进入缩短的收步段。以上均为操控调校值。
+
+### 第三人称镜头跟随
+
+在 [SapporoExplore.cs](Assets/Scripts/SapporoExplore.cs) 中，`UpdateWalkLook` 累计鼠标静止时间，`OrbitWalk` 遇到水平或竖直输入立即交还控制。约 2 秒无输入（`WalkFollowDelay`）且角色在移动时，`MoveWalk` 用 `SmoothDampAngle` 让水平镜头朝向 `yaw` 追随身体朝向 `heading`，阻尼时间 0.12 秒。俯仰和滚轮距离保持独立。C 环视、界面接管、失焦和传送会取消跟随。
+
+跟随时 W 加 A/D 每步在当前朝向上累加转角，放开 A/D 就停止累加。单按方向键或后退时，`followBearing` 固定参考方向，防止相机转动带着角色不断打圈。鼠标在转弯中接管时保留已转过的方向。修改时应按实际输入顺序运行 `CheckWalkFollow`，同时核对角色朝向、位移和最终相机角度。
+
+调研了 Unity 的 [Cinemachine 回正逻辑](https://github.com/Unity-Technologies/com.unity.cinemachine/blob/main/com.unity.cinemachine/Runtime/Core/InputAxis.cs)、[版本要求](https://github.com/Unity-Technologies/com.unity.cinemachine/blob/main/com.unity.cinemachine/Documentation~/InstallationAndUpgrade.md) 和 [Unity Companion Cinemachine Code License](https://github.com/Unity-Technologies/com.unity.cinemachine/blob/main/com.unity.cinemachine/license.txt)。该包支持 Unity 2022.3 和 URP。本工程已有相机避障、自由环视、摄影及赛道机位管理，沿用现有控制器与 Unity 内置的角度阻尼，无新增包或第三方源码。
 
 ### 角色数据怎样维护
 
@@ -118,7 +126,9 @@ foreach ($server in 'jp','tw') {
 
 ### 3. 最近一次验证基准
 
-2026-12-21 的独立播放器日志放在 `..\Course-Test\RaceProfiles\coast-steer-1-*.log`。日服 DX12 速度与站姿分别通过 351 和 81 项，台服 DX11 分别通过 349 和 81 项，四份结果均为 `failed=0`。下表取日服特别周草地直道、60 FPS 时间步长的独立测试。最后一列为持续约 0.1 秒、总输入 6 单位的鼠标修正测试，与不转向的停车测试分开采样。
+2026-12-21 的镜头跟随测试日志放在 `..\Course-Test\RaceProfiles\follow-2-*.log`。日服 DX12 探索与站姿分别通过 396 和 81 项，台服 DX11 分别通过 394 和 81 项，四份结果均为 `failed=0`。用 60 FPS 时间步长在直道模拟第四挡 W+A/D 一秒，身体转过 24.55°，镜头滞后 3.07°。只保留 W 再跑 0.6 秒，身体方向不变，镜头误差约 0.001°。慢跑连续转过 188.68°，镜头通过 ±180° 边界时转向连续。
+
+下表取日服特别周草地直道、60 FPS 时间步长的独立测试。最后一列为持续约 0.1 秒、总输入 6 单位的鼠标修正测试，与不转向的停车测试分开采样。
 
 | 松键前状态 | 速度（km/h） | 到停稳（秒） | 前进距离（米） | 同量鼠标输入最终转角 |
 | --- | ---: | ---: | ---: | ---: |
@@ -128,13 +138,13 @@ foreach ($server in 'jp','tw') {
 
 本机另用 `..\Course-Test\RaceProfiles\CheckHandling.exe` 从 `Viewer` 目录加载 `Model-Test` 的程序集，覆盖 149 组独立速度和 1 组默认值、四挡、三种时间步长、四个续跑时机，共 7,200 组通过。该辅助程序未纳入仓库。全新克隆可用上面的 Unity 回归入口。
 
-本次核对的 `Model-Test`、`Player-QA` 和 `Sapporo-Natural` 中，`UmaViewer_Data\Managed\umamusume.dll` 的 SHA-256 均为 `8394EBB99C1277ECDBC49D3C626EE222F9F2AF02427F0B3E38DE185E2BA37292`。此值用于辨认本次本机产物，重新构建后需重新记录。
+本次核对的 `Model-Test`、`Player-QA` 和 `Sapporo-Natural` 中，`UmaViewer_Data\Managed\umamusume.dll` 的 SHA-256 均为 `D029BD0F72E9BA28DF3FAECF934A5FA7C966CE9927F00E5A5A445CFB733B6AB3`。此值用于辨认本次本机产物，重新构建后需重新记录。
 
 ## 部署、回退和提交
 
 1. **部署前**　关闭目标目录的播放器，核对测试通过的副本和目标路径。记录文件清单及 SHA-256，备份将被替换的文件，保留本机 `Config.json`、`ResourceProfiles.json`、`Poses`、`Views` 和 `Screenshots`。只更新本轮验证过的程序、依赖和说明，避免把 QA 的配置和截图带入预览版。
 2. **部署后**　重新比较目标文件和测试副本。用 `-sapporo-natural` 看全景，`-sapporo-explore` 看步行与慢跑，`-sapporo-race` 看赛跑。维护本机指南时同步 [自由探索页](Tools/sapporo_explore.html) 和中文 README 的探索段落，核对 `..\札幌赛场-自由探索.html` 与播放器 `Notices\Daylight.md` 的相对链接。
-3. **回退**　本次增量备份位于 `..\Course-Test\Sapporo-Natural-before-coast-steer-20261221`。`manifest.csv` 的 `after` 与现用预览 201 个文件一致，`before` 与备份中的 8 个变更文件一致。回退这一次部署时，先确认目标仍对应 `after`，再按 `changed=True` 原相对路径还原，最后核对 `before`。该备份仅覆盖本轮变化，不能独立启动。配置和目录外的指南另存，按需单独恢复。
+3. **回退**　本次增量备份位于 `..\Course-Test\Sapporo-Natural-before-follow-20261221`。`manifest.csv` 的 `after` 与现用预览 201 个文件一致，`before` 与备份中的 8 个变更文件一致。回退这一次部署时，先确认目标仍对应 `after`，再按 `changed=True` 原相对路径还原，最后核对 `before`。该备份仅覆盖本轮变化，不能独立启动。配置和目录外的指南另存，按需单独恢复。
 4. **提交**　先检查 `git status` 和 `git diff`，按文件暂存，再看 `git diff --cached --stat` 和 `git diff --cached --check`。本机编辑器可能改写管线资产、图集、包锁、版本号和 Unity 服务配置，逐项确认与功能的关系。推送已有分支后比对 `git rev-parse HEAD` 与 `git ls-remote` 的提交号。
 5. **分发**　Git 保存源码、必要资源、工具、许可和文档。构建产物、游戏数据、个人配置、原始比赛数据和测试记录留在仓库外。若需另发 Windows 包，使用 [打包工具](Tools/package_windows.py) 指定播放器目录与新 ZIP 路径，复核包内 `Notices` 和使用说明。
 
