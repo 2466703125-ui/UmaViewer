@@ -248,11 +248,24 @@ public sealed partial class CourseScene
     {
         if(!testing && NaturalPreview) DrawPhotography();
         if(details && statsVisible) meter.Draw(details);
-        if(!details || testing || Time.unscaledTime>=modeExpires) return;
-        if(walking && (photoArmed || exportPending)) return;
+        if(!details || testing) return;
+        bool hint=Time.unscaledTime<modeExpires;
+        if(!hint && !racing) return;
+        if(walking && (photoArmed || exportPending || !UmaViewerUI.Instance ||
+            !UmaViewerUI.Instance.canvasScaler.isActiveAndEnabled)) return;
         if(courseStatus==null) courseStatus=new GUIStyle(GUI.skin.box) {
             font=UiLocale.FontFor(LabelWeight.Medium),fontSize=15,alignment=TextAnchor.MiddleCenter
         };
+        if(racing)
+        {
+            if(sprintView>0 && Event.current.type==EventType.Repaint) DrawAirflow();
+            string mode=UiLocale.Chinese?(sprintView>.5f?"冲刺":"赛跑"):(sprintView>.5f?"Sprint":"Race");
+            string help=hint?(UiLocale.Chinese?"    WASD 跑步    Shift 冲刺    R 探索    V 退出":"    WASD Run    Shift Sprint    R Explore    V Exit"):"";
+            float width=Mathf.Min(Screen.width-16,hint?540:154);
+            GUI.Box(new Rect((Screen.width-width)*.5f,Screen.height-67,width,35),
+                $"{mode}   {walkSpeed*3.6f:F1} km/h{help}",courseStatus);
+            return;
+        }
         string text;
         if(UiLocale.Chinese)
         {
@@ -268,8 +281,8 @@ public sealed partial class CourseScene
         }
         if(NaturalPreview) text+=(UiLocale.Chinese?"     /     F1   画质":"     /     F1   Quality");
         if(walking) text=UiLocale.Chinese?
-            "WASD 移动    Shift 跑步    拖动环视    滚轮远近    B 换地点    V 退出":
-            "WASD Move    Shift Run    Drag Orbit    Scroll Zoom    B Travel    V Exit";
+            "WASD 步行    Shift 短步跑    R 赛跑    拖动环视    B 换地点    V 退出":
+            "WASD Walk    Shift Jog    R Race    Drag Orbit    B Travel    V Exit";
         GUI.Box(new Rect(Screen.width*.5f-274,Screen.height-67,548,35),text,courseStatus);
     }
 }

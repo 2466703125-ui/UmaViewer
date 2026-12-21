@@ -17,16 +17,30 @@ public sealed partial class CourseScene
     (V point,float heading,float angle,float distance) previousView;
     SapporoWalkSurface surface;
     SapporoWalker walker;
-    bool walking,walkerPlaced;
+    bool walking,walkerPlaced,racing;
     int walkSpot;
-    V feet,walkVelocity;
-    float heading,walkRadius;
-    const float WalkPace=1.62f,RunPace=5.7f;
+    V feet;
+    float heading,walkRadius,walkFov,walkSpeed,turnBank,torsoLean,sprintView;
 
-    IEnumerator BeginWalk()
+    IEnumerator BeginWalk(bool startRacing)
     {
         yield return null;
         if(NaturalPreview && !walking) ToggleWalk();
+        if(walking && startRacing && !racing) ToggleRace();
+        Debug.Log($"[Walk] started walking={walking} racing={racing} spot={walkSpot}");
+    }
+
+    void ToggleRace()
+    {
+        if(!walking || walker==null) return;
+        if(!walker.CanRace)
+        {
+            PhotoNotice(UiLocale.Chinese?"本地缺少比赛动作，保留探索模式":"Race clips missing. Staying in exploration.",4);
+            return;
+        }
+        racing=!racing;
+        modeExpires=Time.unscaledTime+6;
+        panel.Refresh();
     }
 
     void OnApplicationQuit()
@@ -68,6 +82,12 @@ public sealed partial class CourseScene
         if(walker!=null && walker.Model==model) return true;
         walker?.Dispose();
         walker=new SapporoWalker(model,cam);
+        if(racing && !walker.CanRace)
+        {
+            racing=false;
+            panel.Refresh();
+            PhotoNotice(UiLocale.Chinese?"本地缺少比赛动作，已返回探索模式":"Race clips missing. Back to exploration.",4);
+        }
         if(!walker.Animated) PhotoNotice(UiLocale.Chinese?"本地缺少动作，沿用预览姿势":"Local motion unavailable. Using preview pose.");
         return true;
     }
@@ -80,6 +100,7 @@ public sealed partial class CourseScene
         ReleaseExposure();
         StopNavigation();
         previousView=(focus,yaw,pitch,radius);
+        walkFov=cam.fieldOfView;
         walking=true;
         try
         {
@@ -107,6 +128,9 @@ public sealed partial class CourseScene
         if(!walking) return;
         walking=false;
         walkerPlaced=false;
+        racing=false;
+        if(cam) cam.fieldOfView=walkFov;
+        walkSpeed=turnBank=torsoLean=sprintView=0;
         if(exportPending) CancelStill();
         ReleaseExposure();
         StopNavigation();
@@ -121,6 +145,7 @@ public sealed partial class CourseScene
     void Travel(int index)
     {
         if(!walking) { walkSpot=index; ToggleWalk(); return; }
+        if(!AttachWalker()) { WalkUnavailable(); return; }
         var point=WalkSpots[index];
         if(!surface.Snap(point.point,out var landing) &&
            !surface.Snap(point.point+V.left*5,out landing))
@@ -135,7 +160,8 @@ public sealed partial class CourseScene
         walkSpot=index;
         feet=landing;
         walkerPlaced=true;
-        walkVelocity=V.zero;
+        walkSpeed=turnBank=torsoLean=sprintView=0;
+        walker.ResetStride();
         heading=yaw=point.heading;
         pitch=9;
         radius=walkRadius=4.15f;
@@ -168,20 +194,73 @@ public sealed partial class CourseScene
             Mathf.Min(Time.deltaTime,.09f));
     }
 
-    void MoveWalk(Vector2 axes,bool running,float dt)
+    void MoveWalk(Vector2 axes,bool shift,float dt)
     {
         var input=Quaternion.Euler(0,yaw,0)*V.ClampMagnitude(new V(axes.x,0,axes.y),1);
-        var target=input*(running?RunPace:WalkPace);
-        walkVelocity=V.MoveTowards(walkVelocity,target,dt*(input==V.zero?30:21));
-        if(input!=V.zero) heading=Mathf.MoveTowardsAngle(heading,Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg,680*dt);
-        V next=surface.Move(feet,walkVelocity*dt);
-        float speed=dt>0 ? V.Distance(feet,next)/dt : 0;
-        feet=next;
-        walker.Pose(feet,heading,speed,photoActive && speed<.001f ? 0 : dt);
-        // Aim slightly above the waist so the whole silhouette remains visible.
-        focus=feet+V.up*(1.07f*walker.Model.BodyScale);
+        float target=racing?(shift?SapporoWalker.Sprint:SapporoWalker.Run):(shift?SapporoWalker.Jog:SapporoWalker.Walk);
+        float desired=target*input.magnitude;
+        float bearing=desired>0?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:heading;
+        float distance=0;
+        int steps=Mathf.Max(1,Mathf.CeilToInt(dt*60));
+        float step=dt/steps;
+        // Integrate in short steps so braking and turn radius survive frame drops.
+        for(int i=0;i<steps && step>0;i++)
+        {
+            float before=walkSpeed;
+            float fast=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,SapporoWalker.Run,before));
+            float angle=Mathf.DeltaAngle(heading,bearing);
+            // Brake before reversing. At full speed lateral acceleration limits
+            // the turn, rather than snapping the body to a new camera bearing.
+            float limit=Mathf.Lerp(680,Mathf.Rad2Deg*19f/Mathf.Max(1,before),fast);
+            float turn=Mathf.Clamp(angle,-limit*step,limit*step);
+            heading+=turn;
+            float goal=desired*Mathf.InverseLerp(115,25,Mathf.Abs(angle-turn));
+            float rate=goal<before?(desired==0?31:22):(before>=SapporoWalker.Run?8:13);
+            float pace=Mathf.MoveTowards(before,goal,rate*step);
+            V next=surface.Move(feet,Quaternion.Euler(0,heading,0)*V.forward*(pace*step));
+            V displacement=next-feet;
+            displacement.y=0;
+            float travel=displacement.magnitude;
+            distance+=travel;
+            feet=next;
+            walkSpeed=travel/step;
+            float lateral=walkSpeed*turn*Mathf.Deg2Rad/step;
+            float bank=Mathf.Clamp(lateral*.72f,-14,14)*Mathf.InverseLerp(3,10,walkSpeed);
+            turnBank=Mathf.Lerp(turnBank,bank,1-Mathf.Exp(-step*11));
+            float push=Mathf.Clamp((walkSpeed-before)/step*.45f,-8,6)*Mathf.InverseLerp(0,4,walkSpeed);
+            torsoLean=Mathf.Lerp(torsoLean,push,1-Mathf.Exp(-step*12));
+            float rush=Mathf.InverseLerp(SapporoWalker.Run,SapporoWalker.Sprint,walkSpeed);
+            sprintView=Mathf.MoveTowards(sprintView,rush,step*2.8f);
+        }
+        walker.Pose(feet,heading,distance,walkSpeed,photoActive && walkSpeed<.001f?0:dt,turnBank,torsoLean);
+        // Keep the user's zoom independent of the temporary sprint pullback.
+        cam.fieldOfView=walkFov+5*sprintView;
+        focus=feet+V.up*((1.07f-.12f*sprintView)*walker.Model.BodyScale);
         V back=Quaternion.Euler(pitch,yaw,0)*V.back;
-        float limit=surface.CameraDistance(focus,back,walkRadius);
-        radius=limit<radius ? limit : Mathf.MoveTowards(radius,limit,dt*8);
+        float clearance=surface.CameraDistance(focus,back,walkRadius+.45f*sprintView);
+        radius=clearance<radius ? clearance : Mathf.MoveTowards(radius,clearance,dt*8);
+    }
+
+    // Project a few short trails into the periphery. They stream sideways
+    // in profile and outwards from behind. Leave photo captures clean.
+    void DrawAirflow()
+    {
+        var motion=cam.transform.InverseTransformDirection(Quaternion.Euler(0,heading,0)*V.forward);
+        var saved=GUI.matrix;
+        var tint=GUI.color;
+        var center=new Vector2(Screen.width,Screen.height)*.5f;
+        for(int i=0;i<12;i++)
+        {
+            float t=Mathf.Repeat(Time.time*2.4f+i*.618f,1);
+            float a=i*2.4f;
+            var edge=new Vector2(Mathf.Cos(a)*center.x,Mathf.Sin(a)*center.y);
+            var direction=(edge*motion.z+new Vector2(-motion.x,motion.y)*center.y).normalized;
+            var p=center+edge*.89f+direction*((t-.5f)*center.y*.38f);
+            GUI.color=new Color(1,1,1,.19f*sprintView*Mathf.Sin(t*Mathf.PI));
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(direction.y,direction.x)*Mathf.Rad2Deg,p);
+            GUI.DrawTexture(new Rect(p.x,p.y,center.y*.095f,Mathf.Max(1,Screen.height/900f)),Texture2D.whiteTexture);
+            GUI.matrix=saved;
+        }
+        GUI.color=tint;
     }
 }

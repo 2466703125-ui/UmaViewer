@@ -79,12 +79,12 @@ public sealed partial class CourseScene : MonoBehaviour
         bool panelTest = args.Contains("-panel-test");
         bool qualityCheck=args.Contains("-quality-check");
         bool photoCheck=args.Contains("-photo-check");
-        bool exploreCheck=args.Contains("-explore-check"), explore=args.Contains("-sapporo-explore");
+        bool exploreCheck=args.Contains("-explore-check"), explore=args.Contains("-sapporo-explore") || args.Contains("-sapporo-race");
         testing = args.Contains("-course-test") || panelTest || qualityCheck || photoCheck || exploreCheck || args.Contains("-measure-quality");
         gates = JsonUtility.FromJson<GateList>(Resources.Load<TextAsset>("CourseGates").text).items;
         panel = new CoursePanel(this);
         UmaAssetManager.OnLoadedBundleClear += ExitCourse;
-        if (testing) Debug.unityLogger.logEnabled = true;
+        if (testing || (explore && args.Contains("-explore-log"))) Debug.unityLogger.logEnabled = true;
         int index = Array.IndexOf(args,"-course");
         if (panelTest || index >= 0) panel.Show();
         int liveTest = Array.IndexOf(args, "-live-test");
@@ -113,7 +113,7 @@ public sealed partial class CourseScene : MonoBehaviour
                     if(natural) WeatherView(0);
                     else SummerView(0);
                     if(exploreCheck) StartCoroutine(CheckExplore());
-                    else if(explore) StartCoroutine(BeginWalk());
+                    else if(explore) StartCoroutine(BeginWalk(args.Contains("-sapporo-race")));
                     else if(photoCheck) StartCoroutine(CheckPhotos(args));
                     else if(qualityCheck) StartCoroutine(CheckQuality());
                     else if(testing && args.Contains("-measure-quality")) StartCoroutine(MeasureQuality(args));
@@ -488,6 +488,7 @@ public sealed partial class CourseScene : MonoBehaviour
             if(NaturalPreview)
             {
                 if(Input.GetKeyDown(KeyCode.V)) ToggleWalk();
+                if(walking && Input.GetKeyDown(KeyCode.R)) ToggleRace();
                 if(walking && Input.GetKeyDown(KeyCode.B)) Travel((walkSpot+1)%WalkSpots.Length);
                 if(Input.GetKeyDown(KeyCode.G)) SetWind((windMode+1)%3);
                 if(Input.GetKeyDown(KeyCode.P)) TogglePhoto();

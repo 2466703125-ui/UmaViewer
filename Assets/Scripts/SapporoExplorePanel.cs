@@ -28,9 +28,15 @@ public sealed partial class CourseScene
             Button("Road",zh?"查看环路":"Ring road",14,371,148,39,scene.RoadView,pale,18);
             Button("PauseWorld",scene.pauseWorld?(zh?"恢复环境":"Resume"):(zh?"暂停环境":"Pause world"),170,371,148,39,
                 ()=>{scene.pauseWorld=!scene.pauseWorld;scene.Place();Refresh();},scene.pauseWorld?chosen:pale,18);
-            Label(zh?"WASD 移动    ·    Shift 跑步":"WASD move    ·    Shift run",17,420,300,31,17,ink,true);
-            Label(zh?"拖动环视    ·    滚轮调节远近":"Drag to orbit    ·    Scroll to zoom",17,452,300,31,17,ink,true);
-            Label(zh?"可在角色页切换普通模型和服装":"Change outfit in Characters",17,484,300,31,16,muted,true);
+            bool race=scene.racing;
+            Button("Race",race?(zh?"切回探索模式    R":"Switch to explore    R"):(zh?"开启赛跑模式    R":"Switch to racing    R"),
+                14,418,304,38,()=>{
+                    if(!scene.walking) scene.ToggleWalk();
+                    if(scene.walking) scene.ToggleRace();
+                },race?chosen:pale,18);
+            Label(race?(zh?"WASD 跑步   ·   Shift 冲刺":"WASD run    ·    Shift sprint"):
+                (zh?"WASD 步行   ·   Shift 短步跑":"WASD walk    ·    Shift jog"),17,458,300,29,17,ink,true);
+            Label(zh?"拖动环视    ·    滚轮调节远近":"Drag to orbit    ·    Scroll to zoom",17,487,300,28,16,muted,true);
         }
     }
 }
