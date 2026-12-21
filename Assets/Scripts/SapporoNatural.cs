@@ -250,20 +250,25 @@ public sealed partial class CourseScene
         if(details && statsVisible) meter.Draw(details);
         if(!details || testing) return;
         bool hint=Time.unscaledTime<modeExpires;
-        if(!hint && !racing) return;
-        if(walking && (photoArmed || exportPending || !UmaViewerUI.Instance ||
-            !UmaViewerUI.Instance.canvasScaler.isActiveAndEnabled)) return;
+        if(walking)
+        {
+            var ui=UmaViewerUI.Instance;
+            if(photoArmed || exportPending || !ui || !ui.canvasScaler.isActiveAndEnabled ||
+                !ui.SceneList.transform.parent.parent.gameObject.activeInHierarchy) return;
+            if(sprintView>0 && Event.current.type==EventType.Repaint) DrawAirflow();
+        }
+        if(!hint) return;
         if(courseStatus==null) courseStatus=new GUIStyle(GUI.skin.box) {
             font=UiLocale.FontFor(LabelWeight.Medium),fontSize=15,alignment=TextAnchor.MiddleCenter
         };
-        if(racing)
+        if(walking)
         {
-            if(sprintView>0 && Event.current.type==EventType.Repaint) DrawAirflow();
-            string mode=UiLocale.Chinese?(sprintView>.5f?"冲刺":"赛跑"):(sprintView>.5f?"Sprint":"Race");
-            string help=hint?(UiLocale.Chinese?"    WASD 跑步    Shift 冲刺    R 探索    V 退出":"    WASD Run    Shift Sprint    R Explore    V Exit"):"";
-            float width=Mathf.Min(Screen.width-16,hint?540:154);
-            GUI.Box(new Rect((Screen.width-width)*.5f,Screen.height-67,width,35),
-                $"{mode}   {walkSpeed*3.6f:F1} km/h{help}",courseStatus);
+            string help=racing?
+                (UiLocale.Chinese?"WASD 跑步    Shift 冲刺    R 探索":"WASD Run    Shift Sprint    R Explore"):
+                (UiLocale.Chinese?"WASD 步行    Shift 慢跑    R 赛跑":"WASD Walk    Shift Jog    R Race");
+            help+=UiLocale.Chinese?"    K 时速表    L 位置    V 退出":"    K Gauge    L Position    V Exit";
+            float width=Mathf.Min(Screen.width-16,530);
+            GUI.Box(new Rect((Screen.width-width)*.5f,Screen.height*.1f,width,34),help,courseStatus);
             return;
         }
         string text;
@@ -280,9 +285,6 @@ public sealed partial class CourseScene
                 $"T   {(timeLapse?"Time lapse":DayLabel(period))}     /     0   {ForecastNames[DisplayWeather]}     /     F4   DXR {status}";
         }
         if(NaturalPreview) text+=(UiLocale.Chinese?"     /     F1   画质":"     /     F1   Quality");
-        if(walking) text=UiLocale.Chinese?
-            "WASD 步行    Shift 短步跑    R 赛跑    拖动环视    B 换地点    V 退出":
-            "WASD Walk    Shift Jog    R Race    Drag Orbit    B Travel    V Exit";
         GUI.Box(new Rect(Screen.width*.5f-274,Screen.height-67,548,35),text,courseStatus);
     }
 }

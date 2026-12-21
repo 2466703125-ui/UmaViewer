@@ -34,9 +34,11 @@ public sealed partial class CourseScene
                     if(!scene.walking) scene.ToggleWalk();
                     if(scene.walking) scene.ToggleRace();
                 },race?chosen:pale,18);
-            Label(race?(zh?"WASD 跑步   ·   Shift 冲刺":"WASD run    ·    Shift sprint"):
-                (zh?"WASD 步行   ·   Shift 短步跑":"WASD walk    ·    Shift jog"),17,458,300,29,17,ink,true);
-            Label(zh?"拖动环视    ·    滚轮调节远近":"Drag to orbit    ·    Scroll to zoom",17,487,300,28,16,muted,true);
+            Label(zh?"时速表":"Speedometer",17,457,290,28,17,muted,true,true);
+            Button("SpeedStyle","K    "+scene.speedometer.StyleName,14,487,148,36,
+                ()=>scene.CycleSpeedometer(false),pale,17);
+            Button("SpeedPosition","L    "+scene.speedometer.SideName,170,487,148,36,
+                ()=>scene.CycleSpeedometer(true),pale,17);
         }
     }
 }

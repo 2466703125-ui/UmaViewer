@@ -17,10 +17,25 @@ public sealed partial class CourseScene
     (V point,float heading,float angle,float distance) previousView;
     SapporoWalkSurface surface;
     SapporoWalker walker;
+    SapporoSpeedometer speedometer;
+    bool captureSpeedometer;
     bool walking,walkerPlaced,racing;
     int walkSpot;
     V feet;
     float heading,walkRadius,walkFov,walkSpeed,turnBank,torsoLean,sprintView;
+
+    void CycleSpeedometer(bool position)
+    {
+        speedometer.Cycle(position);
+        panel.Refresh();
+    }
+
+    void UpdateSpeedometer()
+    {
+        if(!walking || photoArmed || exportPending || (testing && !captureSpeedometer))
+            speedometer.Hide();
+        else speedometer.Show(walkSpeed,captureSpeedometer?cam:null);
+    }
 
     IEnumerator BeginWalk(bool startRacing)
     {
@@ -127,6 +142,7 @@ public sealed partial class CourseScene
     {
         if(!walking) return;
         walking=false;
+        speedometer.Hide();
         walkerPlaced=false;
         racing=false;
         if(cam) cam.fieldOfView=walkFov;
@@ -239,6 +255,7 @@ public sealed partial class CourseScene
         V back=Quaternion.Euler(pitch,yaw,0)*V.back;
         float clearance=surface.CameraDistance(focus,back,walkRadius+.45f*sprintView);
         radius=clearance<radius ? clearance : Mathf.MoveTowards(radius,clearance,dt*8);
+        UpdateSpeedometer();
     }
 
     // Project a few short trails into the periphery. They stream sideways

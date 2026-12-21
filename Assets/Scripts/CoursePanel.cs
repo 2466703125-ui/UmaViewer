@@ -15,6 +15,7 @@ public sealed partial class CourseScene
         readonly Dictionary<string,string> trackDirections;
         readonly Transform tab;
         readonly Sprite round;
+        internal Sprite RoundedPanel => round;
         readonly Texture2D mask;
         readonly RectTransform root;
         readonly Color ink = new Color32(44,58,87,255);

@@ -129,6 +129,23 @@ public sealed partial class CourseScene
         panel.Click("Race");
         yield return null;
         Expect(!racing && walking && course==loaded,"explore panel");
+        captureSpeedometer=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-speed-check")>=0;
+        if(captureSpeedometer)
+        {
+            // Each button rebuilds the panel. Wait for its replacement to
+            // join the UI raycaster before sending the next pointer event.
+            panel.Click("SpeedStyle");
+            yield return null;
+            panel.Click("SpeedPosition");
+            yield return null;
+            Expect(speedometer.Style==SapporoSpeedometer.Face.Bar &&
+                speedometer.Position==SapporoSpeedometer.Corner.Centre,"speedometer panel");
+            for(int i=0;i<3;i++) { panel.Click("SpeedStyle"); yield return null; }
+            for(int i=0;i<2;i++) { panel.Click("SpeedPosition"); yield return null; }
+            var viewer=UmaViewerUI.Instance;
+            viewer.ToggleUIPanel(viewer.SceneList.transform.parent.gameObject);
+            yield return null;
+        }
         Expect(panel.Misses==0,$"UI misses={panel.Misses}");
         foreach(var canvas in FindObjectsOfType<Canvas>()) canvas.enabled=false;
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-explore-reel")>=0)
@@ -159,6 +176,7 @@ public sealed partial class CourseScene
             if(move && steps>44) Expect(high-low>.22f,$"ankle Z run={run} [{low:F2},{high:F2}]");
         }
         yield return Advance(18);
+        if(captureSpeedometer) Expect(speedometer.Visible && speedometer.Tenths==0,"speedometer at rest");
         Shot("turf");
         yield return Advance(54,false,true);
         Expect(feet.x<start.x-1 && walker.Gait>.9f && walker.Gait<1.1f,"walk + blend");
@@ -221,6 +239,7 @@ public sealed partial class CourseScene
         var from=feet;
         yield return Advance(30,false,true);
         Expect(Mathf.Abs(Kmh(from,30)-45)<.15f && Mathf.Abs(walker.Gait-3)<.01f,$"run {Kmh(from,30):F2} km/h");
+        if(captureSpeedometer) Expect(speedometer.Tenths==450,"speedometer 45");
         Shot("race");
         yield return Advance(55,true,true);
         from=feet;
@@ -228,6 +247,26 @@ public sealed partial class CourseScene
         Expect(Mathf.Abs(Kmh(from,30)-66)<.15f && walker.Gait>3.99f && cam.fieldOfView>walkFov+4 &&
             radius>walkRadius+.35f,$"sprint {Kmh(from,30):F2} km/h FOV={cam.fieldOfView:F1}");
         Shot("sprint");
+        if(captureSpeedometer)
+        {
+            // Render the nine combinations without moving the camera or the runner.
+            Expect(speedometer.Tenths==660,"speedometer 66");
+            for(int i=0;i<3;i++)
+            {
+                for(int j=0;j<3;j++)
+                {
+                    UpdateSpeedometer();
+                    Canvas.ForceUpdateCanvases();
+                    Shot($"speed-{i}-{j}");
+                    speedometer.Cycle(true);
+                }
+                speedometer.Cycle(false);
+            }
+            UpdateSpeedometer();
+            Expect(!speedometer.Visible,"speedometer disabled");
+            speedometer.Cycle(false);
+            UpdateSpeedometer();
+        }
         yield return CheckGaze();
         yaw=heading+90;
         MoveWalk(Vector2.zero,false,0);
@@ -248,6 +287,7 @@ public sealed partial class CourseScene
         heading=yaw=0;
         for(int i=0;i<30;i++) MoveWalk(Vector2.up,true,.09f);
         Expect(feet.z>114 && feet.z<115.72f && walkSpeed<.05f && walker.Gait<.05f,$"blocked sprint {feet.z:F2} speed={walkSpeed:F2}");
+        if(captureSpeedometer) Expect(speedometer.Tenths==0,"speedometer blocked");
         Travel(1);
         Expect(racing && walkSpeed==0 && walker.Gait==0 && cam.fieldOfView==walkFov,"travel resets momentum");
         ChangeTime(2);
@@ -283,6 +323,7 @@ public sealed partial class CourseScene
             var drift=Shader.GetGlobalVector(DriftId);
             yield return Advance(9);
             Expect(photoActive && frozen==worldSeconds && car==details.LeadCar && drift==Shader.GetGlobalVector(DriftId),"photo holds weather, cars, wind");
+            if(captureSpeedometer) Expect(!speedometer.Visible,"photo hides speedometer");
             TogglePhoto();
         }
         V location=feet;
@@ -312,6 +353,7 @@ public sealed partial class CourseScene
         bool widened=cam.fieldOfView>walkFov;
         ToggleWalk();
         var restored=UmaViewerBuilder.Instance.CurrentUMAContainer;
+        if(captureSpeedometer) Expect(!speedometer.Visible,"exit hides speedometer");
         Expect(widened && !walking && !racing && cam.fieldOfView==walkFov && walker==null && surface==null && cam.transform.position==saved &&
             restored && restored.UmaAnimator.runtimeAnimatorController && restored.transform.position.sqrMagnitude<.01f,"restore camera + model");
         bool tracking=restored.EnableEyeTracking;

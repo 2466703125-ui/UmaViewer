@@ -83,6 +83,7 @@ public sealed partial class CourseScene : MonoBehaviour
         testing = args.Contains("-course-test") || panelTest || qualityCheck || photoCheck || exploreCheck || args.Contains("-measure-quality");
         gates = JsonUtility.FromJson<GateList>(Resources.Load<TextAsset>("CourseGates").text).items;
         panel = new CoursePanel(this);
+        speedometer=new SapporoSpeedometer(testing,panel.RoundedPanel);
         UmaAssetManager.OnLoadedBundleClear += ExitCourse;
         if (testing || (explore && args.Contains("-explore-log"))) Debug.unityLogger.logEnabled = true;
         int index = Array.IndexOf(args,"-course");
@@ -489,6 +490,8 @@ public sealed partial class CourseScene : MonoBehaviour
             {
                 if(Input.GetKeyDown(KeyCode.V)) ToggleWalk();
                 if(walking && Input.GetKeyDown(KeyCode.R)) ToggleRace();
+                if(walking && Input.GetKeyDown(KeyCode.K)) CycleSpeedometer(false);
+                if(walking && Input.GetKeyDown(KeyCode.L)) CycleSpeedometer(true);
                 if(walking && Input.GetKeyDown(KeyCode.B)) Travel((walkSpot+1)%WalkSpots.Length);
                 if(Input.GetKeyDown(KeyCode.G)) SetWind((windMode+1)%3);
                 if(Input.GetKeyDown(KeyCode.P)) TogglePhoto();
@@ -571,6 +574,7 @@ public sealed partial class CourseScene : MonoBehaviour
     {
         UmaAssetManager.OnLoadedBundleClear -= ExitCourse;
         Close();
+        speedometer?.Dispose();
         panel?.Dispose();
     }
     void Close()
