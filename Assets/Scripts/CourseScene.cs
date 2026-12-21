@@ -414,7 +414,7 @@ public sealed partial class CourseScene : MonoBehaviour
             SwitchTo(selected,weather);
             return;
         }
-        var rot = Quaternion.Euler(pitch,yaw,0);
+        var rot = walking ? WalkRotation : Quaternion.Euler(pitch,yaw,0);
         cam.transform.SetPositionAndRotation(focus - rot * Vector3.forward * radius,rot);
         if (precipitation) precipitation.transform.position = cam.transform.position;
         bool trackside = cam.transform.position.y < 230 && cam.transform.position.magnitude < 700;

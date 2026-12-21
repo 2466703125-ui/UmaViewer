@@ -27,6 +27,11 @@ public sealed partial class CourseScene
     int walkSpot;
     V feet;
     float heading,walkRadius,walkFov,walkSpeed,turnBank,torsoLean,sprintView;
+    const float LookReturnSeconds=.32f;
+    bool lookingAround;
+    Vector2 lookOffset,returnOffset,heldMovement;
+    float lookReturn;
+    Quaternion WalkRotation=>Quaternion.Euler(Mathf.Clamp(pitch+lookOffset.y,-24,72),yaw+lookOffset.x,0);
 
     void CycleSpeedometer(bool position)
     {
@@ -152,6 +157,7 @@ public sealed partial class CourseScene
     {
         if(!walking) return;
         walking=false;
+        ResetWalkLook();
         walkCursorFree=shiftPending=false;
         pace=default;
         speedometer.Hide();
@@ -189,6 +195,7 @@ public sealed partial class CourseScene
         walkSpeed=turnBank=torsoLean=sprintView=0;
         pace.Stop();
         walker.ResetStride();
+        ResetWalkLook();
         heading=yaw=point.heading;
         pitch=9;
         radius=walkRadius=4.15f;
@@ -202,6 +209,7 @@ public sealed partial class CourseScene
     // the pointer, so releasing it never undoes a previous explicit unlock.
     void ReleaseWalkPointer()
     {
+        UpdateWalkLook(false,Vector2.zero,0);
         walkCursorFree=true;
         shiftPending=false;
     }
@@ -225,10 +233,52 @@ public sealed partial class CourseScene
         modeExpires=Time.unscaledTime+2;
     }
 
+    void ResetWalkLook()
+    {
+        lookingAround=false;
+        lookReturn=0;
+        lookOffset=Vector2.zero;
+    }
+
+    // The offset only affects the camera. Steering never samples the
+    // camera's orbit, including while it is returning to the follow view.
+    void UpdateWalkLook(bool held,Vector2 axes,float dt)
+    {
+        if(held && !lookingAround)
+        {
+            heldMovement=axes;
+            lookReturn=0;
+        }
+        else if(!held && lookingAround)
+        {
+            // A runner partway through a turn can face away from yaw.
+            // Rebase the controls on the actual body heading without
+            // jumping the camera or turning a held diagonal into a swerve.
+            float current=yaw+lookOffset.x;
+            yaw=heading-(axes.sqrMagnitude>0?Mathf.Atan2(axes.x,axes.y)*Mathf.Rad2Deg:0);
+            returnOffset=new Vector2(Mathf.DeltaAngle(yaw,current),lookOffset.y);
+            lookReturn=LookReturnSeconds;
+        }
+        lookingAround=held;
+        if(lookReturn>0)
+        {
+            lookReturn=Mathf.Max(0,lookReturn-dt);
+            lookOffset=returnOffset*Mathf.SmoothStep(0,1,lookReturn/LookReturnSeconds);
+        }
+    }
+
     void OrbitWalk(Vector2 delta,float scroll)
     {
-        yaw+=delta.x*2.4f;
-        pitch=Mathf.Clamp(pitch-delta.y*2.4f,-24,72);
+        if(lookingAround)
+        {
+            lookOffset.x=Mathf.DeltaAngle(0,lookOffset.x+delta.x*2.4f);
+            lookOffset.y=Mathf.Clamp(lookOffset.y-delta.y*2.4f,-24-pitch,72-pitch);
+        }
+        else
+        {
+            yaw+=delta.x*2.4f;
+            pitch=Mathf.Clamp(pitch-delta.y*2.4f,-24,72);
+        }
         walkRadius=Mathf.Clamp(walkRadius*Mathf.Pow(.88f,scroll),1.7f,10);
     }
 
@@ -241,6 +291,8 @@ public sealed partial class CourseScene
             !(EventSystem.current && EventSystem.current.IsPointerOverGameObject());
         bool dragging=gesture!=Gesture.Look && !walkCursorFree && Input.GetMouseButton(0);
         bool look=UpdateWalkCapture(lost || Input.GetKeyDown(KeyCode.Escape),alt || dragging || exportPending,click);
+        var axes=look?new Vector2(Axis(KeyCode.D,KeyCode.A),Axis(KeyCode.W,KeyCode.S)):Vector2.zero;
+        UpdateWalkLook(look && Input.GetKey(KeyCode.C),axes,Time.unscaledDeltaTime);
         if(!look)
         {
             if(gesture==Gesture.Look) StopNavigation();
@@ -259,7 +311,6 @@ public sealed partial class CourseScene
                 Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.V);
             WalkShift(pressed,released,shortcut);
         }
-        var axes=look?new Vector2(Axis(KeyCode.D,KeyCode.A),Axis(KeyCode.W,KeyCode.S)):Vector2.zero;
         MoveWalk(axes,Mathf.Min(Time.deltaTime,.09f),look);
     }
 
@@ -267,7 +318,10 @@ public sealed partial class CourseScene
     {
         var input=Quaternion.Euler(0,yaw,0)*V.ClampMagnitude(new V(axes.x,0,axes.y),1);
         float amount=input.magnitude;
-        float bearing=amount>0?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:heading;
+        // Keep running on W or the movement key held on entry. A new
+        // sideways/backward key alone must not launch a stationary runner.
+        if(lookingAround && axes.y<=0 && Vector2.Dot(heldMovement,axes)<=0) amount=0;
+        float bearing=amount>0 && !lookingAround?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:heading;
         if(!hasControl) pace.Stop();
         float distance=0;
         int steps=Mathf.Max(1,Mathf.CeilToInt(dt*60));
@@ -315,7 +369,7 @@ public sealed partial class CourseScene
         // Keep the user's zoom independent of the temporary sprint pullback.
         cam.fieldOfView=walkFov+5*sprintView;
         focus=feet+V.up*((1.07f-.12f*sprintView)*walker.Model.BodyScale);
-        V back=Quaternion.Euler(pitch,yaw,0)*V.back;
+        V back=WalkRotation*V.back;
         float clearance=surface.CameraDistance(focus,back,walkRadius+.45f*sprintView);
         radius=clearance<radius ? clearance : Mathf.MoveTowards(radius,clearance,dt*8);
         UpdateSpeedometer();

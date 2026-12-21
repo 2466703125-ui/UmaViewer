@@ -270,8 +270,8 @@ public sealed partial class CourseScene
             string help=resume?(zh?"点击场景继续控制角色    V 返回自由镜头":"Click the scene to resume    V Free camera"):
                 (zh?$"WASD {paceName}    点按 Shift 换挡    R 切模式    K 时速表    L 位置":
                     $"WASD {paceName}    Shift Change pace    R Mode    K Gauge    L Position")+
-                (zh?"\n移动鼠标转视角    按住 Alt 操作界面    Esc 释放鼠标    V 退出":
-                    "\nMouse Look    Hold Alt for UI    Esc Free cursor    V Exit");
+                (zh?"\n鼠标转视角    按住 C 自由观察    Alt 操作界面    Esc 释放鼠标    V 退出":
+                    "\nMouse Look    Hold C to look around    Alt UI    Esc Free cursor    V Exit");
             if(racing && !resume)
             {
                 var p=pace.Profile;

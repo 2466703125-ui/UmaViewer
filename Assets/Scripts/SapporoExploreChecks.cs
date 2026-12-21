@@ -172,15 +172,28 @@ public sealed partial class CourseScene
         OrbitWalk(new Vector2(-6,100),-1);
         Expect(Mathf.Abs(yaw-baseYaw)<.01f && pitch==-24 && Mathf.Abs(walkRadius-baseRadius)<.01f,"orbit limits and zoom");
         yaw=baseYaw; pitch=basePitch; walkRadius=baseRadius;
+        var parked=feet;
+        UpdateWalkLook(true,Vector2.zero,0);
+        OrbitWalk(new Vector2(75,-8),1);
+        MoveWalk(Vector2.left,1f/60);
+        Place();
+        Expect(feet==parked && heading==baseYaw && pitch==basePitch && walkRadius<baseRadius &&
+            V.Dot(cam.transform.forward,walker.Model.transform.forward)<-.8f,
+            "C looks back and zooms without moving a stationary runner");
+        UpdateWalkLook(false,Vector2.zero,.1f);
+        var partway=WalkRotation;
+        UpdateWalkLook(true,Vector2.zero,1f/60);
+        Expect(Quaternion.Angle(partway,WalkRotation)<.05f && lookReturn==0,"C re-grab during recenter");
         Expect(!UpdateWalkCapture(false,true,false) && UpdateWalkCapture(false,false,false),"Alt releases then resumes");
         Expect(!UpdateWalkCapture(true,false,false) && !UsesWalkEscape &&
             !UpdateWalkCapture(false,true,true) && !UpdateWalkCapture(false,false,false) &&
             UpdateWalkCapture(false,false,true),"Esc stays free until scene click");
         WalkShift(true,false,false);
+        UpdateWalkLook(true,Vector2.up,0);
         OnApplicationFocus(false);
         WalkShift(false,true,false);
-        Expect(!pace.Jogging && !UpdateWalkCapture(false,false,false) && UpdateWalkCapture(false,false,true),
-            "focus loss cancels pending Shift and releases mouse");
+        Expect(!lookingAround && !pace.Jogging && !UpdateWalkCapture(false,false,false) && UpdateWalkCapture(false,false,true),
+            "focus loss cancels C and pending Shift and releases mouse");
         WalkShift(true,false,false);
         WalkShift(false,false,true);
         WalkShift(false,true,false);
@@ -213,6 +226,7 @@ public sealed partial class CourseScene
         {
             panel.Click("Travel"+i);
             yield return null;
+            if(i==0) Expect(lookOffset==Vector2.zero && lookReturn==0 && !lookingAround,"travel resets C orbit");
             Expect(walkSpot==i && V.Distance(feet,WalkSpots[i].point)<.4f,$"landing {i} {feet}");
         }
         panel.Click("Wind2");
@@ -346,6 +360,23 @@ public sealed partial class CourseScene
             Ramp(20.52f,1.2f);
             Resume(.32f,.55f);
             Release(.904f);
+            // Start from a camera not aligned to the body, as on a bend.
+            yaw=heading+63;
+            float straight=heading;
+            UpdateWalkLook(true,Vector2.up,0);
+            OrbitWalk(new Vector2(-50,6),0);
+            for(int i=0;i<fps;i++) MoveWalk(Vector2.up,1f/fps);
+            Expect(heading==straight && walkSpeed>5 && pace.Jogging,$"C locks body instead of camera yaw at {fps}fps");
+            UpdateWalkLook(false,Vector2.up,0);
+            Expect(Mathf.Abs(Mathf.DeltaAngle(heading,yaw))<.01f && lookReturn>0,"C release rebases steering on body");
+            for(int i=0;i<fps/2;i++)
+            {
+                UpdateWalkLook(false,Vector2.up,1f/fps);
+                MoveWalk(Vector2.up,1f/fps);
+            }
+            Expect(lookOffset==Vector2.zero && Mathf.Abs(heading-straight)<.01f &&
+                Mathf.Abs(walkSpeed-SapporoWalker.Jog)<.02f,$"C returns without swerving at {fps}fps");
+            Travel(0);
             ToggleRace();
             Ramp(Target(1),2);
             Release(1.655f);
@@ -355,6 +386,28 @@ public sealed partial class CourseScene
             Ramp(Target(2),1.5f);
             Ramp(Target(3),1.5f);
             Ramp(Target(4),1.5f);
+            var sprintStart=feet;
+            UpdateWalkLook(true,Vector2.up,0);
+            for(int i=0;i<fps;i++)
+            {
+                OrbitWalk(new Vector2(225f/fps,0),0);
+                MoveWalk(Vector2.up,1f/fps);
+            }
+            Place();
+            Expect(heading==straight && Mathf.Abs(feet.z-sprintStart.z)<.01f &&
+                Mathf.Abs((sprintStart.x-feet.x)*3.6f-peak)<.1f && pace.Gear==4 &&
+                V.Dot(cam.transform.forward,walker.Model.transform.forward)<-.97f,
+                $"C orbit 540 degrees at {fps}fps, straight sprint {walkSpeed*3.6f:F2} km/h");
+            bool stable=true;
+            for(int i=0;i<fps/2;i++)
+            {
+                float before=Mathf.Abs(lookOffset.x);
+                UpdateWalkLook(false,Vector2.up,1f/fps);
+                MoveWalk(Vector2.up,1f/fps);
+                stable&=Mathf.Abs(lookOffset.x)<=before+.001f && Mathf.Abs(heading-straight)<.01f;
+            }
+            Expect(stable && lookReturn==0 && pace.Gear==4 && Mathf.Abs(walkSpeed*3.6f-peak)<.1f,
+                $"C smooth return preserves fourth gear at {fps}fps");
             Resume(.25f,.55f);
             if(fps==60) Resume(1.4f,5.8f);
             Release(2.325f);
@@ -586,7 +639,8 @@ public sealed partial class CourseScene
         bool widened=cam.fieldOfView>walkFov;
         ReleaseWalkPointer();
         ToggleWalk();
-        Expect(!walkCursorFree && !shiftPending && !pace.Jogging && !racing && !UsesWalkEscape,"exit clears walk input");
+        Expect(!walkCursorFree && !shiftPending && !pace.Jogging && !racing && !UsesWalkEscape &&
+            !lookingAround && lookOffset==Vector2.zero,"exit clears walk input");
         var restored=UmaViewerBuilder.Instance.CurrentUMAContainer;
         if(captureSpeedometer) Expect(!speedometer.Visible,"exit hides speedometer");
         Expect(widened && !walking && !racing && cam.fieldOfView==walkFov && walker==null && surface==null && cam.transform.position==saved &&
