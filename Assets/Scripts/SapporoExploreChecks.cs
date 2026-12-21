@@ -337,6 +337,21 @@ public sealed partial class CourseScene
         // collisions. Repeat without rendering at different input frame rates.
         foreach(int fps in new[]{30,60,144})
         {
+            // Each equal speed increment needs a longer additional run-out.
+            float previousStop=0,previousGap=0;
+            foreach(float release in new[]{6f,11f,16f,21f})
+            {
+                var coast=new SapporoPace();
+                int framesToStop=0;
+                for(float v=release;v>0 && framesToStop<7*fps;framesToStop++)
+                    v=coast.Coast(v,1f/fps);
+                float seconds=framesToStop/(float)fps;
+                float gap=seconds-previousStop;
+                Expect(!coast.Coasting && seconds<7 && gap>previousGap,
+                    $"run-out {fps}fps from={release}m/s time={seconds:F2}s");
+                if(previousStop>0) previousGap=gap;
+                previousStop=seconds;
+            }
             Travel(0);
             // Look behind, then walk and steer with the keyboard. Count
             // changes of the leading foot on the live rig, not clip time.
@@ -433,6 +448,7 @@ public sealed partial class CourseScene
                     elapsed<=maximum && Mathf.Abs(previous)<.001f,
                     $"steer return {fps}fps gear={pace.Gear} angle={initial:F2} after100ms={early:P0} time={elapsed:F3}s");
             }
+            float previousMouseTurn=14.4f,previousKeyTurn=10f;
             // Straight runs along -X. Record a short key press and all of its
             // carry after release, including any unintended change of speed.
             void CheckCorrections()
@@ -452,12 +468,46 @@ public sealed partial class CourseScene
                         last=speed;
                         slowest=Mathf.Min(slowest,walkSpeed);
                     }
-                    CheckReturn(.22f,.29f);
+                    float keyTurn=side*Mathf.DeltaAngle(forward,heading);
+                    if(side==1)
+                    {
+                        Expect(keyTurn>.9f && keyTurn<previousKeyTurn,
+                            $"steer sensitivity {fps}fps gear={pace.Gear} angle={keyTurn:F2}");
+                        previousKeyTurn=keyTurn;
+                    }
+                    CheckReturn(.22f,.31f);
                     float shift=(feet.z-z)*side;
                     Expect(shift>.025f && shift<.10f && lateral>.3f && lateral<.9f && accel<11 &&
                         initial-slowest<.1f && yaw==forward && Mathf.Abs(Mathf.DeltaAngle(heading,forward))<.05f,
                         $"steer tap {fps}fps gear={pace.Gear} side={side} shift={shift:F3}m peak={lateral:F2}m/s accel={accel:F1}m/s2");
                 }
+                // Replay equal mouse displacement at each speed. Measure both
+                // the camera and actual runner so an undamped body cannot pass.
+                var origin=feet;
+                float startYaw=yaw,entry=walkSpeed,turnAtRelease=0;
+                foreach(int side in new[]{1,-1})
+                {
+                    for(int i=0;i<press;i++)
+                    {
+                        OrbitWalk(new Vector2(side*6f/press,0),0);
+                        MoveWalk(Vector2.up,1f/fps);
+                    }
+                    if(side==1) turnAtRelease=Mathf.DeltaAngle(startYaw,yaw);
+                    for(int i=0;i<fps/2;i++) MoveWalk(Vector2.up,1f/fps);
+                    if(side==1)
+                    {
+                        float final=Mathf.DeltaAngle(startYaw,yaw);
+                        Expect(turnAtRelease>1 && turnAtRelease<final*.9f && final>6 && final<previousMouseTurn &&
+                            Mathf.Abs(Mathf.DeltaAngle(yaw,heading))<.02f && Mathf.Abs(walkSpeed-entry)<.02f,
+                            $"mouse sensitivity {fps}fps gear={pace.Gear} atRelease={turnAtRelease:F2} final={final:F2} body={Mathf.DeltaAngle(startYaw,heading):F2}");
+                        previousMouseTurn=final;
+                    }
+                }
+                Expect(Mathf.Abs(Mathf.DeltaAngle(startYaw,yaw))<.02f && Mathf.Abs(Mathf.DeltaAngle(startYaw,heading))<.02f,
+                    $"mouse reverse {fps}fps gear={pace.Gear}");
+                // Leave the same length of straight for subsequent checks.
+                feet=origin;
+                heading=yaw=startYaw;
             }
             TapShift();
             Ramp(20.52f,1.2f);
@@ -470,11 +520,26 @@ public sealed partial class CourseScene
             Ramp(Target(3),1.5f);
             Ramp(Target(4),1.5f);
             CheckCorrections();
-            // Allow room for a full 45-degree turn before the outside rail.
+            // Sustained mouse input approximating a broad bend at race speed.
+            var bendStart=feet;
+            float bendYaw=yaw;
+            for(int i=0;i<fps;i++)
+            {
+                OrbitWalk(new Vector2(8f/fps,0),0);
+                MoveWalk(Vector2.up,1f/fps);
+            }
+            float bendTurn=Mathf.DeltaAngle(bendYaw,heading);
+            Expect(bendTurn>8 && bendTurn<11 && Mathf.Abs(Mathf.DeltaAngle(yaw,heading))<.05f &&
+                Mathf.Abs(walkSpeed*3.6f-peak)<.1f,$"mouse bend {fps}fps angle={bendTurn:F2} km/h={walkSpeed*3.6f:F1}");
+            UpdateWalkLook(true,Vector2.up,0);
+            UpdateWalkLook(false,Vector2.up,0);
+            Expect(mousePending==0 && mouseRate==0,$"C clears buffered mouse input {fps}fps");
+            feet=bendStart;
+            heading=yaw=bendYaw;
             for(int i=0;i<Mathf.RoundToInt(.6f*fps);i++) MoveWalk(Vector2.up+Vector2.left,1f/fps);
-            CheckReturn(.68f,.86f);
+            CheckReturn(.65f,.83f);
             for(int i=0;i<fps;i++) MoveWalk(diagonal,1f/fps);
-            CheckReturn(1f,1.2f);
+            CheckReturn(1.2f,1.42f);
             Expect(Mathf.Abs(walkSpeed*3.6f-peak)<.1f,$"steer return keeps sprint {fps}fps");
             TapShift();
             Ramp(Target(1),1.8f);
@@ -487,17 +552,21 @@ public sealed partial class CourseScene
             void Release(float seconds,float metres,int minSteps)
             {
                 var origin=feet;
-                float initial=walkSpeed,direction=heading,early=0;
+                float initial=walkSpeed,direction=heading,early=0,one=0,two=0,three=0,four=0;
                 float previousStep=0,firstStride=0,lastStride=0;
                 int gear=pace.Gear,ticks=0,ahead=0,steps=0,shortSteps=0;
                 bool smooth=true;
                 yaw+=50;
-                while(walkSpeed>0 && ticks<fps*5)
+                while(walkSpeed>0 && ticks<fps*7)
                 {
                     float old=walkSpeed;
                     MoveWalk(Vector2.zero,1f/fps);
                     smooth&=walkSpeed<=old+.003f && old-walkSpeed<14f/fps+.005f;
                     if(++ticks==Mathf.RoundToInt(.25f*fps)) early=walkSpeed;
+                    if(ticks==fps) one=walkSpeed;
+                    if(ticks==2*fps) two=walkSpeed;
+                    if(ticks==3*fps) three=walkSpeed;
+                    if(ticks==4*fps) four=walkSpeed;
                     if(!left || !right) continue;
                     float gap=V.Dot(left.position-right.position,walker.Model.transform.forward);
                     if(Mathf.Abs(gap)<.06f) continue;
@@ -515,11 +584,66 @@ public sealed partial class CourseScene
                 }
                 yaw=direction;
                 float distance=V.Distance(origin,feet);
+                if(gear==4)
+                    Expect(one-two>2*(initial-one) && one-two>2*(three-four) && four>0,
+                        $"sprint braking {fps}fps each second km/h={one*3.6f:F1}, {two*3.6f:F1}, {three*3.6f:F1}, {four*3.6f:F1}");
                 Expect(smooth && heading==direction && pace.Gear==gear && walkSpeed==0 &&
                     Mathf.Abs(ticks/(float)fps-seconds)<.06f && Mathf.Abs(distance-metres)<.4f &&
                     steps>=minSteps && (minSteps==0 || shortSteps>=1) &&
                     (gear==0 || (early>.9f*initial && lastStride>0 && lastStride<firstStride*.5f)),
                     $"release {fps}fps {initial*3.6f:F1} km/h -> stop {ticks/(float)fps:F2}s {distance:F2}m steps={steps} short={shortSteps} step={firstStride:F2}->{lastStride:F2}m");
+            }
+            // Drive through the same mouse path as NavigateWalk. Test the first
+            // correction, the last short step and camera-only input at rest.
+            void SteerAfterRelease(float kmh,float side,float seconds)
+            {
+                Travel(0);
+                float dt=1f/fps;
+                for(int i=0;i<7*fps && walkSpeed*3.6f<kmh-.02f;i++) MoveWalk(Vector2.up,dt);
+                if(kmh<5)
+                    for(int i=0;i<fps/10;i++) MoveWalk(diagonal,dt);
+                float exit=heading;
+                bool ok=Mathf.Abs(walkSpeed*3.6f-kmh)<.1f;
+                MoveWalk(Vector2.zero,dt);
+                ok&=heading==exit && pace.Coasting;
+                if(pace.Gear==4)
+                {
+                    UpdateWalkLook(true,Vector2.zero,dt);
+                    OrbitWalk(new Vector2(45,0),0);
+                    MoveWalk(Vector2.zero,dt);
+                    Expect(heading==exit && Mathf.Abs(lookOffset.x)>90,$"coast C orbit {fps}fps");
+                    UpdateWalkLook(false,Vector2.zero,dt);
+                }
+                var origin=feet;
+                OrbitWalk(new Vector2(3*side,0),0);
+                int ticks=pace.Gear==4?2:1;
+                float bent=0,lateSpeed=0;
+                while(walkSpeed>0 && ticks<7*fps)
+                {
+                    float before=walkSpeed,prior=heading;
+                    if(before<.35f && lateSpeed==0)
+                    {
+                        bent=heading;
+                        lateSpeed=before;
+                        OrbitWalk(new Vector2(-side,0),0);
+                    }
+                    MoveWalk(Vector2.zero,dt);
+                    ok&=walkSpeed<=before+.005f;
+                    if(before>=SapporoWalker.Jog+.1f)
+                        ok&=Mathf.Abs(Mathf.DeltaAngle(prior,heading))*Mathf.Deg2Rad*before/dt<MaxLateralAcceleration+.15f;
+                    ticks++;
+                }
+                float drift=side*V.Dot(feet-origin,Quaternion.Euler(0,exit,0)*V.right);
+                float first=side*Mathf.DeltaAngle(exit,bent),last=side*Mathf.DeltaAngle(bent,heading);
+                Expect(ok && first>3 && first<8 && drift>.004f && lateSpeed>0 && Mathf.Abs(last+2.4f)<.05f &&
+                    walkSpeed==0 && Mathf.Abs(ticks*dt-seconds)<.06f,
+                    $"coast steering {fps}fps {kmh:F1} km/h turn={first:F2} drift={drift:F3}m late={last:F2} at {lateSpeed:F3}m/s stop={ticks*dt:F2}s");
+                var resting=feet;
+                float fixedHeading=heading,view=yaw;
+                OrbitWalk(new Vector2(10,0),0);
+                MoveWalk(Vector2.zero,dt);
+                Expect(heading==fixedHeading && feet==resting && Mathf.Abs(yaw-view-24)<.01f,
+                    $"stationary orbit after coasting {fps}fps {kmh:F1} km/h");
             }
             void Resume(float pause,float recover)
             {
@@ -567,10 +691,12 @@ public sealed partial class CourseScene
             Expect(walker.PersonalWeight>0 && walker.PersonalWeight<1,$"idle smooth departure {fps}fps");
             StandFor(2.5f);
             Expect(walker.PersonalWeight==0,$"idle moving restarts wait {fps}fps");
+            SteerAfterRelease(SapporoWalker.Walk*3.6f,-1,.275f);
+            Travel(0);
             TapShift();
             Ramp(20.52f,1.2f);
             Resume(.32f,.55f);
-            Release(1.83f,3.6f,2);
+            Release(1.90f,3.89f,2);
             // Start from a camera not aligned to the body, as on a bend.
             yaw=heading+63;
             float straight=heading;
@@ -587,10 +713,12 @@ public sealed partial class CourseScene
             }
             Expect(lookOffset==Vector2.zero && Mathf.Abs(heading-straight)<.01f &&
                 Mathf.Abs(walkSpeed-SapporoWalker.Jog)<.02f,$"C returns without swerving at {fps}fps");
+            SteerAfterRelease(20.52f,1,1.90f);
             Travel(0);
             ToggleRace();
             Ramp(Target(1),2);
-            Release(2.89f,13.35f,5);
+            Release(3.24f,16.1f,5);
+            SteerAfterRelease(Target(1),-1,3.24f);
             Travel(0);
             TapShift(); TapShift(); TapShift();
             Ramp(Target(1),2);
@@ -621,11 +749,12 @@ public sealed partial class CourseScene
                 $"C smooth return preserves fourth gear at {fps}fps");
             Resume(.25f,.55f);
             if(fps==60) Resume(1.4f,5.8f);
-            Release(3.84f,28f,8);
+            Release(4.81f,38.65f,8);
+            SteerAfterRelease(peak,1,4.81f);
             Travel(0);
             for(int i=0;i<7*fps;i++) MoveWalk(Vector2.up,1f/fps);
             // Restart during the last short steps, with the original gear queued.
-            if(fps==60) Resume(3.1f,6.6f);
+            if(fps==60) Resume(4.1f,6.6f);
             // Outside free look a brief correction still returns to centre.
             float sideStart=feet.z;
             for(int i=0;i<Mathf.RoundToInt(.1f*fps);i++) MoveWalk(diagonal,1f/fps);
@@ -642,7 +771,8 @@ public sealed partial class CourseScene
             Expect(partial>.5f && Mathf.DeltaAngle(yaw,heading)<-.5f,
                 $"steer takeover {fps}fps {partial:F2} -> {Mathf.DeltaAngle(yaw,heading):F2}");
             for(int i=0;i<fps;i++) MoveWalk(diagonal,1f/fps);
-            Expect(Mathf.Abs(Mathf.DeltaAngle(heading,yaw+45))<1 && pace.Gear==4,
+            float heldTurn=Mathf.DeltaAngle(yaw,heading);
+            Expect(heldTurn>19 && heldTurn<28 && pace.Gear==4,
                 $"steer hold {fps}fps angle={Mathf.DeltaAngle(yaw,heading):F1}");
             for(int i=0;i<fps;i++) MoveWalk(Vector2.zero,1f/fps,false);
             Expect(walkSpeed==0 && !pace.Coasting && walker.Gait==0,$"UI stops promptly {fps}fps");
@@ -836,16 +966,21 @@ public sealed partial class CourseScene
         Expect(turn>3 && turn<25 && turnBank>2 && walkSpeed<peak/3.6f-.1f,$"turn={turn:F2} bank={turnBank:F2}");
         Shot("bend");
         from=feet;
+        // The preceding 0.15 s emergency turn has already shed 3.3 m/s.
+        float afterBend=walkSpeed*3.6f;
         yield return Advance(7);
         Expect(walkSpeed>0 && torsoLean<0,"braking");
         yield return Advance(50);
         Expect(walkSpeed>1 && walker.Gait>1,"sprint still moving after 0.95 s");
         yield return Advance(95);
         Expect(walkSpeed>0 && walker.Gait>0 && walker.Gait<1.6f,"short steps after sprint");
-        yield return Advance(70);
+        yield return Advance(75);
+        Expect(walkSpeed>0 && walkSpeed<.1f,$"last short step after turn at {walkSpeed:F3}m/s");
+        yield return Advance(6);
         float runout=V.Distance(from,feet);
-        Expect(walkSpeed==0 && walker.Gait<.01f && runout>9 && runout<23 && cam.fieldOfView==walkFov,
-            $"settle after sprint {runout:F2}m");
+        Expect(walkSpeed==0 && walker.Gait<.01f && Mathf.Abs(afterBend-51.28f)<.1f &&
+            Mathf.Abs(runout-23.65f)<.35f && cam.fieldOfView==walkFov,
+            $"settle after turn from {afterBend:F2} km/h in {runout:F2}m");
         Travel(0);
         heading=yaw=0;
         for(int i=0;i<30;i++) MoveWalk(Vector2.up,.09f);

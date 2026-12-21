@@ -71,15 +71,20 @@ internal struct SapporoPace
         // Keep momentum through the first strides, then take a couple of
         // short steps. Both speed and deceleration agree at the handoff.
         const float settleSpeed=2.6f, settleSeconds=1.3f;
-        float runOut=Mathf.Max(0,releaseSpeed-settleSpeed)*.17f;
+        // At higher release speeds allow progressively more time per m/s
+        // to shed the extra momentum. These are gameplay tuning values.
+        float excess=Mathf.Max(0,releaseSpeed-settleSpeed);
+        float runOut=excess*(.19f+.0002f*excess*excess);
         releaseElapsed+=dt;
         float target;
         if(releaseElapsed<runOut)
         {
             float t=releaseElapsed/runOut;
-            // Cubic Hermite from zero acceleration to -2 m/s².
-            target=Mathf.SmoothStep(releaseSpeed,settleSpeed,t)
-                +runOut*(settleSpeed/settleSeconds)*t*t*(1-t);
+            // Integral of a sin² braking pulse plus a linear ramp to the
+            // short-step deceleration. Sample in elapsed time, independent of FPS.
+            float tail=.5f*runOut*(settleSpeed/settleSeconds);
+            float pulse=t-Mathf.Sin(2*Mathf.PI*t)/(2*Mathf.PI);
+            target=releaseSpeed-tail*t*t-(excess-tail)*pulse;
         }
         else
         {

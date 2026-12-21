@@ -31,7 +31,8 @@ public sealed partial class CourseScene
     bool lookingAround;
     Vector2 lookOffset,returnOffset;
     float lookReturn,moveAngle;
-    const float MaxLateralAcceleration=19f;
+    const float MaxLateralAcceleration=8.4f;
+    float mouseInput,mousePending,mouseRate,pendingCoastTurn;
     float steerAngle,steerTime,steerReturnFrom,steerReturnProgress;
     Quaternion WalkRotation=>Quaternion.Euler(Mathf.Clamp(pitch+lookOffset.y,-24,72),yaw+lookOffset.x,0);
 
@@ -222,6 +223,7 @@ public sealed partial class CourseScene
     // the pointer, so releasing it never undoes a previous explicit unlock.
     void ReleaseWalkPointer()
     {
+        ClearWalkMouse();
         UpdateWalkLook(false,Vector2.zero,0);
         walkCursorFree=true;
         shiftPending=false;
@@ -248,6 +250,7 @@ public sealed partial class CourseScene
 
     void ResetWalkLook()
     {
+        ClearWalkMouse();
         lookingAround=false;
         lookReturn=moveAngle=steerAngle=steerTime=steerReturnProgress=0;
         lookOffset=Vector2.zero;
@@ -273,6 +276,7 @@ public sealed partial class CourseScene
         }
         if(held!=lookingAround)
         {
+            ClearWalkMouse();
             // Freeze the keyboard reference, not the body. Subtract the
             // previous input angle so a held diagonal is not applied twice.
             // On release keep steering through a turn, or recenter behind
@@ -290,6 +294,26 @@ public sealed partial class CourseScene
         }
     }
 
+    void ClearWalkMouse()=>mouseInput=mousePending=mouseRate=pendingCoastTurn=0;
+
+    // Mouse axes are displacement, not angular velocity. Split a frame's
+    // input over movement steps and damp only the outstanding turn.
+    float StepWalkMouse(float dx,float speed,float dt)
+    {
+        if(mousePending==0 && (dx==0 || speed<=SapporoWalker.Walk+.01f)) return dx*2.4f;
+        float weight=Mathf.InverseLerp(SapporoWalker.Walk,20f,speed);
+        weight*=1.6f-.6f*weight;
+        mousePending+=dx*Mathf.Lerp(2.4f,1.15f,weight);
+        float advance=Mathf.SmoothDamp(0,mousePending,ref mouseRate,.03f+.065f*weight,Mathf.Infinity,dt);
+        mousePending-=advance;
+        if(Mathf.Abs(mousePending)<.001f)
+        {
+            advance+=mousePending;
+            mousePending=mouseRate=0;
+        }
+        return advance;
+    }
+
     void OrbitWalk(Vector2 delta,float scroll)
     {
         if(lookingAround)
@@ -299,7 +323,8 @@ public sealed partial class CourseScene
         }
         else
         {
-            yaw+=delta.x*2.4f;
+            if(walkSpeed==0) yaw+=delta.x*2.4f;
+            else mouseInput+=delta.x;
             pitch=Mathf.Clamp(pitch-delta.y*2.4f,-24,72);
         }
         walkRadius=Mathf.Clamp(walkRadius*Mathf.Pow(.88f,scroll),1.7f,10);
@@ -342,6 +367,7 @@ public sealed partial class CourseScene
     // roughly the same width at a jog and at full sprint.
     float ForwardSteering(float target,float speed,float dt)
     {
+        float weight=Mathf.InverseLerp(SapporoWalker.Jog,20f,speed);
         if(target==0 && speed>2 && steerAngle!=0)
         {
             // Ease the released offset independently of mouse yaw. Small taps
@@ -350,7 +376,7 @@ public sealed partial class CourseScene
             steerTime=0;
             if(steerReturnProgress==0) steerReturnFrom=steerAngle;
             float atLimit=Mathf.Abs(steerReturnFrom)*Mathf.Deg2Rad*speed/MaxLateralAcceleration;
-            float seconds=Mathf.Max(.2f+1.25f*atLimit,1.5f*atLimit);
+            float seconds=Mathf.Max(.19f+.05f*weight+1.05f*atLimit,1.5f*atLimit);
             steerReturnProgress=Mathf.MoveTowards(steerReturnProgress,1,dt/seconds);
             steerAngle=Mathf.SmoothStep(steerReturnFrom,0,steerReturnProgress);
             return steerAngle;
@@ -364,11 +390,11 @@ public sealed partial class CourseScene
             return steerAngle;
         }
         bool reversing=target*steerAngle<0;
-        steerTime=reversing?0:Mathf.Min(.35f,steerTime+dt);
+        steerTime=reversing?0:Mathf.Min(.38f,steerTime+dt);
         float ramp=reversing
             ? Mathf.InverseLerp(.7f,3f,Mathf.Abs(steerAngle)*Mathf.Deg2Rad*speed)
-            : Mathf.InverseLerp(.08f,.35f,steerTime);
-        float acceleration=Mathf.SmoothStep(reversing?7.5f:5.5f,MaxLateralAcceleration,ramp);
+            : Mathf.InverseLerp(.07f,.27f+.1f*weight,steerTime);
+        float acceleration=Mathf.SmoothStep(reversing?6.8f:Mathf.Lerp(5f,3.85f,weight),MaxLateralAcceleration,ramp);
         steerAngle=Mathf.MoveTowards(steerAngle,target,acceleration*Mathf.Rad2Deg*dt/speed);
         return steerAngle;
     }
@@ -379,25 +405,31 @@ public sealed partial class CourseScene
         float target=amount>0?Mathf.Atan2(axes.x,axes.y)*Mathf.Rad2Deg:0;
         if(dt>0 && axes.y!=1) steerTime=steerAngle=steerReturnProgress=0;
         if(!hasControl) pace.Stop();
+        if(!hasControl || lookingAround) ClearWalkMouse();
         float distance=0;
         int steps=Mathf.Max(1,Mathf.CeilToInt(dt*60));
         float step=dt/steps;
+        float dx=mouseInput/steps;
+        if(dt>0) mouseInput=0;
         // Integrate in short steps so braking and turn radius survive frame drops.
         for(int i=0;i<steps && step>0;i++)
         {
             float before=walkSpeed;
+            float mouseTurn=StepWalkMouse(dx,before,step);
+            yaw+=mouseTurn;
             moveAngle=axes.y==1?ForwardSteering(target,before,step):target;
-            float bearing=amount>0?yaw+moveAngle:heading;
-            float fast=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,pace.Profile.Run,before));
-            float angle=Mathf.DeltaAngle(heading,bearing);
+            // Releasing a diagonal or backpedalling must not pull the runner
+            // toward the camera. Steer relative to the actual exit heading.
+            bool steerCoast=amount==0 && before>0 && hasControl && !lookingAround;
+            float angle=amount>0?Mathf.DeltaAngle(heading,yaw+moveAngle)
+                :steerCoast?Mathf.DeltaAngle(0,pendingCoastTurn+mouseTurn):0;
+            float fast=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,SapporoWalker.Jog,before));
             // Brake before reversing. At full speed lateral acceleration limits
             // the turn, rather than snapping the body to a new camera bearing.
             float limit=Mathf.Lerp(680,Mathf.Rad2Deg*MaxLateralAcceleration/Mathf.Max(1,before),fast);
             float turn=Mathf.Clamp(angle,-limit*step,limit*step);
-            heading+=turn;
             float requested;
-            // Handing control to the UI still stops promptly. Only releasing
-            // the movement keys lets the runner coast along the last heading.
+            // Steering during the run-out never restarts the acceleration ramp.
             if(!hasControl) requested=Mathf.MoveTowards(before,0,31f*step);
             else if(amount==0) requested=pace.Coast(before,step);
             else
@@ -406,13 +438,17 @@ public sealed partial class CourseScene
                 float rate=goal<before?22:(before>=pace.Profile.Run?8:13);
                 requested=Mathf.MoveTowards(before,goal,rate*step);
             }
-            V next=surface.Move(feet,Quaternion.Euler(0,heading,0)*V.forward*(requested*step));
+            V next=surface.Move(feet,Quaternion.Euler(0,heading+turn,0)*V.forward*(requested*step));
             V displacement=next-feet;
             displacement.y=0;
             float travel=displacement.magnitude;
             distance+=travel;
             feet=next;
             walkSpeed=travel/step;
+            // A blocked or completed final step leaves only the camera free.
+            if(amount==0 && walkSpeed==0) turn=0;
+            heading+=turn;
+            pendingCoastTurn=steerCoast && walkSpeed>0?angle-turn:0;
             // Pushing into a barrier must not charge up a stationary sprint.
             if(requested>.03f && (walkSpeed<.01f || (amount==0 && requested-walkSpeed>.03f))) pace.Stop();
             float lateral=walkSpeed*turn*Mathf.Deg2Rad/step;
