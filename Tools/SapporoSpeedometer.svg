@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 512 512">
+  <!-- Coordinates are in the 512-unit layout used in SapporoSpeedometer.
+       Export at 2x with a transparent background. Text is drawn by Unity. -->
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#f9ffd6"/><stop offset=".22" stop-color="#fbffed"/>
+      <stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#cec3e2"/>
+    </linearGradient>
+    <linearGradient id="face" x1=".35" y1="0" x2=".6" y2="1">
+      <stop stop-color="#fff"/><stop offset=".53" stop-color="#fff"/>
+      <stop offset=".535" stop-color="#faf8ff"/><stop offset="1" stop-color="#e9e6f9"/>
+    </linearGradient>
+    <linearGradient id="grass" x2=".15" y2="1">
+      <stop stop-color="#d5fc39"/><stop offset=".4" stop-color="#93e100"/><stop offset="1" stop-color="#50b500"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff89a"/><stop offset=".4" stop-color="#ffdb46"/><stop offset="1" stop-color="#ff9533"/>
+    </linearGradient>
+    <linearGradient id="race">
+      <stop stop-color="#3bd487"/><stop offset=".24" stop-color="#80dd22"/>
+      <stop offset=".48" stop-color="#b3e80a"/><stop offset=".72" stop-color="#ffd538"/>
+      <stop offset=".9" stop-color="#ff9633"/><stop offset="1" stop-color="#ff634e"/>
+    </linearGradient>
+    <linearGradient id="rose" x2=".15" y2="1">
+      <stop stop-color="#ff9ab1"/><stop offset=".5" stop-color="#ff498c"/><stop offset="1" stop-color="#ed2664"/>
+    </linearGradient>
+    <linearGradient id="sheen" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".42"/><stop offset=".46" stop-color="#fff" stop-opacity=".13"/>
+      <stop offset=".49" stop-color="#fff" stop-opacity="0"/><stop offset=".92" stop-color="#80334a" stop-opacity=".08"/>
+    </linearGradient>
+    <pattern id="checks" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="skewX(-16)">
+      <path fill="#b1a8cd" d="M0 0h10v10H0zM10 10h10v10H10z"/>
+    </pattern>
+    <pattern id="stripes" width="34" height="24" patternUnits="userSpaceOnUse" patternTransform="skewX(-24)">
+      <path d="M0 0v24" stroke="white" stroke-width="3" opacity=".56"/>
+    </pattern>
+    <radialGradient id="clear">
+      <stop offset=".23" stop-color="#fff"/><stop offset=".72" stop-color="white" stop-opacity=".52"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <path id="scale" d="M-74.306 62.350A97 97 0 1 1 74.306 62.350"/>
+    <path id="sparkle" d="M0-10 Q1-2 8 0 Q1 1 0 10 Q-1 1-8 0 Q-1-2 0-10" fill="#ffda36" stroke="#fda209" stroke-width="1"/>
+    <path id="major" d="M0-86v8" stroke="#725976" stroke-width="3.3" stroke-linecap="round"/>
+    <path id="minor" d="M0-85v3.5" stroke="#9987ab" stroke-width="2" stroke-linecap="round"/>
+    <g id="ticks">
+      <use xlink:href="#major"/>
+      <use xlink:href="#minor" transform="rotate(6.5)"/>
+      <use xlink:href="#minor" transform="rotate(13)"/>
+      <use xlink:href="#minor" transform="rotate(19.5)"/>
+      <use xlink:href="#minor" transform="rotate(26)"/>
+    </g>
+    <g id="wing" stroke="#fff" stroke-width="2" stroke-linejoin="round">
+      <path d="M46 71Q72 71 90 62Q85 75 73 79L78 78Q71 88 57 90L48 86Z" fill="#8b7caf" stroke="#8b7caf" stroke-width="5"/>
+      <path d="M45 68Q71 69 90 60Q85 73 73 77L78 76Q71 86 57 88L48 84Z" fill="url(#sun)"/>
+      <path d="M59 79L74 76"/>
+    </g>
+  </defs>
+
+  <!-- Dial shell, scale and racing wings -->
+  <g transform="translate(120 120)">
+    <circle cy="4" r="111" fill="#382347" opacity=".27"/>
+    <circle cy="2" r="110" fill="#8e80a1" stroke="#685375" stroke-width="3"/>
+    <circle cy="-1" r="110" fill="url(#rim)" stroke="#685375" stroke-width="2"/>
+    <circle r="105" fill="url(#grass)"/>
+    <circle r="90" fill="url(#face)"/>
+    <circle r="90" fill="url(#checks)" opacity=".16"/>
+    <circle r="90" fill="url(#clear)"/>
+    <g stroke-linecap="round" fill="none">
+      <use xlink:href="#scale" stroke="#fff" stroke-width="19"/>
+      <use xlink:href="#scale" stroke="#a499b5" stroke-width="16"/>
+      <use xlink:href="#scale" stroke="#d9d6e8" stroke-width="13"/>
+      <use xlink:href="#scale" stroke="#f6f5ff" stroke-width="4" opacity=".62"/>
+    </g>
+    <use xlink:href="#ticks" transform="rotate(-130)"/><use xlink:href="#ticks" transform="rotate(-97.5)"/>
+    <use xlink:href="#ticks" transform="rotate(-65)"/><use xlink:href="#ticks" transform="rotate(-32.5)"/>
+    <use xlink:href="#ticks"/><use xlink:href="#ticks" transform="rotate(32.5)"/>
+    <use xlink:href="#ticks" transform="rotate(65)"/><use xlink:href="#ticks" transform="rotate(97.5)"/>
+    <use xlink:href="#major" transform="rotate(130)"/>
+    <use xlink:href="#wing"/><use xlink:href="#wing" transform="scale(-1 1)"/>
+    <use xlink:href="#sparkle" transform="translate(-67 4) scale(.74)"/>
+    <use xlink:href="#sparkle" transform="translate(67 -6) scale(.85)"/>
+  </g>
+  <!-- Separate masked fill, with the same centre and sweep as the ticks -->
+  <g transform="translate(376 120)" fill="none" stroke-linecap="round">
+    <use xlink:href="#scale" stroke="url(#race)" stroke-width="14"/>
+    <path d="M-76.604 64.279A100 100 0 1 1 76.604 64.279" stroke="white" stroke-width="3.5" opacity=".35"/>
+    <path d="M-70.86 59.46A92.5 92.5 0 1 1 70.86 59.46" stroke="#795617" stroke-width="2.5" opacity=".18"/>
+  </g>
+  <!-- Bar, 280 by 20 -->
+  <g transform="translate(8 252)">
+    <rect x="1" y="1" width="278" height="18" rx="9" fill="#aca0be" stroke="#fff" stroke-width="2"/>
+    <rect x="3" y="4" width="274" height="13" rx="6.5" fill="#dfdcee"/>
+    <rect x="4" y="3" width="272" height="14" rx="7" fill="url(#stripes)"/>
+  </g>
+  <g transform="translate(8 280)">
+    <rect x="3" y="3" width="274" height="14" rx="7" fill="url(#race)"/>
+    <rect x="3" y="3" width="274" height="14" rx="7" fill="url(#sheen)"/>
+    <rect x="4" y="3" width="272" height="14" rx="7" fill="url(#stripes)"/>
+  </g>
+  <!-- Horseshoe pin -->
+  <g transform="translate(36 340)">
+    <circle cy="1" r="24" fill="#b0a0c7"/>
+    <circle cy="-1" r="23" fill="url(#grass)" stroke="#fff" stroke-width="3"/>
+    <path d="M-21 3 Q0 0 16-15A22 22 0 0 0-21 3" fill="white" opacity=".23"/>
+    <g transform="rotate(14)" stroke-linecap="round" stroke-linejoin="round">
+      <path id="shoe" d="M-10 -12C-28 23 28 23 10-12L4-9C16 11-16 11-4-9Z" fill="url(#sun)"/>
+      <use xlink:href="#shoe" stroke="#987038" stroke-width="5"/>
+      <use xlink:href="#shoe" stroke="white" stroke-width="2.5"/>
+      <use xlink:href="#shoe"/>
+      <path d="M-10 -5h.1 M10 -5h.1 M-9 4h.1 M9 4h.1 M0 9h.1" stroke="#be701a" stroke-width="2.3"/>
+      <use xlink:href="#sparkle" transform="translate(13 -13) scale(.65)" stroke="white"/>
+    </g>
+  </g>
+  <!-- Pin points inward at the current speed. -->
+  <g transform="translate(95 315)" stroke-linejoin="round">
+    <path id="marker" d="M-10 11A10 10 0 1 1 10 11L0 32Z" fill="url(#rose)" stroke="#a42c60" stroke-width="3"/>
+    <use xlink:href="#marker" stroke="#fff" stroke-width="4" style="paint-order:stroke"/>
+    <circle cy="10" r="4.3" fill="#fff"/>
+  </g>
+  <!-- Tinted state lozenge. The highlight is always white. -->
+  <g transform="translate(8 382)">
+    <rect x="1" y="2" width="118" height="37" rx="18.5" fill="#796490" opacity=".75"/>
+    <rect x="1" width="118" height="37" rx="18.5" fill="#fff"/>
+  </g>
+  <rect x="11" y="433" width="114" height="33" rx="16.5" fill="#fff"/>
+  <g transform="translate(144 430)">
+    <rect x="3" y="3" width="114" height="33" rx="16.5" fill="url(#sheen)"/>
+    <path d="M11 10Q14 6 22 6H98" stroke="#fff" opacity=".52" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+    <path d="M9 29Q14 35 20 34H100Q106 34 111 29" stroke="#723645" stroke-width="2" opacity=".25" fill="none"/>
+    <path d="M14 15L20 20L14 25M106 15L100 20L106 25" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+  </g>
+</svg>

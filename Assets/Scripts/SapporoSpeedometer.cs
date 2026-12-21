@@ -14,8 +14,11 @@ internal sealed class SapporoSpeedometer : IDisposable
     static readonly string[] Shapes={"Dial","Bar","Digits","Off"}, ShapesZh={"圆弧表","横条表","数字表","关闭"};
     static readonly string[] Sides={"Right","Centre","Left"}, SidesZh={"右下","底部居中","左下"};
     static readonly string[] Gaits={"IDLE","WALK","JOG","RUN","SPRINT"}, GaitsZh={"静止","步行","慢跑","赛跑","冲刺"};
-    static readonly Color32 Cool=new Color32(88,236,225,255), Lime=new Color32(201,255,99,255),
-        Amber=new Color32(255,183,76,255), Ink=new Color32(10,24,35,234);
+    static readonly Color32 Ink=new Color32(76,50,77,255), Plum=new Color32(109,83,126,255);
+    static readonly Color32[] Ribbons={
+        new Color32(145,126,177,255),new Color32(49,170,223,255),new Color32(20,189,136,255),
+        new Color32(116,195,0,255),new Color32(255,129,19,255)
+    };
     internal Face Style {get;private set;}
     internal Corner Position {get;private set;}
     internal string StyleName=>(UiLocale.Chinese?ShapesZh:Shapes)[(int)Style];
@@ -27,9 +30,11 @@ internal sealed class SapporoSpeedometer : IDisposable
     Canvas canvas;
     RectTransform panels,settings,body,pointer;
     readonly Vector3[] corners=new Vector3[4];
-    Sprite background,track,bar;
-    Image fill;
+    Sprite plate,arc,barTrack,barFill,shoe,marker,rim,tint,shine,card;
+    Image fill,ribbon;
     Text speed,state;
+    Outline lettering;
+    int lastGait=-1;
     Face built=Face.Off;
     bool chinese;
 
@@ -86,52 +91,39 @@ internal sealed class SapporoSpeedometer : IDisposable
         return image;
     }
 
-    static Color32 Accent(float t)=> t<.6f ? Color32.Lerp(Cool,Lime,t/.6f) : Color32.Lerp(Lime,Amber,(t-.6f)/.22f);
-    static Sprite Texture(int w,int h,Color32[] pixels)
+    // The source SVG uses a 512-unit grid, with (0,0) at the top left.
+    // All custom layers share one texture. Only the fill and pin move.
+    void LoadArt()
     {
-        var tex=new Texture2D(w,h,TextureFormat.RGBA32,true) {
-            filterMode=FilterMode.Trilinear,wrapMode=TextureWrapMode.Clamp,name="Speedometer"
-        };
-        tex.SetPixels32(pixels);
-        tex.Apply(true,true);
-        return Sprite.Create(tex,new Rect(0,0,w,h),Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+        Texture2D atlas=Resources.Load<Texture2D>("UI/SapporoSpeedometer");
+        Sprite Cut(int x,int y,int w,int h)
+        {
+            float k=atlas.width/512f;
+            return Sprite.Create(atlas,new Rect(x*k,(512-y-h)*k,w*k,h*k),
+                Vector2.one*.5f,100,0,SpriteMeshType.FullRect);
+        }
+        plate=Cut(4,4,232,232);
+        arc=Cut(260,4,232,232);
+        barTrack=Cut(8,252,280,20);
+        barFill=Cut(8,280,280,20);
+        shoe=Cut(8,312,56,56);
+        marker=Cut(81,313,28,38);
+        rim=Cut(8,382,120,40);
+        tint=Cut(8,430,120,40);
+        shine=Cut(144,430,120,40);
+        card=Resources.Load<Sprite>("UI/Common/utx_btn_square_00_sl");
     }
 
-    // Bake the scale once at 2x. Unity UI clips the coloured layer with its
-    // built-in Radial360 fill, so the gauge needs no per-frame texture updates.
-    void DialSprites()
+    void Badge(float x,float y,int w,int h,int size)
     {
-        const int n=464;
-        var plate=new Color32[n*n];
-        var band=new Color32[n*n];
-        for(int i=0;i<plate.Length;i++)
-        {
-            float x=(i%n+.5f)*.5f-116,y=(i/n+.5f)*.5f-116;
-            float r=Mathf.Sqrt(x*x+y*y);
-            if(r>113) continue;
-            var c=Color32.Lerp(new Color32(14,33,45,212),Ink,r/108);
-            if(r>108) c=new Color32(5,15,26,(byte)(120*(113-r)/5));
-            else if(r>107) c=new Color32(205,238,246,128);
-            if(r>=79 && r<=104)
-            {
-                float t=.5f+Mathf.Atan2(x,y)*Mathf.Rad2Deg/Sweep;
-                if(t>=0 && t<=1)
-                {
-                    if(r>=97)
-                    {
-                        c=new Color32(78,97,108,255);
-                        band[i]=Accent(t);
-                    }
-                    int mark=Mathf.RoundToInt(t*40);
-                    bool big=mark%5==0;
-                    if(r<=93 && r>=(big?81:87) && Mathf.Abs(mark-t*40)<(big?.115f:.061f))
-                        c=big?new Color32(241,249,255,255):new Color32(161,183,198,255);
-                }
-            }
-            plate[i]=c;
-        }
-        background=Texture(n,n,plate);
-        track=Texture(n,n,band);
+        var tag=Box(body,"Pace",x,y,w,h);
+        Layer(tag,rim,Color.white);
+        ribbon=Layer(Box(tag,"Ribbon",0,0,w,h),tint,Color.white);
+        Layer(Box(tag,"Gloss",0,0,w,h),shine,Color.white);
+        state=Label(x,y+2,w,h,size,Color.white);
+        lettering=state.gameObject.AddComponent<Outline>();
+        lettering.effectDistance=new Vector2(1,-1);
+        lastGait=-1;
     }
 
     void Layout()
@@ -140,50 +132,49 @@ internal sealed class SapporoSpeedometer : IDisposable
         built=Style;
         Tenths=-1;
         bool dial=Style==Face.Dial,wide=Style==Face.Bar;
-        int width=dial?232:wide?304:174, height=dial?232:wide?98:74;
+        if(!plate) LoadArt();
+        int width=dial?232:wide?324:178, height=dial?232:wide?100:76;
         body=Box(canvas.transform,"Speed",0,0,width,height);
         body.anchorMin=body.anchorMax=Vector2.zero;
-        body.pivot=new Vector2(.5f,.5f);
         if(dial)
         {
-            if(!background) DialSprites();
-            Layer(body,background,Color.white);
-            fill=Layer(Box(body,"Arc",0,0,232,232),track,Color.white);
+            Layer(body,plate,Color.white);
+            fill=Layer(Box(body,"Arc",0,0,232,232),arc,Color.white);
             fill.fillMethod=Image.FillMethod.Radial360;
             fill.fillOrigin=(int)Image.Origin360.Bottom;
             fill.fillClockwise=true;
             for(int i=0;i<=4;i++)
             {
                 float angle=(i*.25f-.5f)*Sweep*Mathf.Deg2Rad;
-                Label(66*Mathf.Sin(angle),66*Mathf.Cos(angle),36,24,16,new Color32(194,214,221,255)).text=(i*20).ToString();
+                Label(66*Mathf.Sin(angle),66*Mathf.Cos(angle),36,24,16,Plum).text=(i*20).ToString();
             }
             pointer=Box(body,"Marker",0,0,1,1);
-            Layer(Box(pointer,"Pointer",0,95,5,26),panel,Color.white).type=Image.Type.Sliced;
-            speed=Label(0,3,124,77,52,Color.white);
-            Label(0,-34,90,26,17,new Color32(199,220,231,255),false).text="km/h";
-            state=Label(0,-69,100,30,18,Cool);
+            Layer(Box(pointer,"Pin",0,96,28,38),marker,Color.white);
+            Layer(Box(body,"Horseshoe",0,40,31,31),shoe,Color.white);
+            Badge(0,-76,120,40,21);
         }
         else
         {
-            Layer(body,panel,Ink).type=Image.Type.Sliced;
-            speed=Label(wide?-83:-23,wide?8:1,120,71,wide?50:44,Color.white);
-            Label(wide?0:51,wide?1:-10,64,26,17,Color.white,false).text="km/h";
-            state=Label(wide?86:51,wide?6:13,wide?115:70,28,wide?18:13,Cool);
+            var frame=Layer(body,card?card:panel,Color.white);
+            frame.type=Image.Type.Sliced;
+            frame.pixelsPerUnitMultiplier=1.8f;
             if(wide)
             {
-                if(!bar)
-                {
-                    var pixels=new Color32[540*12];
-                    for(int i=0;i<pixels.Length;i++)
-                        if(i%27<24) pixels[i]=Accent(i%540/539f);
-                    bar=Texture(540,12,pixels);
-                }
-                Layer(Box(body,"Scale",0,-29,270,6),bar,new Color(.35f,.4f,.45f,.85f));
-                fill=Layer(Box(body,"Fill",0,-29,270,6),bar,Color.white);
+                Layer(Box(body,"Horseshoe",-127,12,48,48),shoe,Color.white);
+                Layer(Box(body,"Scale",0,-25,280,20),barTrack,Color.white);
+                fill=Layer(Box(body,"Fill",0,-25,280,20),barFill,Color.white);
                 fill.fillMethod=Image.FillMethod.Horizontal;
                 fill.fillOrigin=(int)Image.OriginHorizontal.Left;
+                Badge(98,12,102,36,18);
             }
+            else Badge(47,15,72,26,13);
         }
+        speed=Label(dial?-2:wide?-58:-36,dial?2:wide?12:3,122,72,dial?54:wide?49:43,Ink);
+        speed.fontStyle=FontStyle.Italic;
+        var depth=speed.gameObject.AddComponent<Shadow>();
+        depth.effectColor=new Color32(200,188,221,210);
+        depth.effectDistance=new Vector2(0,-2);
+        Label(dial?0:wide?16:47,dial?-35:wide?1:-12,60,26,dial?19:17,Plum).text="km/h";
         if(Style!=Face.Number) fill.type=Image.Type.Filled;
     }
 
@@ -251,11 +242,17 @@ internal sealed class SapporoSpeedometer : IDisposable
         if(Tenths==value && chinese==UiLocale.Chinese) return;
         Tenths=value;
         chinese=UiLocale.Chinese;
-        speed.text=(value/10)+"<size=28>."+(value%10)+"</size>";
+        speed.text=(value/10)+(built==Face.Number?"<size=24>.":"<size=29>.")+(value%10)+"</size>";
         float t=Mathf.Clamp01(value/(Range*10));
         int gait=value==0?0:value<130?1:value<330?2:value<555?3:4;
         state.text=(chinese?GaitsZh:Gaits)[gait];
-        state.color=Accent(t);
+        if(gait!=lastGait)
+        {
+            lastGait=gait;
+            Color color=Ribbons[gait];
+            ribbon.color=color;
+            lettering.effectColor=Color.Lerp(color,Ink,.46f);
+        }
         if(Style==Face.Dial)
         {
             float angle=Sweep*(t-.5f);
@@ -268,7 +265,7 @@ internal sealed class SapporoSpeedometer : IDisposable
     public void Dispose()
     {
         if(canvas) Object.Destroy(canvas.gameObject);
-        foreach(var sprite in new[]{background,track,bar})
-            if(sprite) { Object.Destroy(sprite.texture); Object.Destroy(sprite); }
+        foreach(var sprite in new[]{plate,arc,barTrack,barFill,shoe,marker,rim,tint,shine})
+            if(sprite) Object.Destroy(sprite);
     }
 }
