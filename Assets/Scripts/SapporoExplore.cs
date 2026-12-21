@@ -20,6 +20,9 @@ public sealed partial class CourseScene
     SapporoSpeedometer speedometer;
     bool captureSpeedometer;
     bool walking,walkerPlaced,racing;
+    bool walkCursorFree,shiftPending,jogging,sprinting;
+    bool FastPace=>racing?sprinting:jogging;
+    internal bool UsesWalkEscape=>walking && (!walkCursorFree || exportPending);
     int walkSpot;
     V feet;
     float heading,walkRadius,walkFov,walkSpeed,turnBank,torsoLean,sprintView;
@@ -54,12 +57,14 @@ public sealed partial class CourseScene
             return;
         }
         racing=!racing;
+        shiftPending=false;
         modeExpires=Time.unscaledTime+6;
         panel.Refresh();
     }
 
     void OnApplicationQuit()
     {
+        StopNavigation();
         // Release the local physics scene before Unity tears down PhysX.
         surface?.Dispose();
     }
@@ -100,6 +105,7 @@ public sealed partial class CourseScene
         if(racing && !walker.CanRace)
         {
             racing=false;
+            shiftPending=sprinting=false;
             panel.Refresh();
             PhotoNotice(UiLocale.Chinese?"本地缺少比赛动作，已返回探索模式":"Race clips missing. Back to exploration.",4);
         }
@@ -142,6 +148,7 @@ public sealed partial class CourseScene
     {
         if(!walking) return;
         walking=false;
+        walkCursorFree=shiftPending=jogging=sprinting=false;
         speedometer.Hide();
         walkerPlaced=false;
         racing=false;
@@ -172,7 +179,6 @@ public sealed partial class CourseScene
         }
         if(exportPending) CancelStill();
         ReleaseExposure();
-        StopNavigation();
         walkSpot=index;
         feet=landing;
         walkerPlaced=true;
@@ -187,33 +193,76 @@ public sealed partial class CourseScene
         panel.Refresh();
     }
 
+    // Esc and focus loss stay released until a scene click. Alt only borrows
+    // the pointer, so releasing it never undoes a previous explicit unlock.
+    void ReleaseWalkPointer()
+    {
+        walkCursorFree=true;
+        shiftPending=false;
+    }
+
+    bool UpdateWalkCapture(bool release,bool temporary,bool sceneClick)
+    {
+        if(release) ReleaseWalkPointer();
+        else if(!temporary && sceneClick) walkCursorFree=false;
+        if(temporary) shiftPending=false;
+        return !walkCursorFree && !temporary;
+    }
+
+    void WalkShift(bool pressed,bool released,bool shortcut)
+    {
+        // Commit on key-up so Shift+T, Shift+0 etc. can consume the modifier.
+        if(pressed) shiftPending=true;
+        if(shortcut) shiftPending=false;
+        if(!released || !shiftPending) return;
+        shiftPending=false;
+        if(racing) sprinting=!sprinting;
+        else jogging=!jogging;
+        modeExpires=Time.unscaledTime+2;
+    }
+
+    void OrbitWalk(Vector2 delta,float scroll)
+    {
+        yaw+=delta.x*2.4f;
+        pitch=Mathf.Clamp(pitch-delta.y*2.4f,-24,72);
+        walkRadius=Mathf.Clamp(walkRadius*Mathf.Pow(.88f,scroll),1.7f,10);
+    }
+
     void NavigateWalk()
     {
         if(!AttachWalker()) { WalkUnavailable(); return; }
-        bool pointer=cam.pixelRect.Contains(Input.mousePosition) &&
+        bool alt=Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+        bool lost=gesture==Gesture.Look && Cursor.lockState!=CursorLockMode.Locked;
+        bool click=walkCursorFree && Input.GetMouseButtonDown(0) && cam.pixelRect.Contains(Input.mousePosition) &&
             !(EventSystem.current && EventSystem.current.IsPointerOverGameObject());
-        if(gesture==Gesture.Look && (!Input.GetMouseButton(1) || Cursor.lockState!=CursorLockMode.Locked ||
-            Input.GetKeyDown(KeyCode.Escape))) StopNavigation();
-        if(pointer && Input.GetMouseButtonDown(1)) BeginLook();
-        if(gesture==Gesture.Idle && pointer && Input.GetMouseButtonDown(0)) gesture=Gesture.Orbit;
-        if(gesture==Gesture.Orbit && !Input.GetMouseButton(0)) StopNavigation();
-        if((gesture==Gesture.Look || gesture==Gesture.Orbit) &&
-            !Input.GetMouseButtonDown(1) && !Input.GetMouseButtonDown(0))
+        bool dragging=gesture!=Gesture.Look && !walkCursorFree && Input.GetMouseButton(0);
+        bool look=UpdateWalkCapture(lost || Input.GetKeyDown(KeyCode.Escape),alt || dragging || exportPending,click);
+        if(!look)
         {
-            yaw+=Input.GetAxisRaw("Mouse X")*2.4f;
-            pitch=Mathf.Clamp(pitch-Input.GetAxisRaw("Mouse Y")*2.4f,-24,72);
+            if(gesture==Gesture.Look) StopNavigation();
         }
-        if(pointer || gesture==Gesture.Look)
-            walkRadius=Mathf.Clamp(walkRadius*Mathf.Pow(.88f,Input.mouseScrollDelta.y),1.7f,10);
-        var axes=new Vector2(Axis(KeyCode.D,KeyCode.A),Axis(KeyCode.W,KeyCode.S));
-        MoveWalk(axes,Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift),
-            Mathf.Min(Time.deltaTime,.09f));
+        else
+        {
+            // Ignore the cursor warp on the first frame of each capture.
+            if(gesture!=Gesture.Look) BeginLook();
+            else OrbitWalk(new Vector2(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y")),Input.mouseScrollDelta.y);
+
+            bool pressed=Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift);
+            bool released=(Input.GetKeyUp(KeyCode.LeftShift) || Input.GetKeyUp(KeyCode.RightShift)) &&
+                !Input.GetKey(KeyCode.LeftShift) && !Input.GetKey(KeyCode.RightShift);
+            bool shortcut=Input.GetKeyDown(KeyCode.T) || Input.GetKeyDown(KeyCode.M) ||
+                Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0) ||
+                Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.V);
+            WalkShift(pressed,released,shortcut);
+        }
+        var axes=look?new Vector2(Axis(KeyCode.D,KeyCode.A),Axis(KeyCode.W,KeyCode.S)):Vector2.zero;
+        MoveWalk(axes,FastPace,Mathf.Min(Time.deltaTime,.09f));
     }
 
-    void MoveWalk(Vector2 axes,bool shift,float dt)
+    void MoveWalk(Vector2 axes,bool fastPace,float dt)
     {
         var input=Quaternion.Euler(0,yaw,0)*V.ClampMagnitude(new V(axes.x,0,axes.y),1);
-        float target=racing?(shift?SapporoWalker.Sprint:SapporoWalker.Run):(shift?SapporoWalker.Jog:SapporoWalker.Walk);
+        float target=racing?(fastPace?SapporoWalker.Sprint:SapporoWalker.Run):(fastPace?SapporoWalker.Jog:SapporoWalker.Walk);
         float desired=target*input.magnitude;
         float bearing=desired>0?Mathf.Atan2(input.x,input.z)*Mathf.Rad2Deg:heading;
         float distance=0;

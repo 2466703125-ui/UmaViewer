@@ -22,10 +22,16 @@ public sealed partial class CourseScene
 
     void OnApplicationFocus(bool active)
     {
-        if (!active) StopNavigation();
+        if (!active) SuspendNavigation();
     }
 
-    void OnDisable() => StopNavigation();
+    void OnDisable() => SuspendNavigation();
+
+    void SuspendNavigation()
+    {
+        if(walking) ReleaseWalkPointer();
+        StopNavigation();
+    }
 
     void StopNavigation()
     {

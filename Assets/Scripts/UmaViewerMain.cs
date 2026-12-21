@@ -93,6 +93,10 @@ public class UmaViewerMain : MonoBehaviour
         if (!Input.GetKeyDown(KeyCode.Escape) || !Screen.fullScreen)
             return false;
 
+        // The first Escape in third person belongs to the captured pointer.
+        if (Instance && Instance.TryGetComponent<CourseScene>(out var course) && course.UsesWalkEscape)
+            return false;
+
         Screen.fullScreenMode = FullScreenMode.Windowed;
         Screen.fullScreen = false;
         WasEscapeConsumedThisFrame = true;

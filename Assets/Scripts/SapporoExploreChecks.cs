@@ -84,6 +84,33 @@ public sealed partial class CourseScene
         yield return null;
         Expect(walking && walker!=null && walker.Animated,"walk button + clips");
         if(!walking || walker==null) { Application.Quit(3); yield break; }
+        // Exercise the same input transitions without sending OS input from
+        // a hidden player. No mouse button is involved in orbiting.
+        Expect(UpdateWalkCapture(false,false,false) && UsesWalkEscape,"start with mouse look");
+        float baseYaw=yaw,basePitch=pitch,baseRadius=walkRadius;
+        OrbitWalk(new Vector2(6,-3),1);
+        Expect(yaw>baseYaw && pitch>basePitch && walkRadius<baseRadius && heading==baseYaw,"mouse orbit independent of heading");
+        OrbitWalk(new Vector2(-6,100),-1);
+        Expect(Mathf.Abs(yaw-baseYaw)<.01f && pitch==-24 && Mathf.Abs(walkRadius-baseRadius)<.01f,"orbit limits and zoom");
+        yaw=baseYaw; pitch=basePitch; walkRadius=baseRadius;
+        Expect(!UpdateWalkCapture(false,true,false) && UpdateWalkCapture(false,false,false),"Alt releases then resumes");
+        Expect(!UpdateWalkCapture(true,false,false) && !UsesWalkEscape &&
+            !UpdateWalkCapture(false,true,true) && !UpdateWalkCapture(false,false,false) &&
+            UpdateWalkCapture(false,false,true),"Esc stays free until scene click");
+        WalkShift(true,false,false);
+        OnApplicationFocus(false);
+        WalkShift(false,true,false);
+        Expect(!FastPace && !UpdateWalkCapture(false,false,false) && UpdateWalkCapture(false,false,true),
+            "focus loss cancels pending Shift and releases mouse");
+        WalkShift(true,false,false);
+        WalkShift(false,false,true);
+        WalkShift(false,true,false);
+        Expect(!FastPace,"Shift shortcuts leave pace unchanged");
+        void TapShift()
+        {
+            WalkShift(true,false,false);
+            WalkShift(false,true,false);
+        }
         using var frames=new CheckFrames(cam,true);
         string dir=Path.GetFullPath(Path.Combine(Application.dataPath,"../Views/Explore8"));
         Directory.CreateDirectory(dir);
@@ -126,9 +153,11 @@ public sealed partial class CourseScene
         panel.Click("Race");
         yield return null;
         Expect(racing && walker.CanRace && walker.RunningType==1,"race panel + local race clips");
+        Expect(!FastPace,"race starts at regular pace");
+        TapShift();
         panel.Click("Race");
         yield return null;
-        Expect(!racing && walking && course==loaded,"explore panel");
+        Expect(!racing && walking && course==loaded && !FastPace,"explore pace independent of sprint");
         captureSpeedometer=System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-speed-check")>=0;
         if(captureSpeedometer)
         {
@@ -181,7 +210,10 @@ public sealed partial class CourseScene
         yield return Advance(54,false,true);
         Expect(feet.x<start.x-1 && walker.Gait>.9f && walker.Gait<1.1f,"walk + blend");
         Shot("walk");
-        yield return Advance(52,true,true);
+        WalkShift(true,false,false);
+        for(int i=0;i<60;i++) WalkShift(false,false,false);
+        WalkShift(false,true,false);
+        yield return Advance(52,FastPace,true);
         Expect(feet.x<start.x-5 && Mathf.Abs(walkSpeed-5.7f)<.02f && Mathf.Abs(walker.Gait-2)<.02f && course==loaded,"jog + blend");
         Shot("run");
         float follow=yaw;
@@ -193,6 +225,9 @@ public sealed partial class CourseScene
         Expect(details.CarsOnRoad==110 && details.LeadCar!=car && worldSeconds>frozen,"traffic + clock advance");
         yaw+=130;
         yield return Advance(16);
+        Expect(FastPace,"jog persists after braking");
+        TapShift();
+        Expect(!FastPace,"second Shift tap returns to walk");
         Shot("turn");
         // Keep the gait sample fixed, but let both physics and late IK run
         // as the camera orbits behind, beside and in front of the model.
@@ -232,18 +267,21 @@ public sealed partial class CourseScene
         yield return CheckGaze();
         Travel(0);
         ToggleRace();
-        yield return Advance(15,false,true);
+        Expect(FastPace,"race remembers sprint independently");
+        TapShift();
+        yield return Advance(15,FastPace,true);
         Expect(walkSpeed>2 && walkSpeed<5 && torsoLean>0 && walker.Model.GetHumanBones().Any(t=>t.name=="Spine"),"gradual push-off");
-        yield return Advance(56,false,true);
+        yield return Advance(56,FastPace,true);
         float Kmh(V from,int ticks)=>V.Distance(from,feet)*60/ticks*3.6f;
         var from=feet;
-        yield return Advance(30,false,true);
+        yield return Advance(30,FastPace,true);
         Expect(Mathf.Abs(Kmh(from,30)-45)<.15f && Mathf.Abs(walker.Gait-3)<.01f,$"run {Kmh(from,30):F2} km/h");
         if(captureSpeedometer) Expect(speedometer.Tenths==450,"speedometer 45");
         Shot("race");
-        yield return Advance(55,true,true);
+        TapShift();
+        yield return Advance(55,FastPace,true);
         from=feet;
-        yield return Advance(30,true,true);
+        yield return Advance(30,FastPace,true);
         Expect(Mathf.Abs(Kmh(from,30)-66)<.15f && walker.Gait>3.99f && cam.fieldOfView>walkFov+4 &&
             radius>walkRadius+.35f,$"sprint {Kmh(from,30):F2} km/h FOV={cam.fieldOfView:F1}");
         Shot("sprint");
@@ -289,7 +327,7 @@ public sealed partial class CourseScene
         Expect(feet.z>114 && feet.z<115.72f && walkSpeed<.05f && walker.Gait<.05f,$"blocked sprint {feet.z:F2} speed={walkSpeed:F2}");
         if(captureSpeedometer) Expect(speedometer.Tenths==0,"speedometer blocked");
         Travel(1);
-        Expect(racing && walkSpeed==0 && walker.Gait==0 && cam.fieldOfView==walkFov,"travel resets momentum");
+        Expect(racing && FastPace && walkSpeed==0 && walker.Gait==0 && cam.fieldOfView==walkFov,"travel resets momentum and keeps pace");
         ChangeTime(2);
         yield return new WaitForSecondsRealtime(1.7f);
         yield return Advance(110,true,true);
@@ -351,7 +389,9 @@ public sealed partial class CourseScene
         yield return Advance(112,true,true);
         Expect(Mathf.Abs(walkSpeed*3.6f-66)<.15f && walker.Gait>3.99f,"type 3 sprint");
         bool widened=cam.fieldOfView>walkFov;
+        ReleaseWalkPointer();
         ToggleWalk();
+        Expect(!walkCursorFree && !shiftPending && !jogging && !sprinting && !UsesWalkEscape,"exit clears walk input");
         var restored=UmaViewerBuilder.Instance.CurrentUMAContainer;
         if(captureSpeedometer) Expect(!speedometer.Visible,"exit hides speedometer");
         Expect(widened && !walking && !racing && cam.fieldOfView==walkFov && walker==null && surface==null && cam.transform.position==saved &&

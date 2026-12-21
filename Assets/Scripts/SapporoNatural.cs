@@ -257,18 +257,23 @@ public sealed partial class CourseScene
                 !ui.SceneList.transform.parent.parent.gameObject.activeInHierarchy) return;
             if(sprintView>0 && Event.current.type==EventType.Repaint) DrawAirflow();
         }
-        if(!hint) return;
+        bool resume=walking && walkCursorFree;
+        if(!hint && !resume) return;
         if(courseStatus==null) courseStatus=new GUIStyle(GUI.skin.box) {
             font=UiLocale.FontFor(LabelWeight.Medium),fontSize=15,alignment=TextAnchor.MiddleCenter
         };
         if(walking)
         {
-            string help=racing?
-                (UiLocale.Chinese?"WASD 跑步    Shift 冲刺    R 探索":"WASD Run    Shift Sprint    R Explore"):
-                (UiLocale.Chinese?"WASD 步行    Shift 慢跑    R 赛跑":"WASD Walk    Shift Jog    R Race");
-            help+=UiLocale.Chinese?"    K 时速表    L 位置    V 退出":"    K Gauge    L Position    V Exit";
-            float width=Mathf.Min(Screen.width-16,530);
-            GUI.Box(new Rect((Screen.width-width)*.5f,Screen.height*.1f,width,34),help,courseStatus);
+            bool zh=UiLocale.Chinese;
+            string pace=racing?(sprinting?(zh?"冲刺":"Sprint"):(zh?"常规跑":"Run")):
+                (jogging?(zh?"慢跑":"Jog"):(zh?"步行":"Walk"));
+            string help=resume?(zh?"点击场景继续控制角色    V 返回自由镜头":"Click the scene to resume    V Free camera"):
+                (zh?$"WASD {pace}    点按 Shift 换挡    R 切模式    K 时速表    L 位置":
+                    $"WASD {pace}    Tap Shift to toggle pace    R Mode    K Gauge    L Position")+
+                (zh?"\n移动鼠标转视角    按住 Alt 操作界面    Esc 释放鼠标    V 退出":
+                    "\nMouse Look    Hold Alt for UI    Esc Free cursor    V Exit");
+            float width=Mathf.Min(Screen.width-16,resume?380:550);
+            GUI.Box(new Rect((Screen.width-width)*.5f,Screen.height*.1f,width,resume?32:54),help,courseStatus);
             return;
         }
         string text;

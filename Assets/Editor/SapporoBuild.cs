@@ -10,7 +10,8 @@ public static class SapporoBuild
 {
     public static void Windows()
     {
-        var folder = Environment.GetCommandLineArgs().Contains("-test-player") ? "Model-Test" : "RaceViewer";
+        var args = Environment.GetCommandLineArgs();
+        var folder = args.Contains("-test-player") ? "Model-Test" : "RaceViewer";
         var output = Path.GetFullPath(Path.Combine(Application.dataPath, "../..", folder, "UmaViewer.exe"));
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
         const BuildTarget target=BuildTarget.StandaloneWindows64;
@@ -26,7 +27,8 @@ public static class SapporoBuild
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes = EditorBuildSettings.scenes.Where(x => x.enabled).Select(x => x.path).ToArray(),
                 locationPathName = output, target = BuildTarget.StandaloneWindows64,
-                options = BuildOptions.None
+                // A restored comparison player can have older resources than Unity's build cache.
+                options = args.Contains("-rebuild-player") ? BuildOptions.CleanBuildCache : BuildOptions.None
             });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new Exception("Sapporo build failed: " + report.summary.result);

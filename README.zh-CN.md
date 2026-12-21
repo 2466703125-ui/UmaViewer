@@ -6,7 +6,7 @@
 
 本分支基于 v2.1.35，增加双语界面、赛场选择和台服、日服本地资源切换，并修复 Live 将时间轴预留节点当作演员、后排灯光覆盖主唱的问题。游戏客户端、数据库和资源包需自行准备。
 
-1. 使用 Unity 2022.3.62f3 系列打开工程。Windows x64 构建入口为 `SapporoBuild.Windows`，输出到工程同级的 `RaceViewer`。加 `-test-player` 可输出到 `Model-Test`。
+1. 使用 Unity 2022.3.62f3 系列打开工程。Windows x64 构建入口为 `SapporoBuild.Windows`，输出到工程同级的 `RaceViewer`。加 `-test-player` 可输出到 `Model-Test`。如果输出目录曾还原成旧版，可加 `-rebuild-player` 完整重建，避免增量构建沿用旧资源。
 2. 首次打开 `UmaViewer.exe`，在引导或 **设置 → 其他** 中点 **选择日服数据目录** 或 **选择台服数据目录**。选择含 `meta`、`master/master.mdb` 和 `dat` 的数据目录，也可以选其 `dat` 或 `master` 子目录。日服支持选择包含 `umamusume_Data/Persistent` 的安装目录。请先用游戏客户端下载完整资源。
 3. 查看器根据数据库中的角色名识别版本，选错服时会提示。一个可用目录会自动启用对应服。添加另一服时保留当前模型，两服都可用后可用 **服务器** 切换，或传入 `-resource-server tw` / `-resource-server jp`。切服或替换当前服数据目录会重新加载场景，请先保存姿势。已有 [ResourceProfiles.json](ResourceProfiles.example.json) 仍支持单独配置数据库和 dat 路径，相对路径以配置文件所在目录为准。
 4. 在场景（Scenes）→ 赛场选择中切换天气、终点门、比赛距离和起跑闸。可用 `-course 10001` 直接打开札幌。按 F6 退出赛场后再播放演唱会。
@@ -102,9 +102,11 @@
 | R | 在探索和赛跑间切换，保留角色、地点和视角。也可点“自由探索”面板的模式按钮 |
 | K | 依次切换圆弧表、横条表、数字表和关闭。默认使用圆弧表 |
 | L | 依次切换右下、底部居中和左下。表盘样式与位置会分别记住 |
-| WASD | 相对镜头方向移动。探索时步行约 5.8 km/h，赛跑时加速到 45 km/h |
-| 按住 Shift + WASD | 探索时短步跑约 20.5 km/h，赛跑时冲刺到 66 km/h。松开 Shift 回到常速，松开移动键刹停 |
-| 左键或右键拖动，滚轮 | 环绕角色、调整距离。遇到遮挡时镜头靠近，离开后回到设定距离 |
+| WASD | 相对镜头方向移动，松开移动键刹停。停下后再起步沿用所选档位 |
+| 点按 Shift | 探索时切换步行（5.8 km/h）和慢跑（20.5 km/h），赛跑时切换常规跑（45 km/h）和冲刺（66 km/h）。本次第三人称期间两种模式分别记住档位，退出后重置 |
+| 移动鼠标，滚轮 | 进入第三人称后隐藏指针，直接移动鼠标环绕角色，滚轮调节远近。遇到遮挡时镜头靠近，离开后回到设定距离 |
+| 按住 Alt | 临时显示鼠标，方便操作界面。松开后恢复镜头控制 |
+| Esc | 释放鼠标。点击场景空白处恢复控制。切出窗口后再回来也可这样恢复 |
 | B | 轮换草地直道、砂地跑道、内场公园、入口广场。面板可以直接选地点 |
 | V | 返回进入前的自由镜头。选固定机位、切至原景或切换赛场也会退出探索 |
 | G | 在微风、自然风、强风间切换。切换时保留云层当前位置 |
@@ -194,7 +196,7 @@ F2 显示最近约一秒的应用帧间隔，每秒更新四次。P95 表示这�
 
 用 `-force-d3d12 -resource-server jp -explore-check` 或 `-force-d3d11 -resource-server tw -explore-check` 检查落点、护栏、步态、实测跑速、转向、刹停、镜头、环境时钟、换人和退出恢复。实机画面写入 `Views/Explore8`。另加 `-explore-reel` 可改为固定步长采集 30 帧/秒的五段画面序列。测实际游览帧耗时请给 `Tools/Measure-Sapporo.ps1` 加 `-Walk`，可配合 `-Rain`，与 `-Tour` 二选一。
 
-给 `-explore-check` 加上 `-speed-check` 可验证时速表按钮和读数，并保存同一冲刺画面的九种表盘组合，供 `Tools/sapporo_explore.html` 的“时速表对比”页使用。测试时用默认样式和位置，不会覆盖用户偏好。再加 `-explore-reel` 可录制带时速表的演示帧。
+`-explore-check` 会检查鼠标环绕、释放与恢复、Shift 换挡和组合键，以及四档移动速度。加上 `-speed-check` 可验证时速表按钮和读数，并保存同一冲刺画面的九种表盘组合，供 `Tools/sapporo_explore.html` 的“时速表对比”页使用。测试时用默认样式和位置，不会覆盖用户偏好。再加 `-explore-reel` 可录制带时速表的演示帧。
 
 时速表美术源文件为 `Tools/SapporoSpeedometer.svg`。修改后将整张画布导出为 1024×1024 透明 PNG，覆盖 `Assets/Resources/UI/SapporoSpeedometer.png`，保留原有导入设置。各图层的裁切区域见 `SapporoSpeedometer.LoadArt()`，数字和中英文标签由查看器实时绘制。
 

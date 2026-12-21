@@ -460,7 +460,7 @@ public sealed partial class CourseScene : MonoBehaviour
         if (testing) return;
         if (Gallop.Live.Director.instance || !Application.isFocused || EditingText())
         {
-            StopNavigation();
+            SuspendNavigation();
             return;
         }
         if (UmaViewerUI.Instance && UmaViewerUI.Instance.LiveTime)
