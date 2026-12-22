@@ -13,7 +13,7 @@ public sealed partial class CourseScene
         if(!ui.SelectCharacterPannel.activeSelf) ui.ToggleUIPanel(ui.SelectCharacterPannel);
         yield return null;
         int failed=0;
-        foreach(var id in new[]{"1001","1002_30","1002"})
+        foreach(var id in new[]{"1001","1006","1002_30","1002"})
         {
             ui.CharactersList.content.GetComponentsInChildren<UmaUIContainer>(true)
                 .First(x=>x.Id==id.Substring(0,4)).Button.onClick.Invoke();
@@ -39,6 +39,31 @@ public sealed partial class CourseScene
             var armR=bones.First(b=>b.name=="Arm_R");
             var handL=bones.First(b=>b.name=="Wrist_L");
             var handR=bones.First(b=>b.name=="Wrist_R");
+            var root=model.transform;
+            Vector3 Point(Transform b)=>root.InverseTransformPoint(b.position)/model.BodyScale;
+            Vector3 Bone(string name)=>Point(bones.First(b=>b.name==name));
+            void CheckStance(string stage,bool common)
+            {
+                var l=Bone("Ankle_L");
+                var r=Bone("Ankle_R");
+                var lf=Bone("Toe_L")-l;
+                var rf=Bone("Toe_R")-r;
+                float left=-Mathf.Atan2(lf.x,lf.z)*Mathf.Rad2Deg;
+                float right=Mathf.Atan2(rf.x,rf.z)*Mathf.Rad2Deg;
+                float knees=Bone("Knee_R").x-Bone("Knee_L").x;
+                float ankles=r.x-l.x;
+                float wrists=Point(handR).x-Point(handL).x;
+                bool ok=common ? walker.PersonalWeight==0 && left>=0 && right>=0 && left<12 && right<12 &&
+                    knees>.15f && knees<ankles && ankles>.21f && ankles<.27f &&
+                    Mathf.Abs(l.y-.127f)<.006f && Mathf.Abs(r.y-.127f)<.006f &&
+                    Point(handR).x>.22f && Point(handL).x<-.22f && wrists<.57f &&
+                    Point(armL).y-Point(handL).y>.32f && Point(armR).y-Point(handR).y>.32f :
+                    walker.PersonalWeight>.99f;
+                // Oguri's own idle has a wider stance and asymmetric turnout.
+                if(!common && id=="1006") ok&=left>12 && right>3 && right<10 && ankles>.26f && wrists<.48f;
+                if(!ok) failed++;
+                Debug.Log($"[StandCheck] {(ok?"PASS":"FAIL")} {id} {stage} turnout={left:F1}/{right:F1} knees={knees:F3} ankles={ankles:F3} wrists={wrists:F3} height={l.y:F3}/{r.y:F3} personal={walker.PersonalWeight:F2}");
+            }
             void Check(string stage,bool level,bool armsDown=false)
             {
                 float drop=Mathf.Max(armL.position.y-handL.position.y,armR.position.y-handR.position.y)/model.BodyScale;
@@ -60,6 +85,16 @@ public sealed partial class CourseScene
                 File.WriteAllBytes(Path.Combine(dir.FullName,$"stand-{id}-{stage}.png"),image.EncodeToPNG());
                 Destroy(image);
             }
+            void View(string name,float angle)
+            {
+                var oldPosition=cam.transform.position;
+                var oldRotation=cam.transform.rotation;
+                var centre=feet+Vector3.up*(.81f*model.BodyScale);
+                cam.transform.position=centre+Quaternion.AngleAxis(angle,Vector3.up)*root.forward*(2.08f*model.BodyScale);
+                cam.transform.LookAt(centre);
+                Capture(name);
+                cam.transform.SetPositionAndRotation(oldPosition,oldRotation);
+            }
             yaw=heading+180;
             pitch=0;
             radius=walkRadius=2.8f;
@@ -70,7 +105,14 @@ public sealed partial class CourseScene
                 Place();
                 yield return new WaitForEndOfFrame();
                 Check("neutral-"+i,true,true);
-                if(i==1) Capture("track");
+                CheckStance("stance-"+i,true);
+                if(i==1)
+                {
+                    Capture("track");
+                    View("front",0);
+                    View("side",90);
+                    View("back",180);
+                }
             }
             foreach(bool personal in new[]{false,true})
             {
@@ -80,6 +122,8 @@ public sealed partial class CourseScene
                     for(int j=0;j<105;j++) MoveWalk(Vector2.zero,1f/60);
                     yield return new WaitForEndOfFrame();
                     Check("personal",true);
+                    CheckStance("personal-stance",false);
+                    if(id=="1006") View("personal",0);
                 }
                 var left=handL.position;
                 var right=handR.position;

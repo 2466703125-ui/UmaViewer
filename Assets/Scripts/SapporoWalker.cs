@@ -27,6 +27,8 @@ internal sealed class SapporoWalker : IDisposable
     readonly float[] lengths=new float[6];
     readonly int gaitCount;
     readonly Transform spine;
+    readonly LimbSide leftSide,rightSide;
+    readonly bool adjustStand;
     // Indices are shared by the mixer and the contact calibration below.
     // Idle, walk, short step, race, sprint.
     // At the measured 1.15 m per cycle this gives about 115 steps/min.
@@ -42,6 +44,351 @@ internal sealed class SapporoWalker : IDisposable
     internal bool Animated=>graph.IsValid();
     internal float Gait=>gait;
     internal float PersonalWeight=>Animated && mixer.GetInputCount()>gaitCount ? mixer.GetInputWeight(gaitCount) : 0;
+
+    // Zero is toe-off, Duration is the first landing contact. Keep the
+    // support stroke separate from the ballistic part of the trajectory.
+    internal struct JumpState
+    {
+        const float Gravity=20f;
+        float time,load,push,absorb,settle,stroke;
+        internal float Duration {get; private set;}
+        internal float Speed {get; private set;}
+        internal float Run {get; private set;}
+        internal bool Active=>load>0;
+        internal float UntilTakeoff=>Mathf.Max(0,-time);
+        internal bool Airborne=>Duration>0 && time<Duration;
+        internal float Progress=>Duration>0?Mathf.Clamp01(time/Duration):0;
+        internal float After=>time-Duration;
+        internal float Height=>Airborne?.5f*Gravity*time*(Duration-time):0;
+        internal float PlantSpeed {get; private set;}
+        internal float SwingRemaining;
+        internal float Load=>load;
+        internal float Preparation=>Mathf.Clamp01(1+time/load);
+        internal float Drive=>Mathf.Clamp01(1+time/push);
+        internal float Catch=>Mathf.Clamp01(After/absorb);
+        internal float Recover=>Mathf.Clamp01((After-absorb)/settle);
+        internal float Weight=>Ease(Preparation*1.65f)*(1-Ease(Recover));
+        internal float Bend=>time<0?Ease((time+load)/(load-push))*(1-Ease(Drive)):
+            Ease(Catch)*(1-Ease(Recover));
+        internal float Tip=>Mathf.Lerp(.024f,.012f,Run);
+        internal static float Ease(float x)=>Mathf.SmoothStep(0,1,x);
+        static float Flight(float v)=>.575f/(1+.037f*Mathf.Max(0,v-Jog));
+
+        // The power curves reach the same vertical speed as the parabola
+        // at both seams. The pelvis is still decelerating after contact.
+        internal float Offset(float scale)
+        {
+            if(!Active) return 0;
+            float tip=Tip*scale;
+            if(Airborne) return tip+Height;
+            float depth=stroke*scale;
+            if(time < -push) return -depth*Ease((time+load)/(load-push));
+            if(After>=absorb) return -depth*(1-Ease(Recover));
+            float v=.5f*Gravity*(time<0?Flight(Speed):Duration);
+            float x=time<0?Drive:1-Catch;
+            float power=Mathf.Max(1.1f,v*(time<0?push:absorb)/(depth+tip));
+            return -depth+(depth+tip)*Mathf.Pow(x,power);
+        }
+
+        internal bool Begin(float speed)
+        {
+            if(Active) return false;
+            Speed=speed;
+            Run=.76f*Mathf.InverseLerp(0,Jog,speed)+.24f*Mathf.InverseLerp(Jog,18,speed);
+            load=Mathf.Lerp(.215f,.12f,Run);
+            push=Mathf.Lerp(.105f,.068f,Run);
+            absorb=Mathf.Lerp(.097f,.053f,Run);
+            settle=Mathf.Lerp(.172f,.098f,Run);
+            stroke=Mathf.Lerp(.176f,.087f,Run);
+            time=-load;
+            return true;
+        }
+
+        // At racing speed, shorten a near plant and give the other foot
+        // time to swing through if the current step is already committed.
+        // Only the preparation changes. Flight still uses takeoff speed.
+        internal void AlignPlant(float remaining,float race)
+        {
+            float toPlant=remaining/Mathf.Max(.1f,Speed);
+            load=Mathf.Lerp(load,Mathf.Clamp(toPlant,.085f,.18f),race);
+            push=Mathf.Min(push,.62f*load);
+            time=-load;
+            PlantSpeed=Mathf.Min(Speed,remaining/load);
+        }
+
+        internal void Step(float dt,float speed)
+        {
+            if(!Active) return;
+            time+=dt;
+            if(Duration==0)
+            {
+                Speed=speed;
+                if(time<-.000001f) return;
+                time=Mathf.Max(0,time);
+                Duration=Flight(speed);
+            }
+            if(Speed-speed>.02f) Speed=speed;
+            if(After>=absorb+settle) this=default;
+        }
+    }
+
+    internal JumpState Jump;
+    bool leadLeft;
+    internal float StridePhase=>phase;
+    float entryPhase,pushPhase,strikePhase,entryRate;
+    float StrideMetres()
+    {
+        int lower=Mathf.Clamp((int)gait,1,gaitCount-2);
+        return Mathf.Lerp(cycle[lower],cycle[lower+1],gait-lower)*Mathf.Max(.75f,Model.BodyScale)/.983f;
+    }
+
+    internal bool TryJump(float speed)
+    {
+        if(!Animated || !Jump.Begin(speed)) return false;
+        // Use the next support foot. Never rewind a stride to meet a
+        // contact that has already passed when Space was pressed.
+        entryPhase=phase;
+        float metres=StrideMetres();
+        entryRate=speed/metres;
+        float race=Mathf.InverseLerp(Jog,12,speed);
+        float sprint=Mathf.InverseLerp(Jog,18,speed);
+        float support=.5f*Mathf.Ceil((phase+.06f*race)*2);
+        float next=support+Mathf.Lerp(.006f,.022f,sprint);
+        leadLeft=Mathf.Repeat(support,1)>.25f;
+        Jump.AlignPlant((next-phase)*metres,race);
+        pushPhase=next+Mathf.Clamp(phase+entryRate*Jump.Load-next,-.048f,.018f);
+        strikePhase=support+Mathf.Lerp(.415f,.454f,sprint);
+        return true;
+    }
+
+    // Retain the authored counter-swing of shoulders and hips. Stretch
+    // mid-stride more than the two ends so foot speed matches the ground.
+    float JumpPhase(float rate)
+    {
+        if(Jump.UntilTakeoff>0)
+        {
+            float t=Jump.Preparation;
+            float advance=pushPhase-entryPhase;
+            float baseStep=Mathf.Min(entryRate*Jump.Load,1.2f*advance);
+            // Keep the initial footfall close to normal speed. Make up
+            // any missing travel while the incoming shoe clears the turf.
+            float blend=t*t*t*(10+t*(-15+6*t));
+            return entryPhase+t*baseStep+(advance-baseStep)*blend;
+        }
+        if(Jump.Airborne)
+        {
+            float t=Jump.Progress;
+            float advance=strikePhase-pushPhase;
+            float adjust=Mathf.Clamp(entryRate*Jump.Duration-advance,0,.8f*advance);
+            return pushPhase+t*advance+adjust*t*(1-t)*(1-2*t);
+        }
+        return strikePhase+Jump.After*rate;
+    }
+
+    // The common home loop turns both knees in and hides the hands under
+    // flared skirts. Work in the runner's frame so banking and turns carry
+    // the pose with them. Retain the clip's weight shift and foot stagger.
+    sealed class LimbSide
+    {
+        readonly Transform thigh,knee,ankle,toe,arm,elbow,wrist;
+        readonly float side;
+        readonly Quaternion restToe;
+
+        internal LimbSide(System.Collections.Generic.List<Transform> bones,bool left)
+        {
+            side=left?-1:1;
+            string suffix=left?"_L":"_R";
+            Transform Bone(string name)
+            {
+                string fullName=name+suffix;
+                return bones.Find(b=>b && b.name==fullName);
+            }
+            thigh=Bone("Thigh"); knee=Bone("Knee"); ankle=Bone("Ankle"); toe=Bone("Toe");
+            restToe=toe?toe.localRotation:Quaternion.identity;
+            arm=Bone("Arm"); elbow=Bone("Elbow"); wrist=Bone("Wrist");
+        }
+
+        static void Aim(Transform joint,Transform end,Vector3 direction,float weight)
+        {
+            var turn=Quaternion.FromToRotation(end.position-joint.position,direction);
+            joint.rotation=Quaternion.Slerp(Quaternion.identity,turn,weight)*joint.rotation;
+        }
+
+        Vector3 planted;
+        float soleAngle;
+
+        internal void Plant(Transform root)
+        {
+            if(!toe || !ankle) return;
+            var inverse=Quaternion.Inverse(root.rotation);
+            planted=inverse*(toe.position-root.position);
+            var shoe=inverse*(toe.position-ankle.position);
+            soleAngle=Mathf.Atan2(-shoe.y,shoe.z)*Mathf.Rad2Deg;
+        }
+
+        static float Ease(float x)=>JumpState.Ease(x);
+        static Vector3 Pitch(float angle,float width)=>
+            Quaternion.AngleAxis(angle,Vector3.right)*new Vector3(width,-1,0);
+
+        // Solve a supported leg in world space. The foot pivots around the
+        // forefoot while the pelvis moves. Preserve both segment lengths.
+        void Support(Vector3 goal,Quaternion frame,ref Vector3 upper,ref Vector3 lower,float weight)
+        {
+            var delta=goal-thigh.position;
+            float a=Vector3.Distance(thigh.position,knee.position);
+            float b=Vector3.Distance(knee.position,ankle.position);
+            float d=Mathf.Clamp(delta.magnitude,Mathf.Abs(a-b)+.0001f,a+b-.0001f);
+            var axis=delta.normalized;
+            var pole=Vector3.ProjectOnPlane(frame*new Vector3(side*.11f,0,1),axis).normalized;
+            float x=(d*d+a*a-b*b)/(2*d);
+            var mid=x*axis+Mathf.Sqrt(Mathf.Max(0,a*a-x*x))*pole;
+            upper=Vector3.Slerp(upper,mid.normalized,weight);
+            lower=Vector3.Slerp(lower,(axis*d-mid).normalized,weight);
+        }
+
+        void JumpLeg(Quaternion frame,Vector3 floor,bool lead,JumpState jump,float scale,float running)
+        {
+            if(!thigh || !knee || !ankle || !toe) return;
+            float t=jump.Progress,run=Ease(jump.Run/.9f);
+            float stride=Ease(Mathf.Max(jump.Run/.147f,jump.Speed/Walk));
+            float rise=Ease(t/.45f),reach=Ease((t-.42f)/.5f);
+            float lift=lead?21+rise*24-reach*30:-5+rise*11-reach*4;
+            float fold=lead?23-rise*8-reach*19:18+Ease(t/.58f)*27-reach*17;
+            var upper=frame*Pitch(-lift,side*.085f).normalized;
+            var lower=frame*Pitch(fold,side*.055f).normalized;
+            var foot=frame*Pitch((lead?Mathf.Lerp(69,36,reach):74)-90,side*.06f).normalized;
+            // At a run keep the animated stride, including its forward lean,
+            // knee drive and ankle roll. Add clearance around the apex only.
+            if(running>0)
+            {
+                float tuck=Ease(t/.44f)*(1-Ease((t-.50f)/.39f));
+                var axis=frame*Vector3.right;
+                var thighDir=Quaternion.AngleAxis((lead?-13:-4)*tuck,axis)*(knee.position-thigh.position).normalized;
+                var shinDir=Quaternion.AngleAxis((lead?14:7)*tuck,axis)*(ankle.position-knee.position).normalized;
+                upper=Vector3.Slerp(upper,thighDir,running);
+                lower=Vector3.Slerp(lower,shinDir,running);
+                foot=Vector3.Slerp(foot,(toe.position-ankle.position).normalized,running);
+            }
+            // Blend at the ankle target, before aiming the leg. At speed only
+            // the push leg plants on ascent and only the lead leg on descent.
+            float off=(1-Ease(t/(lead?.30f:.36f)))*(lead?1-stride:1);
+            float land=Ease((t-(lead?.70f:.79f))/(lead?.30f:.21f))*(lead?1:1-stride);
+            float support=off+land,clearance=.039f*scale;
+            if(support>0)
+            {
+                bool leaving=off>0;
+                float heel=leaving?Ease((jump.Drive-.32f)/.68f):1-Ease(jump.Catch*1.7f);
+                float roll=leaving?Mathf.Lerp(Mathf.Lerp(soleAngle,46,stride),76,heel):46+21*heel;
+                var flat=leaving?planted:new Vector3(side*.12f,.042f,lead?.045f:.002f)*scale;
+                if(!leaving && !lead) flat.y+=.044f*scale*(1-Ease(jump.Catch*2.6f));
+                // A shoe cannot stay locked for the entire run-up at 18 m/s.
+                // Pass the support beneath the hips during the short contact.
+                float step=leaving?-Mathf.Lerp(.115f,.35f,run)*scale+Mathf.Lerp(jump.Speed,jump.PlantSpeed,running)*jump.UntilTakeoff:
+                    Mathf.Lerp(.09f,.18f,run)*scale-jump.Speed*jump.After;
+                float swing=leaving?Ease((step/scale-.28f)/.39f):Ease((-step/scale-.32f)/.32f);
+                // Don't pull the incoming leg to ground while the knee is
+                // still driving forward on a long approach.
+                if(leaving) swing=Mathf.Max(swing,Ease((jump.SwingRemaining-.12f)/.14f));
+                // Release the constraint once the foot passes its contact
+                // patch. Otherwise the end of the stride is pulled forward.
+                support*=1-running*swing;
+                foot=Vector3.Slerp(foot,frame*Pitch(roll-90,side*.06f).normalized,support);
+                // Keep the incoming shoe clear during the dip. It is still
+                // swinging forward until the last part of the plant.
+                float liftToe=(.052f+(leaving?.073f*running*jump.Bend:0))*run*swing;
+                clearance+=liftToe*scale;
+                var moving=new Vector3(side*.07f*scale,(.041f+liftToe)*scale,
+                    Mathf.Clamp(step,-.42f*scale,.35f*scale));
+                var pivot=floor+frame*Vector3.Lerp(flat,moving,stride);
+                // Once airborne, release the pivot with the body so a
+                // distant ground target cannot snap the knee straight.
+                pivot.y+=jump.Height;
+                var shoe=(frame*Pitch(roll-90,side*.06f)).normalized;
+                var goal=pivot-shoe*Vector3.Distance(ankle.position,toe.position);
+                Support(goal,frame,ref upper,ref lower,support);
+            }
+            // Blending the solved knee with a straight knee can push the
+            // foot through the grass. Keep the lock through recovery.
+            float weight=Mathf.Lerp(1-Ease((jump.Recover-.78f)/.22f),jump.Weight,stride);
+            if(jump.After>=0)
+            {
+                float release=lead?Mathf.Clamp(.54f/Mathf.Max(1,jump.Speed),.029f,.081f):.031f;
+                weight*=1-stride*Ease((jump.After-release)/.062f);
+            }
+            Aim(thigh,knee,upper,weight);
+            Aim(knee,ankle,lower,weight);
+            Aim(ankle,toe,foot,weight);
+            toe.localRotation=Quaternion.Slerp(toe.localRotation,restToe,weight*(1-running));
+            float bottom=Mathf.Min(toe.position.y-clearance,ankle.position.y-.100f*scale);
+            if(bottom<floor.y)
+            {
+                // At speed a partially blended running pose can drop the
+                // heel below ground during the handoff to the next step.
+                var shoe=ankle.rotation;
+                Support(ankle.position+Vector3.up*(floor.y-bottom),frame,ref upper,ref lower,1);
+                Aim(thigh,knee,upper,1);
+                Aim(knee,ankle,lower,1);
+                ankle.rotation=shoe;
+            }
+        }
+
+        Vector3 relaxedArm,relaxedForearm;
+
+        internal void RememberArms(Quaternion frame)
+        {
+            if(!arm || !elbow || !wrist) return;
+            var local=Quaternion.Inverse(frame);
+            relaxedArm=local*(elbow.position-arm.position).normalized;
+            relaxedForearm=local*(wrist.position-elbow.position).normalized;
+        }
+
+        internal void JumpPose(Quaternion frame,Vector3 floor,bool lead,JumpState jump,float scale,float stride)
+        {
+            JumpLeg(frame,floor,lead,jump,scale,stride);
+            // Running arms already carry the correct opposite-leg timing.
+            // For a standing jump, let the starting gesture relax beside the
+            // skirt without a backswing, forward reach or forced wrist roll.
+            if(!arm || !elbow || !wrist || stride>=1) return;
+            float t=jump.Progress;
+            float balance=Mathf.Sin(t*Mathf.PI);
+            float open=.35f+.11f*balance+.055f*jump.Bend;
+            var upper=new Vector3(side*open,-1,-.09f-.07f*jump.Bend);
+            var fore=new Vector3(side*(open+.10f),-.97f,.24f+balance*(lead?.06f:.2f));
+            float release=Ease((jump.Preparation+.96f*t)*.69f);
+            if(relaxedArm.sqrMagnitude>.5f)
+            {
+                upper=Vector3.Slerp(relaxedArm,upper,release);
+                fore=Vector3.Slerp(relaxedForearm,fore,release);
+            }
+            float weight=(1-stride)*(1-Ease(jump.Recover));
+            Aim(arm,elbow,frame*upper,weight);
+            Aim(elbow,wrist,frame*fore,weight);
+        }
+
+        internal void Apply(Quaternion frame,float weight)
+        {
+            if(thigh && knee && ankle && toe)
+            {
+                // Carry the turnout through the thigh, then restore the
+                // original pitch and roll of the shoe after aiming both links.
+                var foot=Quaternion.Inverse(frame)*(toe.position-ankle.position);
+                float yaw=Mathf.Atan2(foot.x,foot.z)*Mathf.Rad2Deg;
+                var turn=Quaternion.AngleAxis(Mathf.DeltaAngle(yaw,side*6)*weight,frame*Vector3.up);
+                var sole=turn*ankle.rotation;
+                thigh.rotation=turn*thigh.rotation;
+                Aim(thigh,knee,frame*new Vector3(side*.07f,-1,.014f),weight);
+                Aim(knee,ankle,frame*new Vector3(side*.065f,-1,-.125f),weight);
+                ankle.rotation=sole;
+            }
+            if(arm && elbow && wrist)
+            {
+                // A soft elbow with the forearm a little farther out. Leave
+                // some motion from the original breathing cycle in the arms.
+                Aim(arm,elbow,frame*new Vector3(side*.345f,-1,-.15f),weight*.94f);
+                Aim(elbow,wrist,frame*new Vector3(side*.54f,-1,.20f),weight*.94f);
+            }
+        }
+    }
 
     static AnimationClip Clip(string path)
     {
@@ -99,7 +446,8 @@ internal sealed class SapporoWalker : IDisposable
             int id=body?.Id??0;
             Profile=SapporoRaceProfile.For(body!=null && !body.IsMob?id:0);
             var personal=Clip($"3d/motion/event/body/chara/chr{id}_00/anm_eve_chr{id}_00_idle01_loop");
-            var stand=Clip(common+"homestand01_loop");
+            var home=Clip(common+"homestand01_loop");
+            var stand=home;
             if(!stand) stand=Clip(common+"idle01_loop");
             if(!stand) stand=personal;
             fallbackIdle=personal ? personal : stand;
@@ -121,7 +469,11 @@ internal sealed class SapporoWalker : IDisposable
                 Debug.LogWarning($"[Walk] Incomplete local motion set stand={!!stand} walk={!!walk} jog={!!clips[2]}");
                 return;
             }
-            spine=model.GetHumanBones().Find(b=>b.name=="Spine");
+            var bones=model.GetHumanBones();
+            spine=bones.Find(b=>b && b.name=="Spine");
+            adjustStand=home;
+            leftSide=new LimbSide(bones,true);
+            rightSide=new LimbSide(bones,false);
             animator.runtimeAnimatorController=null;
             animator.enabled=true;
             animator.applyRootMotion=false;
@@ -148,6 +500,8 @@ internal sealed class SapporoWalker : IDisposable
 
     internal void ResetStride()
     {
+        Jump=default;
+        leadLeft=false;
         gait=phase=recovery=idleTime=stillTime=personalTime=personalBlend=0;
     }
 
@@ -159,9 +513,9 @@ internal sealed class SapporoWalker : IDisposable
         if(mixer.GetInputCount()>gaitCount)
         {
             // Let the coast finish. A new step cancels the wait even during the fade.
-            stillTime=gait==0 ? Mathf.Min(StandSeconds,stillTime+dt) : 0;
+            stillTime=gait==0 && !Jump.Active ? Mathf.Min(StandSeconds,stillTime+dt) : 0;
             bool settled=stillTime>=StandSeconds;
-            personalBlend=Mathf.MoveTowards(personalBlend,settled?1:0,dt/(settled?SettleSeconds:LeaveSeconds));
+            personalBlend=Mathf.MoveTowards(personalBlend,settled?1:0,dt/(settled?SettleSeconds:Jump.Active?.12f:LeaveSeconds));
             personalTime=personalBlend>0 ? Mathf.Repeat(personalTime+dt,lengths[gaitCount]) : 0;
             inputs[gaitCount].SetTime(personalTime);
             float weight=idle*Mathf.SmoothStep(0,1,personalBlend);
@@ -181,8 +535,16 @@ internal sealed class SapporoWalker : IDisposable
 
     internal void Pose(Vector3 feet,float heading,float distance,float speed,float dt,float bank,float lean,bool coasting)
     {
-        bool teleport=(Model.transform.position-feet).sqrMagnitude>4;
+        var floor=feet;
+        shadow.GroundY=floor.y;
         var rotation=Quaternion.Euler(0,heading,-bank);
+        float scale=Model.BodyScale;
+        if(Jump.Active)
+        {
+            feet.y+=Jump.Offset(scale);
+            feet-=rotation*Vector3.forward*(Jump.Bend*(1-Jump.Run)*.082f*scale);
+        }
+        bool teleport=(Model.transform.position-feet).sqrMagnitude>4;
         Model.transform.SetPositionAndRotation(feet,rotation);
         if(Animated)
         {
@@ -197,21 +559,53 @@ internal sealed class SapporoWalker : IDisposable
             // impacts, so the legs settle rather than freeze in midair.
             gait=Mathf.MoveTowards(gait,desired,dt*(speed<.05f?18:10));
             BlendIdle(dt);
-            int lower=Mathf.Clamp((int)gait,1,gaitCount-2);
-            float metres=Mathf.Lerp(cycle[lower],cycle[lower+1],gait-lower)*Mathf.Max(.75f,Model.BodyScale)/.983f;
-            phase=gait==0?0:Mathf.Repeat(phase+distance/metres,1);
+            float metres=StrideMetres();
+            if(gait==0) phase=0;
+            else if(Jump.Active && (Jump.UntilTakeoff>0 || Jump.Airborne || Jump.After<dt))
+            {
+                float at=JumpPhase(speed/metres);
+                Jump.SwingRemaining=Jump.UntilTakeoff>0?Mathf.Max(0,pushPhase-at):0;
+                phase=Mathf.Repeat(at,1);
+            }
+            else phase=Mathf.Repeat(phase+distance/metres,1);
             for(int i=1;i<gaitCount;i++)
             {
                 inputs[i].SetTime(Mathf.Repeat(phase+contact[i],1)*lengths[i]);
                 mixer.SetInputWeight(i,Mathf.Max(0,1-Mathf.Abs(i-gait)));
             }
             graph.Evaluate(0);
-            // Pitch just the animated torso on push-off and braking. Keep
-            // the feet at ground level and the look target horizontal.
+            float standing=mixer.GetInputWeight(0);
+            if(standing>0 && adjustStand)
+            {
+                leftSide.Apply(rotation,standing);
+                rightSide.Apply(rotation,standing);
+            }
+            if(Jump.Active)
+            {
+                float tuck=Mathf.Sin(Jump.Progress*Mathf.PI);
+                lean+=Jump.Bend*Mathf.Lerp(17,1.5f,Jump.Run)+tuck*Mathf.Lerp(5,-3,Jump.Run);
+                lean+=5*(1-Jump.Run)*Jump.Drive*(1-JumpState.Ease(Jump.Progress*3));
+            }
             if(spine && lean!=0) spine.Rotate(rotation*Vector3.right,lean,Space.World);
+            if(Jump.Active)
+            {
+                float stride=JumpState.Ease(Mathf.InverseLerp(.12f,1.85f,gait));
+                leftSide.JumpPose(rotation,floor,leadLeft,Jump,scale,stride);
+                rightSide.JumpPose(rotation,floor,!leadLeft,Jump,scale,stride);
+            }
+            else if(gait<2)
+            {
+                leftSide.RememberArms(rotation);
+                rightSide.RememberArms(rotation);
+            }
             Model.StandingGazeWeight=Mathf.Clamp01(1-gait);
         }
         Model.transform.SetPositionAndRotation(feet,rotation);
+        if(!Jump.Active && gait<1)
+        {
+            leftSide.Plant(Model.transform);
+            rightSide.Plant(Model.transform);
+        }
         if(teleport) Model.ResetDynamicBone();
     }
 

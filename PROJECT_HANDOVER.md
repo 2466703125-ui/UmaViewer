@@ -1,6 +1,6 @@
 # UmaViewer 汉化与札幌赛场交接
 
-**2026-12-21 · 札幌 10001 · Windows x64**　当前交接范围是第三人称探索、赛跑及其回归测试。操作说明见 [中文 README](README.zh-CN.md)。后续接手时，先确认本地代码、实际运行的播放器和准备推送的分支。
+**2026-12-22 · 札幌 10001 · Windows x64**　当前交接范围是第三人称探索、赛跑及其回归测试。操作说明见 [中文 README](README.zh-CN.md)。后续接手时，先确认本地代码、实际运行的播放器和准备推送的分支。
 
 ## 从哪里继续
 
@@ -51,13 +51,54 @@ git ls-remote --exit-code --heads personal refs/heads/codex/sapporo-natural-dxr
 
 在 `Coast` 中，令 `x = max(0, 松键时速度 − 2.6)`，第一段用时为 `x × (0.19 + 0.0002 × x²)` 秒。中段减速最明显，降至 2.6 m/s 后再用约 1.3 秒收步。低于该速度直接进入缩短的收步段。以上均为操控调校值。
 
+### 空格跳跃
+
+第三人称捕获键盘时，空格单次触发。姿势编辑器只在编辑模式下响应空格切换 IK。跳跃由 SapporoWalker 持有。切换人物、传送或退出时重置，失焦时原姿态重采样。按下后约 0.085 至 0.22 秒完成下压与蹬伸，离地时锁定实际速度。落地屈膝和恢复合计约 0.15 至 0.27 秒。各挡保持相同操作，期间不连跳。
+
+设离地速度 v 的单位为 m/s，腾空秒数 T = 0.575 / (1 + 0.037 × max(0, v − 5.7))。离地后 t 秒的根节点相对离地瞬间再抬升 10t(T − t) 米，最高 2.5T² 米。相对站姿的高度还要计入 0.012 至 0.024 米乘以身材比例的提踵量。无阻挡直线路程约 vT 米。空中由 MoveWalk 限制水平加速度，转向上限取 35°/s 和 2.8 / v 弧度每秒中的较小者。落地后继续原挡位或进入收步。水平位移全程经过 SapporoWalkSurface 的地面胶囊和支撑检查，不能翻栏。影子按脚下地面投射。默认距离下镜头最多跟随约 20% 的抬升，近距离加大比例。
+
+原地跳保留按下空格前的上臂与前臂方向。随着下压和蹬伸，双臂渐落至身侧，肘部微弯，空中稍向外平衡。脚尖支撑、提踵、错脚落地和髋膝缓冲沿用上一版。
+
+跑跳将跑步动画里的一步延长。按当前步态选择下一次支撑，接近落脚时按剩余步幅调节准备时间。空中继续往前采样原动画，靠近最高点时放慢，保留躯干前倾和肩膀、手肘、手腕与对侧腿的配合。前腿额外抬膝和收小腿，下降时放松，前脚接地后带出下一步。支撑时按骨长解算膝盖，过了触地区域就解除脚部约束。按键时刻不同会影响起跳前跑过的距离，腾空距离仍由实际离地速度决定。
+
+在原有脚尖、落点与蹬伸速度测试外，`-jump-check` 还检查原地双腕相对肩膀的前后偏移，以及慢跑和四个赛跑挡在不同步点起跳时的步态推进、鞋尖和腾空时手膝的相对位置。
+
+实现前对照过 [InertializationForUnity](https://github.com/portalmk2/InertializationForUnity)（BSD-3-Clause，便于平滑骨骼切换，未验证本工程的手动采样顺序）和 [Unity.Animation.Samples](https://github.com/Unity-Technologies/Unity.Animation.Samples)（Unity Companion License，旧版 DOTS 动画及 HDRP 示例）。工程使用 Unity 2022.3、URP 14 和手动采样的 PlayableGraph。直接沿用现有跑步动画和支撑腿解算，无新增依赖或外部角色资源。
+
+#### 二游实机参考
+
+以下时间来自播放器逐段观察。时间点是上传视频的进度，受录制、剪辑和播放器跳转精度影响。它们说明动作先后，无法推算游戏内部重力、骨骼角度或实际按键延迟。
+
+| 可复查片段 | 起跳到最高点 | 下降到站稳 |
+|---|---|---|
+| [《原神》安柏，侧面，第 44 段](https://www.bilibili.com/video/BV14Y4y1v77n/?p=44&t=1) | 约 1.57 秒仍在站立，1.61 至 1.68 秒间很快屈伸，1.75 至 1.97 秒双腿有高低差，手肘弯曲、手臂前摆。 | 2.04 至 2.11 秒一脚先向下找地，2.15 至 2.33 秒髋部继续下移，膝盖屈曲、手臂后摆。约 2.58 秒重新站稳。 |
+| [《鸣潮》秧秧，正面，第 13 段](https://www.bilibili.com/video/BV1YT421e77j/?p=13&t=1) | 约 1.73 秒开始上升，1.90 至 2.16 秒双腿错开，双臂帮助平衡。 | 2.24 至 2.41 秒腿向下伸，2.50 至 2.67 秒还有明显的低位缓冲和向外平衡的动作。 |
+
+[《异环》薄荷，第 2 段](https://www.bilibili.com/video/BV13a7a6WEws/?p=2&t=34) 约 34.7 至 35.9 秒能看到空中攻击和滑动收招。这个动作带有战斗目的，因此没有用它来定普通空格跳的节奏。
+
+两个普通跳跃值得借鉴的共同点是**手、脚、骨盆分时到位**。脚下探的时候身体仍在下降，第一只脚触地后，髋部才降到最低点。头发和衣摆可以继续摆动。镜头只跟一小部分上升距离，让地面一直可作参照。
+
+#### 运动学与实现参考
+
+[立定跳远摆臂](https://pubmed.ncbi.nlm.nih.gov/12445616/)是上一版摆臂的参考。本版普通原地跳收掉了双臂前后挥动。[世界田联室内跳远报告表 3、4](https://worldathletics.org/download/downloadnsa?filename=2fc5df67-49b7-44d4-9a87-baf5778cc585.pdf&urlslug=three-dimensional-kinematic-analysis-of-the-l#page=5)记录的男子决赛平均压缩与伸展时间为 45 和 77 毫秒。跑跳参考该量级，落地参考[髋膝吸能研究](https://pubmed.ncbi.nlm.nih.gov/1548984/)和[跨栏恢复步](https://pubmed.ncbi.nlm.nih.gov/34313537/)。游戏内的抬升与时长独立调校。
+
+[IKFootPlacement](https://github.com/plonkabartosz/IKFootPlacement) 采用 MIT 许可，所需 Unity 2020.2 与 Animation Rigging 1.0.3 的版本要求均满足，未见特定渲染管线要求。其地面射线和约束更新需适配独立物理场景与手动动画图，故继续使用本项目的支撑面与骨骼采样。另参考 [JumpMetrics](https://github.com/stevenhirsch/force-plate-jump-analyses) 的测力台事件划分，未引入该 Python 依赖。
+
+复用评估见 [UnifiedPlayerController](https://github.com/OtherACTION/UnifiedPlayerController)（MIT，面向 Unity 6）和 [coavins 运动控制器](https://github.com/coavins/unity-character-controller)（基于刚体，仓库首页未见明确许可）。当前项目用 Unity 2022.3.62f3c1、URP 14.0.12 及独立物理场景，沿用自身的碰撞与动画混合，未引入第三方代码或额外动作资源。
+
+### 通用站姿
+
+[SapporoWalker.cs](Assets/Scripts/SapporoWalker.cs) 在采样后按通用 homestand01 片段的权重调整髋、膝、踝和手臂方向，保留鞋底俯仰、身体起伏和手指动作。进入个人待机或正常步态时修正随权重淡出。仅在通用片段可用时启用。已比对工程现有的 [Unity Animation Rigging 1.2.1](https://github.com/needle-mirror/com.unity.animation.rigging/tree/1.2.1)（Unity Companion License，兼容 Unity 2022.3，独立于 URP）。这里用骨骼旋转直接调整已有动作，不需要增加 IK 目标、改模型或引入新包。
+
 ### 第三人称镜头跟随
 
-在 [SapporoExplore.cs](Assets/Scripts/SapporoExplore.cs) 中，`UpdateWalkLook` 累计鼠标静止时间，`OrbitWalk` 遇到水平或竖直输入立即交还控制。约 2 秒无输入（`WalkFollowDelay`）且角色在移动时，`MoveWalk` 用 `SmoothDampAngle` 让水平镜头朝向 `yaw` 追随身体朝向 `heading`，阻尼时间 0.12 秒。俯仰和滚轮距离保持独立。C 环视、界面接管、失焦和传送会取消跟随。
+在 [SapporoExplore.cs](Assets/Scripts/SapporoExplore.cs) 中，`UpdateWalkLook` 累计鼠标静止时间，`OrbitWalk` 遇到水平或竖直输入立即交还控制。约 2 秒无输入（`WalkFollowDelay`）且角色在移动时，`MoveWalk` 用 `SmoothDampAngle` 让水平镜头朝向 `yaw` 追随身体朝向 `heading`，阻尼时间 0.12 秒。第三人称默认俯角 18°、基础距离 4.15 米。恢复跟随时记录镜头和身体间的水平角差。用 SmoothStep 在约 3 秒内消除这个角差，RecenterWalkFraming 同期恢复俯角和基础距离。新产生的转弯仍用原有阻尼跟随。滚轮独立延迟 2 秒，不改变转向基准。避障距离和冲刺拉远在回正后叠加。C 环视、界面接管、失焦和传送会取消跟随。
 
-跟随时 W 加 A/D 每步在当前朝向上累加转角，放开 A/D 就停止累加。单按方向键或后退时，`followBearing` 固定参考方向，防止相机转动带着角色不断打圈。鼠标在转弯中接管时保留已转过的方向。修改时应按实际输入顺序运行 `CheckWalkFollow`，同时核对角色朝向、位移和最终相机角度。
+自动跟随时，按住 A 或 D 会持续转向。单按、搭配 W 和完成掉头后搭配 S 共用 `ForwardSteering`。松开 W 保留方向键会继续转弯，松开左右键则保持到达的朝向。只有 S 触发单次掉头，`UpdateFollowReverse` 维护剩余角度，低速回转限制为 230°/秒。按住左右键时可以用鼠标接管，恢复自动跟随后会继续转向。
 
-调研了 Unity 的 [Cinemachine 回正逻辑](https://github.com/Unity-Technologies/com.unity.cinemachine/blob/main/com.unity.cinemachine/Runtime/Core/InputAxis.cs)、[版本要求](https://github.com/Unity-Technologies/com.unity.cinemachine/blob/main/com.unity.cinemachine/Documentation~/InstallationAndUpgrade.md) 和 [Unity Companion Cinemachine Code License](https://github.com/Unity-Technologies/com.unity.cinemachine/blob/main/com.unity.cinemachine/license.txt)。该包支持 Unity 2022.3 和 URP。本工程已有相机避障、自由环视、摄影及赛道机位管理，沿用现有控制器与 Unity 内置的角度阻尼，无新增包或第三方源码。
+初次进入第三人称时可直接跟随。跟随中停稳保留已累计的鼠标静止时长，移动鼠标后仍等约 2 秒。松开所有方向键后允许正在进行的跟随平滑收尾，不能在收步中启动新的自动跟随。回归测试按实际顺序调用 `UpdateWalkLook`、`OrbitWalk` 和 `MoveWalk`，同时核对位移、朝向、最低速度、镜头方向与松键后的行为。
+
+调研了 Unity 的 [Cinemachine 回正逻辑](https://github.com/Unity-Technologies/com.unity.cinemachine/blob/main/com.unity.cinemachine/Runtime/Core/InputAxis.cs)、[版本要求](https://github.com/Unity-Technologies/com.unity.cinemachine/blob/main/com.unity.cinemachine/Documentation~/InstallationAndUpgrade.md) 和 [Unity Companion Cinemachine Code License](https://github.com/Unity-Technologies/com.unity.cinemachine/blob/main/com.unity.cinemachine/license.txt)。该包支持 Unity 2022.3 和 URP。本工程已有相机避障、自由环视、摄影及赛道机位管理，本轮复查后沿用现有控制器、Unity 内置的角度阻尼及 SmoothStep，能分开处理滚轮与水平转向，不增加相机包或第三方源码。
 
 ### 角色数据怎样维护
 
@@ -126,7 +167,13 @@ foreach ($server in 'jp','tw') {
 
 ### 3. 最近一次验证基准
 
-2026-12-21 的镜头跟随测试日志放在 `..\Course-Test\RaceProfiles\follow-2-*.log`。日服 DX12 探索与站姿分别通过 396 和 81 项，台服 DX11 分别通过 394 和 81 项，四份结果均为 `failed=0`。用 60 FPS 时间步长在直道模拟第四挡 W+A/D 一秒，身体转过 24.55°，镜头滞后 3.07°。只保留 W 再跑 0.6 秒，身体方向不变，镜头误差约 0.001°。慢跑连续转过 188.68°，镜头通过 ±180° 边界时转向连续。
+2026-12-22 前倾跑跳版测试记录见 ..\Course-Test\RaceProfiles\stride-6-*.log。按跳跃、速度与操控、站姿的顺序，日服 DX12 通过 89/517/132 项，台服 DX11 通过 89/515/132 项，均为 failed=0。跳跃检查采用 -explore-check -jump-check，测量 30、60、144 FPS 步长下原地、步行、慢跑和四个赛跑挡的落点、相机抬升、空中掉头、撞栏、失焦和传送复位。加 -jump-reel 可将跟随镜头、侧视帧和四挡连续三跳输出到 Views/Explore8。测试从游戏内部触发与空格相同的入口。
+
+2026-12-22 的站姿与镜头测试日志放在 `..\Course-Test\RaceProfiles\relaxed-stand-3-*.log`。日服 DX12 探索与站姿分别通过 456 和 132 项，台服 DX11 分别通过 454 和 132 项，四份结果均为 `failed=0`。在 60 FPS 时间步长下，直道第四挡 W+A/D 一秒转过 24.55°，镜头滞后 3.07°，与上版相同。先松 W 再保持 A/D 0.4 秒，最低 63.16 km/h。步行按 D 转弯时直接切 S 或空一帧再切 S 均掉头 180°。掉头后持续按住 S，加按 A 或 D 0.3 秒，分别向左或右转 33°。快速起停、收步不新启跟随和鼠标接管也通过 30 / 60 / 144 FPS 时间步长验证。慢跑单按 A 或 D 长达 5 秒，逐帧检查连续转向、镜头跟随、速度以及松开后沿出弯方向收步。三个帧率下分别从俯角 3.6°、距离 10 米和俯角 46.8°、距离 1.7 米测试，最终镜头均为 18°、4.15 米。中途滚轮、鼠标接管、静止、C 环视、持续过弯和冲刺镜头均已覆盖。
+
+触发回正后第 1 秒和第 2 秒的俯角与缩放进度分别约为 26% 和 74%。三个帧率都检查了手动斜行后逐渐恢复水平视角。两服均覆盖特别周、小栗帽、无声铃鹿及其 30 号服装。六次通用站姿采样中，双侧脚尖各外转 6°，双踝横距约 0.232，双腕横距约 0.51。横距在角色本地坐标测量并除以 BodyScale。小栗帽切入专属待机后，两脚各外转约 14.6° 和 6.4°，踝间距恢复为 0.278。
+
+**默认服装额外检查**　日服 DX12 在 1920 × 1118 下单独运行 -explore-check，440 项通过，1 项未通过。特别周默认服装在冲刺采样时头部与身体朝向的夹角为 15.97°，超过原检查的 15° 上限。旧版复测同一项也为 15.97°，两次随镜头转动的头部漂移均为 0.00°。见 relaxed-stand-3-default-jp12.log、camera-recenter-1-default-jp12.log 和 camera-recenter-baseline-default-jp12.log。保留原动作和检查阈值。
 
 下表取日服特别周草地直道、60 FPS 时间步长的独立测试。最后一列为持续约 0.1 秒、总输入 6 单位的鼠标修正测试，与不转向的停车测试分开采样。
 
@@ -138,19 +185,19 @@ foreach ($server in 'jp','tw') {
 
 本机另用 `..\Course-Test\RaceProfiles\CheckHandling.exe` 从 `Viewer` 目录加载 `Model-Test` 的程序集，覆盖 149 组独立速度和 1 组默认值、四挡、三种时间步长、四个续跑时机，共 7,200 组通过。该辅助程序未纳入仓库。全新克隆可用上面的 Unity 回归入口。
 
-本次核对的 `Model-Test`、`Player-QA` 和 `Sapporo-Natural` 中，`UmaViewer_Data\Managed\umamusume.dll` 的 SHA-256 均为 `D029BD0F72E9BA28DF3FAECF934A5FA7C966CE9927F00E5A5A445CFB733B6AB3`。此值用于辨认本次本机产物，重新构建后需重新记录。
+本次核对的 `Model-Test`、`Player-QA` 和 `Sapporo-Natural` 中，`UmaViewer_Data\Managed\umamusume.dll` 的 SHA-256 均为 `D9F3D7A018BFD2B1B791664E192B05C44248BC3800666F51F33C50DA385FFBF3`。重新构建后需重新记录。
 
 ## 部署、回退和提交
 
 1. **部署前**　关闭目标目录的播放器，核对测试通过的副本和目标路径。记录文件清单及 SHA-256，备份将被替换的文件，保留本机 `Config.json`、`ResourceProfiles.json`、`Poses`、`Views` 和 `Screenshots`。只更新本轮验证过的程序、依赖和说明，避免把 QA 的配置和截图带入预览版。
 2. **部署后**　重新比较目标文件和测试副本。用 `-sapporo-natural` 看全景，`-sapporo-explore` 看步行与慢跑，`-sapporo-race` 看赛跑。维护本机指南时同步 [自由探索页](Tools/sapporo_explore.html) 和中文 README 的探索段落，核对 `..\札幌赛场-自由探索.html` 与播放器 `Notices\Daylight.md` 的相对链接。
-3. **回退**　本次增量备份位于 `..\Course-Test\Sapporo-Natural-before-follow-20261221`。`manifest.csv` 的 `after` 与现用预览 201 个文件一致，`before` 与备份中的 8 个变更文件一致。回退这一次部署时，先确认目标仍对应 `after`，再按 `changed=True` 原相对路径还原，最后核对 `before`。该备份仅覆盖本轮变化，不能独立启动。配置和目录外的指南另存，按需单独恢复。
+3. **回退**　本次增量备份位于 `..\Course-Test\Sapporo-Natural-before-stride-20261222`。用 `manifest.csv` 的 `after` 核对现用预览的 201 个文件，再按 `changed=True` 原相对路径还原 8 个变更文件，最后核对 `before`。该备份仅覆盖本轮变化，不能独立启动。配置和目录外的指南另存，按需单独恢复。代码及文档旧版在 `..\Course-Test\RaceProfiles\before-stride-source-20261222`。
 4. **提交**　先检查 `git status` 和 `git diff`，按文件暂存，再看 `git diff --cached --stat` 和 `git diff --cached --check`。本机编辑器可能改写管线资产、图集、包锁、版本号和 Unity 服务配置，逐项确认与功能的关系。推送已有分支后比对 `git rev-parse HEAD` 与 `git ls-remote` 的提交号。
 5. **分发**　Git 保存源码、必要资源、工具、许可和文档。构建产物、游戏数据、个人配置、原始比赛数据和测试记录留在仓库外。若需另发 Windows 包，使用 [打包工具](Tools/package_windows.py) 指定播放器目录与新 ZIP 路径，复核包内 `Notices` 和使用说明。
 
 ## 接下来优先验证什么
 
-- **操控手感**　不同鼠标 DPI 下对照直道微调、弯道持续转向、收步中反向修正和重按 W。另测按住 C 过弯后松开 A/D、贴栏停稳、停止后只转镜头。自动化用固定输入量，实际手感仍需试玩。
+- **操控手感**　先试 W+A 后松 W 保留 A、A/D 连续换向、按住 D 持续转弯后切 S、掉头后保持 S 交替按 A/D。再试贴栏停稳后立刻起步、按住 C 环视和鼠标接管。自动测试已测方向和时序，节奏与镜头舒适度仍需试玩。
 - **角色与窗口**　从全景选角、换装、切回单独观赏，观察第一帧及 Alt+Tab、最大化恢复时的手臂和头部。自动失焦和改尺寸检查不能覆盖每种显卡与全屏切换组合。
 - **边界**　外围城市以远眺为主，步行地面按角色脚下采样，尚无逐脚台阶解算。改动碰撞或地形后重点测护栏缺口和广场。远景、DXR 摄影和全角色资源覆盖要按改动另测。
 - **下一阶段**　开始新的开发阶段前，先到 GitHub 查找可复用项目，核查许可证、Unity 2022.3、URP 14 前向管线及 DX11 回退兼容性。记录采用或放弃的理由，复用代码时保留适用的第三方许可。每版交接更新功能提交号、验证范围、播放器位置、回退依据和未解决项。

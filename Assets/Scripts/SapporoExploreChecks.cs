@@ -134,6 +134,25 @@ public sealed partial class CourseScene
         }
         var w=Vector2.up;
         var right=w+Vector2.right;
+        // The wheel changes framing only, even when holding a turn at speed.
+        Travel(0);
+        Run(w,7);
+        Run(right,.1f);
+        float wheelEntry=heading;
+        Frame(right,scroll:2);
+        float close=walkRadius;
+        Run(right,.25f);
+        bool steering=walkFollowing && heading-wheelEntry>5 && close<WalkHomeRadius;
+        Run(w,1.6f);
+        expect(steering && walkFollowing && walkRadius==close,
+            $"wheel keeps steering and delays zoom return {fps}fps");
+        // Turn back down the straight to keep the longer blend clear of the rail.
+        Run(w+Vector2.left,.36f);
+        Run(w,3f);
+        expect(walkRadius==WalkHomeRadius && pitch==WalkHomePitch && radius>walkRadius+.35f &&
+            cam.fieldOfView>walkFov+4 && pace.Gear==4,
+            $"framing preserves sprint pullback {fps}fps distance={radius:F2}");
+
         // Check actual displacement, including the first frame after releasing
         // the steering key. A camera that merely looks right can mask a swerve.
         foreach(float side in new[]{-1f,1f})
@@ -157,6 +176,21 @@ public sealed partial class CourseScene
             Run(w,.6f);
             expect(!walkFollowing && side*Mathf.DeltaAngle(exit,heading)>3,
                 $"mouse takes over after follow {fps}fps side={side}");
+
+            // Keep the same steering key down across W key-up. Treating it
+            // as a fresh 90-degree error used to halve the speed in .4 s.
+            Travel(0);
+            Run(w,7);
+            Run(new Vector2(side,1),.4f);
+            float speed=walkSpeed,begin=heading,slowest=speed;
+            for(int n=0;n<Mathf.RoundToInt(.4f*fps);n++)
+            {
+                Frame(new Vector2(side,0));
+                slowest=Mathf.Min(slowest,walkSpeed);
+            }
+            float continued=side*Mathf.DeltaAngle(begin,heading);
+            expect(slowest>speed-.1f && continued>9 && continued<13 && side*Mathf.DeltaAngle(yaw,heading)>0,
+                $"W release keeps bend {fps}fps side={side} turn={continued:F2} minKmh={slowest*3.6f:F2}");
         }
 
         // A jog fits a half-turn between the two turf rails. The unwrapped
@@ -179,37 +213,164 @@ public sealed partial class CourseScene
             Mathf.Abs(Mathf.DeltaAngle(yaw,finish))<.05f && Mathf.Abs(walkSpeed-SapporoWalker.Jog)<.015f,
             $"follow half-turn {fps}fps angle={start-finish:F2} exit={finish:F2} heading={heading:F2} yaw={yaw:F2}");
 
+        // Hold only A/D for more than a lap at a jog. Check every frame so
+        // neither a 90-degree cutoff nor a pause at the yaw wrap can pass.
+        foreach(float side in new[]{-1f,1f})
+        {
+            Travel(0);
+            Run(w,2.5f);
+            float entry=heading;
+            bool continuous=true;
+            var key=new Vector2(side,0);
+            for(int n=0;n<5*fps;n++)
+            {
+                float body=heading,priorYaw=yaw;
+                Frame(key);
+                float turn=side*(heading-body);
+                continuous&=turn>40*dt && turn<90*dt && side*(yaw-priorYaw)>0 &&
+                    Mathf.Abs(heading-yaw)<12 && Mathf.Abs(walkSpeed-SapporoWalker.Jog)<.04f;
+            }
+            float exit=heading,total=side*(exit-entry);
+            var point=feet;
+            Run(Vector2.zero,.7f);
+            var line=Quaternion.Euler(0,exit,0)*V.forward;
+            expect(continuous && total>400 && total<430 && heading==exit && Mathf.Abs(exit-yaw)<.05f &&
+                V.Dot((feet-point).normalized,line)>.999f,
+                $"continuous side key {fps}fps side={side} turn={total:F2} exitDrift={heading-exit:F3} lag={exit-yaw:F3}");
+        }
+
         WalkShift(true,false,false);
         WalkShift(false,true,false);
+        // Test both directions, including the longest zoom return. Verify the
+        // final rendered orbit as well as the base values used by collision.
+        foreach(float sign in new[]{-1f,1f})
+        {
+            Travel(0);
+            Run(w,2.3f);
+            Frame(w,dy:sign>0?-12:6,scroll:sign*9);
+            float tilted=pitch,adjusted=walkRadius;
+            Run(w,1.9f);
+            bool delayed=pitch==tilted && walkRadius==adjusted && !walkFollowing;
+            bool gradual=true;
+            float afterOne=0,afterTwo=0;
+            for(int i=0;i<fps*3.3f;i++)
+            {
+                float p=pitch,z=walkRadius;
+                Frame(w);
+                float moved=(pitch-tilted)/(WalkHomePitch-tilted);
+                float zoomed=(walkRadius-adjusted)/(WalkHomeRadius-adjusted);
+                gradual&=sign*(p-pitch)>=-.0001f && Mathf.Abs(p-pitch)<=15f*dt &&
+                    sign*(walkRadius-z)>=-.0001f && Mathf.Abs(walkRadius-z)<=3f*dt &&
+                    Mathf.Abs(moved-zoomed)<.001f;
+                if(i+1==Mathf.RoundToInt(1.1f*fps)) afterOne=moved;
+                if(i+1==Mathf.RoundToInt(2.1f*fps)) afterTwo=moved;
+            }
+            Place();
+            float angle=cam.transform.eulerAngles.x,dist=V.Distance(cam.transform.position,focus);
+            expect(afterOne>.23f && afterOne<.30f && afterTwo>.71f && afterTwo<.78f,
+                $"three second recenter {fps}fps progress={afterOne:F3}/{afterTwo:F3}");
+            expect(delayed && gradual && walkFollowing && pitch==WalkHomePitch && walkRadius==WalkHomeRadius &&
+                Mathf.Abs(angle-18)<.01f && Mathf.Abs(dist-4.15f)<.01f && Mathf.Abs(heading-yaw)<.01f,
+                $"framing returns {fps}fps pitch={tilted:F2}->{angle:F2} distance={adjusted:F2}->{dist:F2}");
+        }
+        Travel(0);
+        Frame(w,dy:-8,scroll:3);
+        Run(w,2.25f);
+        float partialPitch=pitch;
+        Frame(w,scroll:-1);
+        float newZoom=walkRadius;
+        Run(w,1.8f);
+        expect(partialPitch>WalkHomePitch && partialPitch<WalkHomePitch+19.2f && pitch==partialPitch &&
+            walkRadius==newZoom && walkFollowing,$"wheel interrupts framing {fps}fps");
+        Run(w,.5f);
+        Frame(w,dy:1);
+        float manualPitch=pitch,manualRadius=walkRadius;
+        Run(w,1.8f);
+        Run(Vector2.zero,1);
+        expect(!walkFollowing && pitch==manualPitch && walkRadius==manualRadius && walkSpeed==0,
+            $"mouse interrupts framing and coast cannot start it {fps}fps");
+        for(int n=0;n<3*fps;n++) Frame(w,held:true);
+        expect(pitch==manualPitch && walkRadius==manualRadius && !walkFollowing,$"C holds framing {fps}fps");
+        Run(w,5.2f);
+        expect(pitch==WalkHomePitch && walkRadius==WalkHomeRadius && walkFollowing,$"framing after C {fps}fps");
         Travel(0);
         Run(w,1.4f);
         Frame(w,0,-1);
         float savedPitch=pitch,savedYaw=yaw;
         Run(w,1.6f);
         Run(right,.25f);
-        expect(!walkFollowing && yaw==savedYaw && Mathf.DeltaAngle(savedYaw,heading)>20,
+        expect(!walkFollowing && yaw==savedYaw && pitch==savedPitch && Mathf.DeltaAngle(savedYaw,heading)>20,
             $"mouse restarts follow delay {fps}fps");
         Run(right,.8f);
         Frame(right,scroll:1);
-        float bearing=heading,zoom=walkRadius;
+        float bearing=heading,zoom=walkRadius,interruptedPitch=pitch;
         Run(w,.7f);
+        float yawGap=Mathf.Abs(Mathf.DeltaAngle(yaw,bearing));
         expect(walkFollowing && Mathf.DeltaAngle(savedYaw,bearing)>90 && heading==bearing &&
-            Mathf.Abs(Mathf.DeltaAngle(yaw,bearing))<.05f && pitch==savedPitch && zoom<4.15f && walkRadius==zoom,
-            $"continuous walk turn and zoom {fps}fps turn={Mathf.DeltaAngle(savedYaw,bearing):F2}");
+            yawGap>20 && yawGap<36 && pitch==interruptedPitch && zoom<WalkHomeRadius && walkRadius==zoom,
+            $"continuous walk turn and zoom {fps}fps turn={Mathf.DeltaAngle(savedYaw,bearing):F2} yawGap={yawGap:F2}");
+        Run(w,2.4f);
+        expect(Mathf.Abs(Mathf.DeltaAngle(yaw,bearing))<.05f && heading==bearing,
+            $"yaw recenters after manual diagonal {fps}fps");
         Run(Vector2.left,1.6f);
-        float singleTurn=Mathf.DeltaAngle(bearing,heading);
+        float handover=heading;
         Frame(Vector2.left,0,1);
-        Run(Vector2.left,2.2f);
-        expect(walkFollowing && Mathf.Abs(Mathf.DeltaAngle(bearing,heading)+90)<.05f,
+        Run(Vector2.left,1.6f);
+        expect(!walkFollowing && Mathf.Abs(heading-handover)<.05f,
             $"mouse handover with held A {fps}fps");
-        Run(w,.5f);
-        expect(Mathf.Abs(singleTurn+90)<.05f && Mathf.Abs(Mathf.DeltaAngle(heading,yaw))<.1f,
-            $"held A turns once {fps}fps angle={singleTurn:F2}");
+        Run(Vector2.left,.6f);
+        float resumed=heading;
+        Run(w,3.25f);
+        expect(walkFollowing && bearing-handover>165 && handover-resumed>15 && handover-resumed<28 &&
+            heading==resumed && Mathf.Abs(Mathf.DeltaAngle(heading,yaw))<.1f,
+            $"held A resumes after mouse {fps}fps initial={bearing-handover:F2} resumed={handover-resumed:F2}");
         bearing=heading;
         Run(Vector2.down,1.8f);
         Run(w,.5f);
         expect(walkFollowing && Mathf.Abs(Mathf.DeltaAngle(bearing+180,heading))<.05f &&
             Mathf.Abs(Mathf.DeltaAngle(heading,yaw))<.05f,$"held S turns once {fps}fps");
+        Run(Vector2.down,1.8f);
+        foreach(float side in new[]{-1f,1f})
+        {
+            float entry=heading,viewStart=yaw;
+            Run(new Vector2(side,-1),.3f);
+            float exit=heading,viewTurn=side*Mathf.DeltaAngle(viewStart,yaw);
+            var point=feet;
+            Run(Vector2.down,.55f);
+            float turn=side*Mathf.DeltaAngle(entry,exit);
+            var line=Quaternion.Euler(0,exit,0)*V.forward;
+            expect(turn>25 && turn<41 && viewTurn>10 && Mathf.Abs(Mathf.DeltaAngle(exit,heading))<.05f &&
+                Mathf.Abs(Mathf.DeltaAngle(exit,yaw))<.1f && V.Dot((feet-point).normalized,line)>.999f,
+                $"S steer and release {fps}fps side={side} turn={turn:F2} camera={viewTurn:F2}");
+        }
+        float SwitchToBack(bool gap)
+        {
+            Travel(0);
+            Run(w,2.3f);
+            Run(Vector2.right,1.4f);
+            float before=heading;
+            if(gap) Frame(Vector2.zero);
+            Run(Vector2.down,1.6f);
+            return Mathf.Abs(Mathf.DeltaAngle(before,heading));
+        }
+        float direct=SwitchToBack(false),withGap=SwitchToBack(true);
+        expect(Mathf.Abs(direct-180)<.1f && Mathf.Abs(withGap-direct)<.1f,
+            $"D to S with or without gap {fps}fps direct={direct:F2} gap={withGap:F2}");
+        Run(Vector2.zero,.6f);
+        float stopped=yaw;
+        Run(Vector2.left,.3f);
+        expect(walkFollowing && Mathf.DeltaAngle(stopped,yaw)<-10 && Mathf.Abs(Mathf.DeltaAngle(yaw,heading))<16,
+            $"follow on restart {fps}fps yawDelta={Mathf.DeltaAngle(stopped,yaw):F2}");
+        // An actual mouse movement still buys a full manual interval. Never
+        // start a new orbit if that interval expires during a hands-off coast.
+        Frame(w,0,1);
+        Run(w,1.8f);
+        Run(Vector2.left,.13f);
+        float coastView=yaw;
+        Run(Vector2.zero,.45f);
+        expect(!walkFollowing && yaw==coastView && walkSpeed==0,
+            $"no delayed camera orbit on coast {fps}fps");
+        Run(w,1.2f);
         Frame(w,45,0,true);
         float locked=yaw+lookOffset.x;
         for(int i=0;i<3*fps;i++) Frame(w,held:true);
@@ -228,12 +389,341 @@ public sealed partial class CourseScene
             $"pointer release clears follow {fps}fps");
         UpdateWalkCapture(false,false,true);
         Travel(0);
-        Frame(Vector2.zero,40);
-        float view=yaw;
+        Frame(Vector2.zero,40,-5,scroll:2);
+        float view=yaw,parkPitch=pitch,parkZoom=walkRadius;
         Run(Vector2.zero,3);
-        expect(!walkFollowing && yaw==view && heading!=view,$"no follow at rest {fps}fps");
+        expect(!walkFollowing && yaw==view && heading!=view && pitch==parkPitch && walkRadius==parkZoom,
+            $"no follow at rest {fps}fps");
         Run(w,.6f);
         expect(Mathf.Abs(Mathf.DeltaAngle(view,heading))<.05f,$"stationary orbit sets next start {fps}fps");
+    }
+
+    // -1 is standing, 0 walking, 1 jogging, 2..5 the four race gears.
+    Vector2 ApproachJump(int mode,int fps)
+    {
+        pace=default;
+        pace.SetRunner(walker.Profile,0);
+        Travel(0);
+        if(mode==1) pace.Shift(0);
+        if(mode>=2)
+        {
+            pace.ToggleMode(0);
+            for(int g=2;g<mode;g++) pace.Shift(0);
+        }
+        var keys=mode<0?Vector2.zero:Vector2.up;
+        int seconds=mode<0?4:mode<=1?2:7;
+        for(int i=0;i<fps*seconds;i++) MoveWalk(keys,1f/fps);
+        return keys;
+    }
+
+    void CheckJumpSupport(int fps,System.Action<bool,string> expect)
+    {
+        var bones=walker.Model.GetHumanBones();
+        Transform Bone(string name)=>bones.Find(b=>b && b.name==name);
+        var left=Bone("Toe_L"); var right=Bone("Toe_R");
+        var heel=Bone("Ankle_L"); var otherHeel=Bone("Ankle_R"); var hip=Bone("Thigh_L");
+        float scale=walker.Model.BodyScale;
+        float Toe()=>Mathf.Min(left.position.y,right.position.y)-feet.y;
+        float dt=1f/fps;
+        var keys=ApproachJump(-1,fps);
+        var foot=left.position;
+        var other=right.position;
+        float standing=hip.position.y;
+        TryWalkJump();
+        float low=standing,drift=0,flat=0,otherFlat=0;
+        bool locked=!TryWalkJump();
+        for(int i=0;i<fps && walker.Jump.UntilTakeoff>0;i++)
+        {
+            MoveWalk(keys,Mathf.Min(dt,walker.Jump.UntilTakeoff));
+            low=Mathf.Min(low,hip.position.y);
+            if(walker.Jump.Bend>.85f && walker.Jump.Drive<.32f)
+            {
+                flat=heel.position.y-left.position.y;
+                otherFlat=otherHeel.position.y-right.position.y;
+            }
+            drift=Mathf.Max(drift,V.Distance(foot,left.position),V.Distance(other,right.position));
+        }
+        float heelRise=heel.position.y-left.position.y-flat;
+        float otherRise=otherHeel.position.y-right.position.y-otherFlat;
+        expect(locked && standing-low>.135f*scale && hip.position.y-low>.16f*scale &&
+            drift<.022f*scale && flat>0 && otherFlat>0 && Mathf.Min(heelRise,otherRise)>-.004f &&
+            Mathf.Max(heelRise,otherRise)>.018f*scale,
+            $"jump support {fps}fps dip={standing-low:F3} drift={drift:F3} heels={heelRise:F3}/{otherRise:F3}");
+        void FinishFlight()
+        {
+            float duration=walker.Jump.Duration;
+            for(float t=0;t<duration-.000001f;)
+            {
+                float step=Mathf.Min(dt,duration-t);
+                MoveWalk(keys,step);
+                t+=step;
+            }
+        }
+        FinishFlight();
+        float hit=hip.position.y,min=hit,minToe=Toe();
+        for(int i=0;i<fps && walker.Jump.Active;i++)
+        {
+            MoveWalk(keys,dt);
+            min=Mathf.Min(min,hip.position.y);
+            minToe=Mathf.Min(minToe,Toe());
+        }
+        expect(hit-min>.15f*scale && minToe>.021f*scale && minToe<.07f*scale &&
+            hip.position.y-min>.13f*scale,
+            $"jump catch {fps}fps compression={hit-min:F3} shoe={minToe:F3}");
+        if(fps!=60) return;
+        // Enter at quarter-stride intervals so each foot takes a turn.
+        foreach(int mode in new[]{0,1,5})
+        {
+            float lowest=1,highest=0;
+            bool valid=true;
+            for(int n=0;n<4;n++)
+            {
+                keys=ApproachJump(mode,fps);
+                for(int i=0;i<n*(mode==0?15:mode==1?10:8);i++) MoveWalk(keys,dt);
+                valid&=TryWalkJump();
+                for(int i=0;i<fps && walker.Jump.UntilTakeoff>0;i++)
+                {
+                    MoveWalk(keys,Mathf.Min(dt,walker.Jump.UntilTakeoff));
+                    lowest=Mathf.Min(lowest,Toe());
+                }
+                valid&=walker.Jump.Airborne;
+                highest=Mathf.Max(highest,Toe());
+                FinishFlight();
+                highest=Mathf.Max(highest,Toe());
+                for(int i=0;i<fps && walker.Jump.Active;i++)
+                {
+                    MoveWalk(keys,dt);
+                    if(walker.Jump.Active) lowest=Mathf.Min(lowest,Toe());
+                }
+                valid&=!walker.Jump.Active;
+            }
+            expect(valid && lowest>.018f*scale && highest<.09f*scale,
+                $"jump strides {mode} samples=4 min={lowest:F3} contact={highest:F3}");
+        }
+    }
+
+    // Sample both sides of toe-off and touchdown without frame rounding.
+    void CheckJumpVelocity(float speed,System.Action<bool,string> expect)
+    {
+        var state=new SapporoWalker.JumpState();
+        state.Begin(speed);
+        const float dt=.001f;
+        float scale=walker.Model.BodyScale;
+        float Velocity()
+        {
+            float from=state.Offset(scale);
+            state.Step(dt,speed);
+            return (state.Offset(scale)-from)/dt;
+        }
+        state.Step(state.UntilTakeoff-dt,speed);
+        float push=Velocity(),up=Velocity();
+        state.Step(state.Duration-dt*2,speed);
+        float down=Velocity(),catching=Velocity();
+        expect(push>3 && down< -3 && Mathf.Abs(push-up)<.10f && Mathf.Abs(down-catching)<.10f,
+            $"jump seams {speed:F2}m/s lift={push:F3}/{up:F3} hit={down:F3}/{catching:F3}");
+    }
+
+    void CheckJumpMotion(System.Action<bool,string> expect)
+    {
+        const float dt=1f/60;
+        var bones=walker.Model.GetHumanBones();
+        Transform Bone(string name)=>bones.Find(b=>b && b.name==name);
+        var left=Bone("Wrist_L"); var right=Bone("Wrist_R");
+        var armL=Bone("Arm_L"); var armR=Bone("Arm_R");
+        var kneeL=Bone("Knee_L"); var kneeR=Bone("Knee_R");
+        var toeL=Bone("Toe_L"); var toeR=Bone("Toe_R");
+        float scale=walker.Model.BodyScale;
+        V Forward()=>Quaternion.Euler(0,heading,0)*V.forward;
+        foreach(int mode in new[]{-1,1,2,3,4,5})
+        {
+            var keys=ApproachJump(mode,60);
+            bool valid=true;
+            float reach=0,spread=1,advance=0,backtrack=0,plant=0;
+            // Vary the entry point. Starting close to contact used to
+            // rewind the clip or snap the supporting toe forward.
+            int samples=mode<0?1:12;
+            for(int n=0;n<samples;n++)
+            {
+                if(n>0 && n%4==0) keys=ApproachJump(mode,60);
+                if(mode>0)
+                {
+                    float target=n/(float)samples+.01f;
+                    int i=0;
+                    while(i++<48 && Mathf.Repeat(walker.StridePhase-target,1)>.035f) MoveWalk(keys,dt);
+                    valid&=i<=48;
+                }
+                valid&=TryWalkJump();
+                bool crossed=false;
+                for(int i=0;i<75 && walker.Jump.Active;i++)
+                {
+                    float previous=walker.StridePhase;
+                    var f=Forward();
+                    float toe=V.Dot(toeL.position-feet,f),other=V.Dot(toeR.position-feet,f);
+                    MoveWalk(keys,dt);
+                    float step=Mathf.DeltaAngle(360*previous,360*walker.StridePhase)/360;
+                    advance=Mathf.Max(advance,step);
+                    backtrack=Mathf.Min(backtrack,step);
+                    f=Forward();
+                    if(mode<0)
+                    {
+                        float together=.5f*V.Dot(left.position-armL.position+right.position-armR.position,f);
+                        reach=Mathf.Max(reach,Mathf.Abs(together)/scale);
+                    }
+                    else if(walker.Jump.UntilTakeoff>0)
+                    {
+                        if(toeL.position.y-feet.y<.11f*scale) plant=Mathf.Max(plant,(V.Dot(toeL.position-feet,f)-toe)/scale);
+                        if(toeR.position.y-feet.y<.11f*scale) plant=Mathf.Max(plant,(V.Dot(toeR.position-feet,f)-other)/scale);
+                    }
+                    else if(walker.Jump.Airborne && !crossed && walker.Jump.Progress>=.5f)
+                    {
+                        float hands=V.Dot(left.position-right.position,f)/scale;
+                        float knees=V.Dot(kneeL.position-kneeR.position,f)/scale;
+                        valid&=hands*knees<0;
+                        spread=Mathf.Min(spread,Mathf.Abs(hands),Mathf.Abs(knees));
+                        crossed=true;
+                    }
+                }
+                valid&=!walker.Jump.Active && (mode<0 || crossed);
+            }
+            if(mode<0) expect(valid && reach<.23f,$"jump resting arms reach={reach:F3}");
+            else expect(valid && spread>.20f && backtrack>-.0001f && advance<.09f && plant<.13f,
+                $"jump motion {mode} x{samples} opposition={spread:F3} phase={backtrack:F4}..{advance:F4} plant={plant:F3}");
+        }
+    }
+
+    void CheckWalkJump(int fps,System.Action<bool,string> expect)
+    {
+        var saved=pace;
+        float dt=1f/fps;
+        CheckJumpSupport(fps,expect);
+        if(fps==60) CheckJumpMotion(expect);
+        for(int mode=-1;mode<=5;mode++)
+        {
+            var keys=ApproachJump(mode,fps);
+            float speed=walkSpeed;
+            if(fps==60) CheckJumpVelocity(speed,expect);
+            bool started=TryWalkJump();
+            float maximum=0,rise=0,baseFocus=focus.y-feet.y;
+            for(int i=0;i<fps && walker.Jump.UntilTakeoff>0;i++)
+                MoveWalk(keys,Mathf.Min(dt,walker.Jump.UntilTakeoff));
+            var origin=feet;
+            bool single=walker.Jump.Airborne && !TryWalkJump();
+            float flight=walker.Jump.Duration,tip=walker.Jump.Tip;
+            for(float elapsed=0;elapsed<flight-.000001f;)
+            {
+                float step=Mathf.Min(dt,flight-elapsed);
+                MoveWalk(keys,step);
+                elapsed+=step;
+                maximum=Mathf.Max(maximum,walker.Model.transform.position.y-feet.y);
+                rise=Mathf.Max(rise,focus.y-feet.y-baseFocus);
+            }
+            var delta=feet-origin;
+            float distance=-delta.x;
+            single&=!TryWalkJump();
+            for(int i=0;i<fps && walker.Jump.Active;i++) MoveWalk(keys,dt);
+            float target=.575f/(1+.037f*Mathf.Max(0,speed-SapporoWalker.Jog));
+            bool landed=!walker.Jump.Active && V.Distance(walker.Model.transform.position,feet)<.001f;
+            expect(started && single && landed && Mathf.Abs(flight-target)<.001f &&
+                Mathf.Abs(maximum-2.5f*target*target-walker.Model.BodyScale*tip)<.008f && rise>.17f*maximum && rise<.22f*maximum &&
+                Mathf.Abs(walkSpeed-speed)<.02f && Mathf.Abs(delta.z)<.01f &&
+                Mathf.Abs(distance-speed*flight)<.012f && walker.PersonalWeight==0,
+                $"jump {mode} {fps}fps v={speed*3.6f:F2} time={flight:F3} apex={maximum:F3} camera={rise:F3} range={distance:F3} single={single} landed={landed}");
+        }
+        var w=ApproachJump(5,fps);
+        float entry=walkSpeed;
+        float bearing=heading;
+        TryWalkJump();
+        for(int i=0;i<fps && walker.Jump.UntilTakeoff>0;i++)
+            MoveWalk(w,Mathf.Min(dt,walker.Jump.UntilTakeoff));
+        for(int i=0;i<Mathf.RoundToInt(.32f*fps);i++) MoveWalk(Vector2.down,dt);
+        expect(walker.Jump.Airborne && Mathf.Abs(walkSpeed-entry)<.03f &&
+            Mathf.Abs(Mathf.DeltaAngle(bearing,heading))<4,"jump limited reversal "+fps);
+        for(int i=0;i<fps;i++) MoveWalk(Vector2.zero,dt);
+        expect(!walker.Jump.Active && pace.Coasting && walkSpeed>0 && walkSpeed<entry,"jump release to coast "+fps);
+        w=ApproachJump(5,fps);
+        heading=yaw=0;
+        feet=surface.Move(feet,V.forward*8);
+        TryWalkJump();
+        for(int i=0;i<fps;i++) MoveWalk(w,dt);
+        expect(feet.z>114 && feet.z<115.72f && !walker.Jump.Active && walkSpeed<.05f,
+            $"jump rail {fps}fps z={feet.z:F3} v={walkSpeed:F3}");
+        Travel(0);
+        ReleaseWalkPointer();
+        expect(!TryWalkJump(),"jump blocked with free cursor "+fps);
+        UpdateWalkCapture(false,false,true);
+        TryWalkJump();
+        MoveWalk(Vector2.zero,.36f);
+        var mid=walker.Model.transform.position;
+        SuspendNavigation();
+        expect(mid.y-feet.y>.60f && V.Distance(mid,walker.Model.transform.position)<.001f,
+            "jump retained on focus loss "+fps);
+        UpdateWalkCapture(false,false,true);
+        pace=saved;
+        Travel(0);
+        expect(!walker.Jump.Active && walker.Model.transform.position==feet && pace.Gear==saved.Gear,
+            "jump cancelled by travel "+fps);
+    }
+
+    // Opt-in views of the same playable graph and movement used by Space.
+    IEnumerator JumpShots(System.Action<string> shot)
+    {
+        bool reel=System.Environment.GetCommandLineArgs().Contains("-jump-reel");
+        int oldRate=Time.captureFramerate,frame=0;
+        Time.captureFramerate=60;
+        foreach(int mode in new[]{-1,1,5})
+        {
+            const int fps=60;
+            var keys=ApproachJump(mode,fps);
+            var samples=mode==5?new[]{2,6,15,21,26,30,33,36,40}:mode==1?new[]{3,7,16,24,34,41,44,48,53}:new[]{1,6,11,18,29,43,47,52,62};
+            int index=0;
+            for(int i=-24;i<84;i++)
+            {
+                yield return null;
+                if(i==0)
+                {
+                    TryWalkJump();
+                    if(mode==5)
+                    {
+                        int shift=Mathf.RoundToInt((walker.Jump.Load-.12f)*fps);
+                        for(int j=0;j<samples.Length;j++) samples[j]+=shift;
+                    }
+                    Debug.Log($"[JumpView] mode={mode} load={walker.Jump.Load:F4}");
+                }
+                MoveWalk(keys,1f/fps);
+                Place();
+                bool sample=index<samples.Length && i==samples[index];
+                if(!sample && !reel) continue;
+                yield return new WaitForEndOfFrame();
+                string name=$"jump-{mode}-{index}";
+                if(sample && index==4) shot(name+"-play");
+                if(reel && frame%2==0) shot($"play-{frame/2:D4}");
+                var centre=feet+V.up*(1.19f+.34f*walker.Jump.Height);
+                cam.transform.position=centre+Quaternion.Euler(-7,heading+(mode<0?39:69),0)*V.forward*3.61f;
+                cam.transform.LookAt(centre);
+                if(sample) { shot(name); index++; }
+                if(reel) shot($"side-{frame++:D4}");
+                Place();
+            }
+        }
+        if(reel)
+        {
+            var keys=ApproachJump(5,60);
+            for(int i=0;i<168;i++)
+            {
+                yield return null;
+                if(i==18 || i==65 || i==118) TryWalkJump();
+                MoveWalk(keys,1f/60);
+                Place();
+                yield return new WaitForEndOfFrame();
+                var centre=feet+V.up*1.05f;
+                cam.transform.position=centre+Quaternion.Euler(-5,heading-90,0)*V.forward*3.16f;
+                cam.transform.LookAt(centre);
+                shot($"stride-{i:D4}");
+                Place();
+            }
+        }
+
+        Time.captureFramerate=oldRate;
     }
 
     IEnumerator CheckExplore()
@@ -351,7 +841,7 @@ public sealed partial class CourseScene
         MoveWalk(Vector2.zero,1f/60);
         Place();
         Expect(feet==parked && heading==baseYaw && pitch==basePitch && walkRadius<baseRadius &&
-            V.Dot(cam.transform.forward,walker.Model.transform.forward)<-.8f,
+            Quaternion.Angle(cam.transform.rotation,Quaternion.Euler(basePitch+19.2f,baseYaw+180,0))<.1f,
             "C looks back and zooms without moving a stationary runner");
         UpdateWalkLook(false,Vector2.zero,.1f);
         var partway=WalkRotation;
@@ -447,6 +937,15 @@ public sealed partial class CourseScene
         if(System.Array.IndexOf(System.Environment.GetCommandLineArgs(),"-explore-reel")>=0)
         {
             yield return ExploreReel(frames,dir);
+            ExitCourse();
+            Application.Quit(failed==0?0:3);
+            yield break;
+        }
+        if(args.Contains("-jump-check"))
+        {
+            yield return JumpShots(Shot);
+            foreach(int fps in new[]{30,60,144}) CheckWalkJump(fps,Expect);
+            Debug.Log($"[ExploreCheck] failed={failed}");
             ExitCourse();
             Application.Quit(failed==0?0:3);
             yield break;
@@ -853,7 +1352,7 @@ public sealed partial class CourseScene
             Place();
             Expect(heading==straight && Mathf.Abs(feet.z-sprintStart.z)<.01f &&
                 Mathf.Abs((sprintStart.x-feet.x)*3.6f-peak)<.1f && pace.Gear==4 &&
-                V.Dot(cam.transform.forward,walker.Model.transform.forward)<-.97f,
+                Quaternion.Angle(cam.transform.rotation,Quaternion.Euler(WalkHomePitch,straight+180,0))<.1f,
                 $"C orbit 540 degrees at {fps}fps, straight sprint {walkSpeed*3.6f:F2} km/h");
             bool stable=true;
             for(int i=0;i<fps/2;i++)
@@ -941,6 +1440,7 @@ public sealed partial class CourseScene
             Expect(Mathf.DeltaAngle(lastTurn,tapped)>.5f && Mathf.Abs(Mathf.DeltaAngle(tapped,yaw))<.02f &&
                 Mathf.Abs(Mathf.DeltaAngle(tapped,heading))<.02f,$"C and D released together {fps}fps");
             CheckWalkFollow(fps,Expect);
+            CheckWalkJump(fps,Expect);
             yield return null;
         }
         Travel(0);

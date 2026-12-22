@@ -147,7 +147,7 @@ Shader "Course/SapporoSummerLight"
                                           tex2Dlod(_WalkerMask,float4(p+stepUV.yx*float2(-1,1),0,0)).r+
                                           tex2Dlod(_WalkerMask,float4(p-stepUV.yx*float2(-1,1),0,0)).r);
                     float ground=1-smoothstep(.09,.38,abs(local.y));
-                    float contactShade=.38*exp2(-9*dot(local,local));
+                    float contactShade=.38*exp2(-9*dot(local,local))*(1-smoothstep(1,1.35,_WalkerOrigin.w));
                     float caster=silhouette*(.56-.38*weather.x)*(1-.7*night)*lerp(.48,1,sun);
                     light*=1-ground*max(contactShade,caster);
                 }

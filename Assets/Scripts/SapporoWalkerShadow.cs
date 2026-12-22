@@ -13,11 +13,13 @@ internal sealed class SapporoWalkerShadow : IDisposable
     readonly RenderTexture mask;
     readonly Camera camera;
     readonly Transform root;
+    internal float GroundY {get;set;}
 
     internal SapporoWalkerShadow(Transform body,Camera cam)
     {
         camera=cam;
         root=body;
+        GroundY=body.position.y;
         parts=body.GetComponentsInChildren<SkinnedMeshRenderer>();
         ink=new Material(Resources.Load<Shader>("SapporoStudy/WalkerShadow"));
         mask=new RenderTexture(256,256,0,RenderTextureFormat.R8,RenderTextureReadWrite.Linear)
@@ -33,7 +35,9 @@ internal sealed class SapporoWalkerShadow : IDisposable
         try
         {
             var p=root.position;
-            cmd.SetGlobalVector(OriginId,new Vector4(p.x,p.y,p.z,1));
+            // Ground receiver stays put while the skinned caster rises.
+            float height=Mathf.Max(0,p.y-GroundY);
+            cmd.SetGlobalVector(OriginId,new Vector4(p.x,GroundY,p.z,1+height));
             cmd.SetRenderTarget(mask);
             cmd.ClearRenderTarget(false,true,Color.black);
             foreach(var part in parts)

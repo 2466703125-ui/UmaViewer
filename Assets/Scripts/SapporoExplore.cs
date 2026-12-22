@@ -31,9 +31,14 @@ public sealed partial class CourseScene
     bool lookingAround;
     Vector2 lookOffset,returnOffset;
     float lookReturn,moveAngle;
-    const float WalkFollowDelay=2f;
+    const float WalkFollowDelay=2f, WalkRecenterSeconds=3f;
+    const float WalkHomePitch=18f,WalkHomeRadius=4.15f;
+    float zoomWait,framingTime,initialYawOffset,yawReturnTime;
+    Vector2 framingOffset;
     bool walkFollowing;
-    float walkMouseIdle,followBearing,followVelocity,sideViewOffset;
+    float walkMouseIdle,followVelocity,sideViewOffset;
+    bool followBackHeld;
+    float reverseRemaining;
     const float MaxLateralAcceleration=8.4f;
     float mouseInput,mousePending,mouseRate,pendingCoastTurn;
     float steerAngle,steerTime,steerReturnFrom,steerReturnProgress;
@@ -155,6 +160,8 @@ public sealed partial class CourseScene
             if(!AttachWalker()) { WalkUnavailable(); return; }
             surface=new SapporoWalkSurface(details,gateObject,startObject);
             Travel(walkSpot);
+            // A new keyboard-only session has no recent mouse input to honour.
+            if(walkerPlaced) walkMouseIdle=WalkFollowDelay;
         }
         catch(Exception e)
         {
@@ -214,8 +221,8 @@ public sealed partial class CourseScene
         walker.ResetStride();
         ResetWalkLook();
         heading=yaw=point.heading;
-        pitch=9;
-        radius=walkRadius=4.15f;
+        pitch=WalkHomePitch;
+        radius=walkRadius=WalkHomeRadius;
         MoveWalk(Vector2.zero,0);
         Place();
         modeExpires=Time.unscaledTime+8;
@@ -265,11 +272,13 @@ public sealed partial class CourseScene
 
     void ResetSteering()=>steerAngle=steerTime=steerReturnProgress=0;
 
-    void CancelWalkFollow()
+    void CancelWalkFollow(bool resetIdle=true)
     {
         if(walkFollowing) ResetSteering();
         walkFollowing=false;
-        walkMouseIdle=followVelocity=0;
+        followBackHeld=false;
+        reverseRemaining=followVelocity=0;
+        if(resetIdle) walkMouseIdle=zoomWait=framingTime=0;
     }
 
     void SetWalkForward(float forward)
@@ -311,7 +320,10 @@ public sealed partial class CourseScene
             lookOffset=returnOffset*Mathf.SmoothStep(0,1,lookReturn/LookReturnSeconds);
         }
         if(!held && !walkCursorFree)
+        {
             walkMouseIdle=Mathf.Min(WalkFollowDelay,walkMouseIdle+dt);
+            zoomWait=Mathf.Max(0,zoomWait-dt);
+        }
     }
 
     void ClearWalkMouse()=>mouseInput=mousePending=mouseRate=pendingCoastTurn=0;
@@ -344,7 +356,7 @@ public sealed partial class CourseScene
             {
                 // A held side/back key already turned the body. Don't apply
                 // that direction a second time when the mouse takes over.
-                sideViewOffset=Mathf.DeltaAngle(yaw,followBearing);
+                sideViewOffset=Mathf.DeltaAngle(yaw,heading-moveAngle);
             }
             else if(walkFollowing && walkSpeed>0)
             {
@@ -365,7 +377,30 @@ public sealed partial class CourseScene
             else mouseInput+=delta.x;
             pitch=Mathf.Clamp(pitch-delta.y*2.4f,-24,72);
         }
-        walkRadius=Mathf.Clamp(walkRadius*Mathf.Pow(.88f,scroll),1.7f,10);
+        if(scroll!=0)
+        {
+            // Zooming must not change the steering reference mid-bend.
+            zoomWait=WalkFollowDelay;
+            framingTime=0;
+            walkRadius=Mathf.Clamp(walkRadius*Mathf.Pow(.88f,scroll),1.7f,10);
+        }
+    }
+
+    void RecenterWalkFraming(bool driving,float dt)
+    {
+        if(dt<=0) return;
+        // An existing blend may finish during run-out. Never start one at rest.
+        if(framingTime==0)
+        {
+            if(!walkFollowing || !driving || zoomWait>0) return;
+            framingOffset=new Vector2(pitch-WalkHomePitch,walkRadius-WalkHomeRadius);
+            if(framingOffset.sqrMagnitude==0) return;
+        }
+        framingTime+=dt;
+        float remaining=Mathf.SmoothStep(1,0,framingTime/WalkRecenterSeconds);
+        pitch=WalkHomePitch+framingOffset.x*remaining;
+        walkRadius=WalkHomeRadius+framingOffset.y*remaining;
+        if(framingTime>=WalkRecenterSeconds) framingTime=0;
     }
 
     void NavigateWalk()
@@ -385,6 +420,13 @@ public sealed partial class CourseScene
         }
         else
         {
+            // Space is also Unity's submit key. Relinquish a previously
+            // selected button when the scene takes the keyboard back.
+            var ui=EventSystem.current;
+            bool submitting=ui && ui.currentSelectedGameObject;
+            if(submitting) ui.SetSelectedGameObject(null);
+            if(!submitting && Input.GetKeyDown(KeyCode.Space)) TryWalkJump();
+
             // Ignore the cursor warp on the first frame of each capture.
             if(gesture!=Gesture.Look) BeginLook();
             else OrbitWalk(new Vector2(Input.GetAxisRaw("Mouse X"),Input.GetAxisRaw("Mouse Y")),Input.mouseScrollDelta.y);
@@ -398,6 +440,16 @@ public sealed partial class CourseScene
             WalkShift(pressed,released,shortcut);
         }
         MoveWalk(axes,Mathf.Min(Time.deltaTime,.09f),look);
+    }
+
+    bool TryWalkJump()
+    {
+        var ui=UmaViewerUI.Instance;
+        if(!walking || walker==null || walkCursorFree || exportPending ||
+            (ui && ui.PoseManager && ui.PoseManager.PoseModeOn)) return false;
+        if(!walker.TryJump(walkSpeed)) return false;
+        ReleaseExposure();
+        return true;
     }
 
     // Use the same steering ramp for manual corrections and continuous bends.
@@ -442,24 +494,48 @@ public sealed partial class CourseScene
         return steerAngle;
     }
 
+    // S requests one U-turn per press. A/D are continuous steering inputs
+    // and never acquire a target angle from the trailing camera.
+    void UpdateFollowReverse(Vector2 axes,float target)
+    {
+        if(axes.y>=0) reverseRemaining=0;
+        else if(!followBackHeld)
+        {
+            // If S was already turning under manual control, finish that turn.
+            bool handover=!walkFollowing && (moveAngle==target ||
+                (walkSpeed==0 && Mathf.Abs(Mathf.DeltaAngle(heading,yaw))>1f));
+            reverseRemaining=handover ? Mathf.DeltaAngle(heading,yaw+sideViewOffset+target)
+                :axes.x<0?-180:180;
+        }
+        else if(axes.x*reverseRemaining<0) reverseRemaining=0;
+        followBackHeld=axes.y<0;
+        sideViewOffset=0;
+    }
+
     void MoveWalk(Vector2 axes,float dt,bool hasControl=true)
     {
         float amount=Mathf.Clamp01(axes.magnitude);
         float target=amount>0?Mathf.Atan2(axes.x,axes.y)*Mathf.Rad2Deg:0;
-        if(dt>0 && axes.y!=1) ResetSteering();
         if(axes.y==1 || amount==0 || !hasControl) sideViewOffset=0;
         if(!hasControl) { pace.Stop(); CancelWalkFollow(); }
-        // Let a standing start face a manually orbited camera first.
-        if(!walkFollowing && walkMouseIdle>=WalkFollowDelay && walkSpeed>0 && dt>0 &&
-            (axes.y!=1 || Mathf.Abs(Mathf.DeltaAngle(heading,yaw+moveAngle))<1f))
+        // A coast can finish an existing follow, never start a delayed orbit.
+        if(dt>0 && hasControl && !lookingAround && !walkCursorFree && amount>0 &&
+            walkMouseIdle>=WalkFollowDelay && (walkFollowing || axes.y!=1 ||
+                Mathf.Abs(Mathf.DeltaAngle(heading,yaw+moveAngle))<1f))
         {
-            // Keep a world-space reference for A/D alone and S. Feeding the
-            // moving camera back into those keys would cause endless spins.
-            followBearing=yaw+sideViewOffset;
-            sideViewOffset=0;
+            UpdateFollowReverse(axes,target);
+            if(!walkFollowing)
+            {
+                // Only ease out the angle left by manual control. New bends
+                // keep their usual tracking rate throughout the return.
+                initialYawOffset=Mathf.DeltaAngle(heading,yaw);
+                yawReturnTime=0;
+            }
             walkFollowing=true;
             steerReturnProgress=0;
         }
+        if(dt>0 && amount==0) { followBackHeld=false; reverseRemaining=0; }
+        if(dt>0 && (amount==0 || (!walkFollowing && axes.y!=1))) ResetSteering();
         if(!hasControl || lookingAround) ClearWalkMouse();
         float distance=0;
         int steps=Mathf.Max(1,Mathf.CeilToInt(dt*60));
@@ -472,24 +548,53 @@ public sealed partial class CourseScene
             float before=walkSpeed;
             float mouseTurn=StepWalkMouse(dx,before,step);
             yaw+=mouseTurn;
-            bool followForward=walkFollowing && axes.y==1;
-            float steering=axes.y==1?ForwardSteering(target,before,step):target;
-            moveAngle=followForward?0:steering;
-            // Releasing a diagonal or backpedalling must not pull the runner
-            // toward the camera. Steer relative to the actual exit heading.
             bool steerCoast=amount==0 && before>0 && hasControl && !lookingAround;
-            float basis=walkFollowing?followBearing:yaw+sideViewOffset;
-            float angle=followForward?steering
-                :amount>0?Mathf.DeltaAngle(heading,basis+moveAngle)
-                :steerCoast?Mathf.DeltaAngle(0,pendingCoastTurn+mouseTurn):0;
+            bool reversing=walkFollowing && axes.y<0 && reverseRemaining!=0;
+            float angle;
+            if(amount==0)
+            {
+                moveAngle=0;
+                angle=steerCoast?Mathf.DeltaAngle(0,pendingCoastTurn+mouseTurn):0;
+            }
+            else if(walkFollowing)
+            {
+                moveAngle=axes.y>0?0:target;
+                if(reversing)
+                {
+                    ResetSteering();
+                    angle=reverseRemaining;
+                }
+                else
+                {
+                    // After the U-turn, S steers like W. Dropping W keeps the
+                    // same acceleration ramp without braking for a 90° error.
+                    angle=ForwardSteering(axes.x*45,before,step);
+                }
+            }
+            else
+            {
+                moveAngle=axes.y==1?ForwardSteering(target,before,step):target;
+                angle=Mathf.DeltaAngle(heading,yaw+sideViewOffset+moveAngle);
+            }
             float fast=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,SapporoWalker.Jog,before));
             // Brake before reversing. At full speed lateral acceleration limits
             // the turn, rather than snapping the body to a new camera bearing.
             float limit=Mathf.Lerp(680,Mathf.Rad2Deg*MaxLateralAcceleration/Mathf.Max(1,before),fast);
+            // Keep a low-speed pivot inside the trailing camera's 270°/s cap.
+            if(reversing) limit=Mathf.Min(230,limit);
             float turn=Mathf.Clamp(angle,-limit*step,limit*step);
+            bool inAir=walker.Jump.Airborne;
             float requested;
             // Steering during the run-out never restarts the acceleration ramp.
-            if(!hasControl) requested=Mathf.MoveTowards(before,0,31f*step);
+            if(inAir)
+            {
+                // Momentum survives a key release. Limit corrections by
+                // lateral acceleration, including an attempted U-turn.
+                float arc=Mathf.Min(35,2.8f*Mathf.Rad2Deg/Mathf.Max(1,before))*step;
+                turn=before>0?Mathf.Clamp(turn,-arc,arc):0;
+                requested=walker.Jump.Speed;
+            }
+            else if(!hasControl) requested=Mathf.MoveTowards(before,0,31f*step);
             else if(amount==0) requested=pace.Coast(before,step);
             else
             {
@@ -504,15 +609,20 @@ public sealed partial class CourseScene
             distance+=travel;
             feet=next;
             walkSpeed=travel/step;
+            walker.Jump.Step(step,walkSpeed);
             // A blocked or completed final step leaves only the camera free.
             if(amount==0 && walkSpeed==0) turn=0;
             heading+=turn;
             if(walkFollowing)
             {
-                if(followForward || amount==0) followBearing=heading;
-                if(walkSpeed>0 || amount>0)
-                    yaw=Mathf.SmoothDampAngle(yaw,heading,ref followVelocity,.12f,270f,step);
-                else CancelWalkFollow();
+                if(reversing) reverseRemaining-=turn;
+                if(walkSpeed>0 || amount>0 || Mathf.Abs(Mathf.DeltaAngle(yaw,heading))>.05f)
+                {
+                    yawReturnTime=Mathf.Min(WalkRecenterSeconds,yawReturnTime+step);
+                    float offset=Mathf.SmoothStep(initialYawOffset,0,yawReturnTime/WalkRecenterSeconds);
+                    yaw=Mathf.SmoothDampAngle(yaw,heading+offset,ref followVelocity,.12f,270f,step);
+                }
+                else CancelWalkFollow(resetIdle:false);
             }
             pendingCoastTurn=steerCoast && walkSpeed>0?angle-turn:0;
             // Pushing into a barrier must not charge up a stationary sprint.
@@ -525,10 +635,16 @@ public sealed partial class CourseScene
             float rush=Mathf.InverseLerp(pace.Profile.Run,pace.Profile.Sprint,walkSpeed);
             sprintView=Mathf.MoveTowards(sprintView,rush,step*2.8f);
         }
+        RecenterWalkFraming(amount>0,dt);
         walker.Pose(feet,heading,distance,walkSpeed,photoActive && walkSpeed<.001f?0:dt,turnBank,torsoLean,pace.Coasting);
-        // Keep the user's zoom independent of the temporary sprint pullback.
+        // Sprint and collision only affect the displayed distance.
         cam.fieldOfView=walkFov+5*sprintView;
-        focus=feet+V.up*((1.07f-.12f*sprintView)*walker.Model.BodyScale);
+        // Smooth the start and end of the vertical camera motion. At close
+        // zoom give the ears more headroom without changing the orbit.
+        float share=Mathf.Lerp(.74f,.20f,Mathf.InverseLerp(1.7f,WalkHomeRadius,walkRadius));
+        float u=walker.Jump.Progress;
+        float rise=walker.Jump.Height*share*4*u*(1-u);
+        focus=feet+V.up*((1.07f-.12f*sprintView)*walker.Model.BodyScale+rise);
         V back=WalkRotation*V.back;
         float clearance=surface.CameraDistance(focus,back,walkRadius+.45f*sprintView);
         radius=clearance<radius ? clearance : Mathf.MoveTowards(radius,clearance,dt*8);

@@ -39,7 +39,7 @@ public class HandleManager : MonoBehaviour
         if (ui == null || ui.PoseManager == null) return;
         var poseModeOn = ui.PoseManager.PoseModeOn;
 
-        if (Input.GetKeyDown(KeyCode.Space))
+        if (poseModeOn && Input.GetKeyDown(KeyCode.Space))
         {
             IKMode = !IKMode;
             if (IKMode)
