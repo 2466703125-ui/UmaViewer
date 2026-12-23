@@ -778,6 +778,71 @@ public sealed partial class CourseScene
         }
     }
 
+    void CheckRailTiming(int fps,System.Action<bool,string> expect)
+    {
+        // Space before contact. At a jog the first collision can occur
+        // during loading, early in the air, or not at all on a clean arc.
+        float dt=1f/fps;
+        foreach(var keys in new[]{Vector2.up,Vector2.left,Vector2.right,Vector2.down})
+        foreach(var (gap,angle,needsHelp) in new[]{(.45f,0,true),(1.15f,0,true),(1.85f,0,false),(2.25f,65,true)})
+        {
+            ApproachJump(1,fps);
+            heading=180+angle;
+            bool ok=surface.Snap(new V(68,0,96.5f),out var ground);
+            var wall=surface.Move(ground,V.back*7.5f);
+            ok&=surface.Snap(wall-Quaternion.Euler(0,heading,0)*V.forward*gap,out feet);
+            CancelWalkFollow();
+            yaw=heading-Mathf.Atan2(keys.x,keys.y)*Mathf.Rad2Deg;
+            ok&=TryWalkJump(keys) && !walker.Jump.RailJog;
+            float minJog=walker.JogWeight,touch=0;
+            bool assisted=false;
+            for(int i=0;i<fps*2 && walker.Jump.Active;i++)
+            {
+                bool air=walker.Jump.Airborne;
+                UpdateWalkLook(false,keys,dt);
+                MoveWalk(keys,dt);
+                minJog=Mathf.Min(minJog,walker.JogWeight);
+                assisted|=walker.Jump.Pass.Assisted;
+                if(air && !walker.Jump.Airborne) touch=walkSpeed;
+            }
+            expect(ok && !walker.Jump.Active && feet.z<wall.z-.8f && assisted==needsHelp &&
+                minJog>.94f && Mathf.Abs(touch-SapporoWalker.Jog)<.1f,
+                $"approach vault {fps}fps keys={keys} gap={gap:F2} angle={angle} assist={assisted} jog={minJog:F3} touch={touch*3.6f:F2}");
+        }
+    }
+
+    void CheckRaceSidePass(int fps,System.Action<bool,string> expect)
+    {
+        float dt=1f/fps;
+        foreach(int side in new[]{-1,1})
+        foreach(var (angle,drag,cross) in new[]{(0,0,false),(2,0,false),(5,0,true),(15,0,true),(0,16,true),(0,-16,false)})
+        {
+            var keys=ApproachJump(3,fps);
+            heading=yaw=side*(90+angle);
+            CancelWalkFollow();
+            bool ok=surface.Snap(new V(30,0,96.5f),out var ground);
+            var wall=surface.Move(ground,V.back*7.5f);
+            ok&=surface.Snap(wall+V.forward*.2f,out feet);
+            float entry=walkSpeed,landing=feet.z,touch=0,height=0;
+            int count=0,frames=Mathf.RoundToInt(.15f*fps);
+            ok&=TryWalkJump(keys);
+            for(int i=0;i<2*fps && walker.Jump.Active;i++)
+            {
+                bool air=walker.Jump.Airborne;
+                V last=feet;
+                UpdateWalkLook(false,keys,dt);
+                if(air && drag!=0 && count++<frames)
+                    OrbitWalk(new Vector2(side*drag/(float)frames,0),0);
+                MoveWalk(keys,dt);
+                if(last.z>wall.z-.38f && feet.z<=wall.z-.38f) height=walker.Jump.Height;
+                if(air && !walker.Jump.Airborne) {landing=feet.z; touch=walkSpeed;}
+            }
+            ok&=cross ? landing<wall.z-.77f && height>.86f && touch>.85f*entry : landing>=wall.z-.04f && height==0;
+            expect(ok && !walker.Jump.Active && surface.Snap(feet,out _),
+                $"race side pass {fps}fps side={side} angle={angle} drag={drag} z={landing:F2} top={height:F2} touch={touch*3.6f:F2}");
+        }
+    }
+
     void CheckDiagonalVault(int fps,System.Action<bool,string> expect)
     {
         float dt=1f/fps;
@@ -817,6 +882,8 @@ public sealed partial class CourseScene
     void CheckJumpRails(int fps,System.Action<bool,string> expect)
     {
         CheckCameraRelativeVault(fps,expect);
+        CheckRailTiming(fps,expect);
+        CheckRaceSidePass(fps,expect);
         CheckDiagonalVault(fps,expect);
         const float rail=115.75f;
         float dt=1f/fps;

@@ -14,6 +14,8 @@ internal sealed class SapporoWalkSurface : IDisposable
     // runner, or a walk from rest, should not be pulled sideways into a vault.
     const float MinJogApproach=.17f, MinCrossing=.60f;
     static readonly V Lower=V.up*(Radius+.085f), Upper=V.up*(1.76f-Radius);
+    // Relative to the tangent, ignore grazing noise under ~4 degrees.
+    const float MinSideAim=.075f, MaxSideApproach=.46f;
     static int serial;
     readonly Scene scene;
     readonly PhysicsScene world;
@@ -109,7 +111,7 @@ internal sealed class SapporoWalkSurface : IDisposable
         return Floor(proposed,out feet) && Clear(feet,Walls);
     }
 
-    V Slide(V feet,V remaining,ref bool hitWall)
+    V Slide(V feet,V remaining,ref bool hitWall,bool runningJump)
     {
         // The second cast catches the adjacent wall after rounding a corner.
         for(int pass=0;pass<2;pass++)
@@ -126,6 +128,11 @@ internal sealed class SapporoWalkSurface : IDisposable
             normal.y=0;
             if(normal.sqrMagnitude<.0001f) break;
             remaining=V.ProjectOnPlane(direction*(length-travel),normal);
+            // The incoming speed already reflects the slide. Reapplying
+            // the projection at every substep brakes faster at high fps.
+            if(runningJump && pass==0 && travel<=Skin && hit.collider.gameObject.layer==RailLayer &&
+                -V.Dot(direction,normal.normalized)<=MaxSideApproach)
+                remaining=remaining.normalized*(length-travel);
         }
         return feet;
     }
@@ -137,7 +144,7 @@ internal sealed class SapporoWalkSurface : IDisposable
 
     public V Move(V feet,V horizontalStep)=>Move(feet,horizontalStep,out _);
 
-    public V Move(V feet,V horizontalStep,out bool hitWall)
+    public V Move(V feet,V horizontalStep,out bool hitWall,bool runningJump=false)
     {
         hitWall=false;
         if(disposed) return feet;
@@ -149,7 +156,7 @@ internal sealed class SapporoWalkSurface : IDisposable
         V step=horizontalStep/count;
         for(int i=0;i<count;i++)
         {
-            V candidate=Slide(feet,step,ref hitWall);
+            V candidate=Slide(feet,step,ref hitWall,runningJump);
             if(!Land(feet,candidate,out var next))
             {
                 // At the edge of the floor retain the supported component.
@@ -170,7 +177,7 @@ internal sealed class SapporoWalkSurface : IDisposable
     {
         public V Start,Direction,EntryVelocity,Offset;
         public float Length,Seconds,Elapsed,ExitSpeed;
-        public bool Assisted;
+        public bool Assisted,Steered;
         public bool Active=>Elapsed<Seconds;
         public V At(float t)
         {
@@ -224,7 +231,7 @@ internal sealed class SapporoWalkSurface : IDisposable
         // Standing/walking with forward intent can push off near a rail.
         // On open ground Space alone stays vertical. Runs keep their momentum.
         bool jog=jump.RailJog && !jump.Pass.Assisted;
-        bool assist=forward && jump.Progress<.37f && (jog || (jump.Run<.7f && speed<4.5f));
+        bool assist=forward && (jog ? jump.BeforeApex : jump.Progress<.37f && jump.Run<.7f && speed<4.5f);
         float reach=assist?1.35f:speed*dt+Skin;
         if((!assist && speed<.01f) || !HitRail(feet,dir,reach,out var hit)) return false;
         V crossing=dir;
@@ -269,11 +276,46 @@ internal sealed class SapporoWalkSurface : IDisposable
         return false;
     }
 
-    public V MoveAir(V feet,V direction,float dt,bool forward,ref SapporoWalker.JumpState jump)
+    // A runner who turns towards a side rail during ascent needs a safe
+    // landing before the current velocity would hit the rail on the descent.
+    bool TrySidePass(V feet,V dir,V wish,ref SapporoWalker.JumpState jump)
     {
+        float u=jump.Progress,speed=jump.Speed;
+        if(wish==V.zero || speed<=SapporoWalker.Jog || jump.RailJog || jump.Pass.Seconds>0 ||
+            u<.18f || !jump.BeforeApex) return false;
+        // Find the rail beside the runner even when a shallow aim would
+        // intersect it several metres ahead.
+        V side=V.Cross(V.up,dir);
+        if(!HitRail(feet,side,.60f,out var hit) && !HitRail(feet,-side,.60f,out hit)) return false;
+        V inward=V.ProjectOnPlane(-hit.normal,V.up).normalized;
+        float aim=V.Dot(wish,inward),approach=V.Dot(dir,inward);
+        if(aim<MinSideAim || approach<0 || approach>MaxSideApproach) return false;
+        V along=V.ProjectOnPlane(dir,inward).normalized;
+        float gap=hit.distance*Mathf.Abs(V.Dot(side,inward));
+        if(gap>.50f) return false;
+        // Finish the crossing before touchdown. Trade some distance along
+        // the rail for lateral travel, keeping both endpoint speeds unchanged.
+        float time=(.86f-u)*jump.Duration;
+        float length=speed*time;
+        float across=gap+2*Radius+.65f;
+        if(across>.55f*length) return false;
+        V chord=along*Mathf.Sqrt(length*length-across*across)+inward*across;
+        float exit=Mathf.Min(aim,across/length);
+        V heading=along*Mathf.Sqrt(1-exit*exit)+inward*exit;
+        var plan=new RailPass { Start=feet,Direction=heading,Length=length,Seconds=time,
+            Offset=chord-heading*length,EntryVelocity=dir*speed,ExitSpeed=speed,Assisted=true,Steered=true };
+        if(!CheckArc(plan,jump)) return false;
+        jump.Pass=plan;
+        return true;
+    }
+
+    public V MoveAir(V feet,V direction,float dt,bool forward,V wish,ref SapporoWalker.JumpState jump,out bool hitWall)
+    {
+        hitWall=false;
         if(disposed) return feet;
-        if(!jump.Pass.Active && !TryPass(feet,direction,dt,forward,ref jump,out var slide))
-            return Move(feet,slide*dt);
+        if(!jump.Pass.Active && !TrySidePass(feet,direction,wish,ref jump) &&
+            !TryPass(feet,direction,dt,forward,ref jump,out var slide))
+            return Move(feet,slide*dt,out hitWall,wish!=V.zero && jump.BeforeApex);
         ref var pass=ref jump.Pass;
         float used=Mathf.Min(dt,pass.Seconds-pass.Elapsed);
         pass.Elapsed=Mathf.Min(pass.Seconds,pass.Elapsed+used);

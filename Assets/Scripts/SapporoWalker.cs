@@ -54,6 +54,8 @@ internal sealed class SapporoWalker : IDisposable
     internal float FastRunWeight=>Animated && RunningType!=0 ?
         mixer.GetInputWeight(3)+mixer.GetInputWeight(4) : 0;
 
+    internal enum RailRun { None, Approach, Contact }
+
     // Zero is toe-off, Duration is the first landing contact. Keep the
     // support stroke separate from the ballistic part of the trajectory.
     internal struct JumpState
@@ -109,7 +111,9 @@ internal sealed class SapporoWalker : IDisposable
             return -depth+(depth+tip)*shape;
         }
 
-        internal bool RailJog {get; private set;}
+        internal RailRun Rail;
+        internal bool RailJog=>Rail==RailRun.Contact;
+        internal bool BeforeApex=>Progress<.5f;
         internal float PoseSpeed(float actual,bool driving)
         {
             // A second obstacle can slow the touchdown before the next ground
@@ -119,12 +123,12 @@ internal sealed class SapporoWalker : IDisposable
             return actual;
         }
 
-        internal bool Begin(float speed,bool railJog=false)
+        internal bool Begin(float speed,RailRun rail=default)
         {
             if(Active) return false;
             Speed=speed;
-            RailJog=railJog;
-            if(railJog) speed=Jog;
+            Rail=rail;
+            if(RailJog) speed=Jog;
             Run=.76f*Mathf.InverseLerp(0,Jog,speed)+.24f*Mathf.InverseLerp(Jog,18,speed);
             load=Mathf.Lerp(.215f,.12f,Run);
             push=Mathf.Lerp(.105f,.068f,Run);
@@ -176,10 +180,10 @@ internal sealed class SapporoWalker : IDisposable
         return ScaleStride(Mathf.Lerp(cycle[lower],cycle[lower+1],gait-lower));
     }
 
-    internal bool TryJump(float speed,bool railJog)
+    internal bool TryJump(float speed,RailRun rail)
     {
-        if(!Animated || !Jump.Begin(speed,railJog)) return false;
-        if(railJog) speed=Jog;
+        if(!Animated || !Jump.Begin(speed,rail)) return false;
+        if(Jump.RailJog) speed=Jog;
         // Use the next support foot. Never rewind a stride to meet a
         // contact that has already passed when Space was pressed.
         entryPhase=phase;

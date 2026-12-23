@@ -5,6 +5,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using V=UnityEngine.Vector3;
+using RailRun=SapporoWalker.RailRun;
 
 public sealed partial class CourseScene
 {
@@ -458,12 +459,13 @@ public sealed partial class CourseScene
         var ui=UmaViewerUI.Instance;
         if(!walking || walker==null || walkCursorFree || exportPending ||
             (ui && ui.PoseManager && ui.PoseManager.PoseModeOn)) return false;
-        // A glancing slide can keep most of the speed without tripping the
-        // wall brake. Choose the takeoff from the stride at actual rail contact.
-        bool railJog=axes.sqrMagnitude>0 && (racing || pace.Jogging) && walker.Gait>1 &&
-            (walkSpeed<=SapporoWalker.Jog || walker.JogWeight>.9f) &&
-            surface.AtRail(feet,Quaternion.Euler(0,heading,0)*V.forward);
-        if(!walker.TryJump(walkSpeed,railJog)) return false;
+        // Remember the approach gait even when contact comes after Space.
+        var rail=RailRun.None;
+        if(axes.sqrMagnitude>0 && (racing || pace.Jogging) && walker.Gait>1 &&
+            (walkSpeed<=SapporoWalker.Jog || walker.JogWeight>.9f))
+            rail=surface.AtRail(feet,Quaternion.Euler(0,heading,0)*V.forward) ?
+                RailRun.Contact : RailRun.Approach;
+        if(!walker.TryJump(walkSpeed,rail)) return false;
         ReleaseExposure();
         return true;
     }
@@ -626,12 +628,26 @@ public sealed partial class CourseScene
             // The steering above already resolves camera-relative keys into a
             // world heading. Allow a push along it only while input agrees.
             bool driveIntoRail=hasControl && amount>0 && Mathf.Abs(angle-turn)<=FullDriveAngle;
-            V next=inAir?surface.MoveAir(feet,direction,step,driveIntoRail,ref walker.Jump):
-                surface.Move(feet,direction*(requested*step),out hitWall);
+            // W aims with the orbit. The body is still subject to the ordinary
+            // airborne turn limit, so use the requested bearing to probe a side rail.
+            V wish=walker.Jump.Active && walker.Jump.Run>.76f && hasControl && axes.y>0 && !lookingAround && Mathf.Abs(angle-turn)<55 ?
+                Quaternion.Euler(0,heading+angle,0)*V.forward : V.zero;
+            V next=inAir?surface.MoveAir(feet,direction,step,driveIntoRail,wish,ref walker.Jump,out hitWall):
+                surface.Move(feet,direction*(requested*step),out hitWall,wish!=V.zero && walker.Jump.UntilTakeoff>0);
+            // A rail can interrupt the plant or the first part of the ascent.
+            // Preserve the running pose without restarting the jump or bypassing CheckArc.
+            if(hitWall && driveIntoRail && walker.Jump.Rail==RailRun.Approach &&
+                walker.Jump.BeforeApex && walker.Jump.Pass.Seconds==0 && surface.AtRail(next,direction))
+            {
+                walker.Jump.Rail=RailRun.Contact;
+                driveStride=true;
+            }
             V displacement=next-feet;
             displacement.y=0;
             float travel=displacement.magnitude;
-            if(hitWall && driveStride)
+            if(inAir && walker.Jump.Pass.Steered && walker.Jump.Pass.Active && travel>.0001f)
+                turn=Mathf.DeltaAngle(heading,Mathf.Atan2(displacement.x,displacement.z)*Mathf.Rad2Deg);
+            if(!inAir && hitWall && driveStride)
             {
                 // The collision frame may still include a fast partial step.
                 // Start braking before that step can collapse the cadence.
