@@ -879,11 +879,49 @@ public sealed partial class CourseScene
         }
     }
 
+    void CheckBlockedRunJump(int fps,System.Action<bool,string> expect)
+    {
+        // The low rail at the infield park. Vary the impact time relative to
+        // toe-off rather than assuming the same preparation on either foot.
+        float dt=1f/fps;
+        foreach(var (delay,release) in new[]{(.04f,false),(.10f,true),(.53f,false)})
+        {
+            var keys=ApproachJump(5,fps);
+            heading=yaw=90;
+            CancelWalkFollow();
+            bool ok=surface.Snap(new V(-237,0,26.4f),out var start);
+            var rail=surface.Move(start,V.right*23);
+            ok&=surface.AtRail(rail,V.right) && TryWalkJump(keys);
+            ok&=surface.Snap(rail-V.right*(walkSpeed*(walker.Jump.UntilTakeoff+delay)),out feet);
+            float hit=-1,lowest=walker.Gait,touch=-1;
+            for(int i=0;i<2*fps;i++)
+            {
+                bool air=walker.Jump.Airborne;
+                float phase=walker.StridePhase,gait=walker.Gait;
+                if(release && hit>=0) keys=Vector2.zero;
+                UpdateWalkLook(false,keys,dt);
+                MoveWalk(keys,dt);
+                if(hit<0 && walker.Jump.Airborne && walkSpeed<.05f) hit=walker.Jump.Progress;
+                if(air && !walker.Jump.Airborne) touch=walker.Gait;
+                if(!release && hit>=0) ok&=Mathf.Abs(gait-walker.Gait)<3*dt;
+                if(walker.Jump.Airborne || !release) lowest=Mathf.Min(lowest,walker.Gait);
+                if(air && walker.Jump.Airborne)
+                    ok&=Mathf.Abs(Mathf.DeltaAngle(phase*360,walker.StridePhase*360))<45;
+                ok&=feet.x<=rail.x+.01f && !walker.Jump.Pass.Assisted;
+            }
+            ok&=hit>0 && (delay<.3f ? hit<.5f : hit>.5f) && lowest>=1.98f && touch>=1.8f;
+            ok&=!walker.Jump.Active && walkSpeed<.01f && Mathf.Abs(feet.x-rail.x)<.01f &&
+                Mathf.Abs(walker.Gait-(release?0:2))<.02f;
+            expect(ok,$"blocked run jump {fps}fps delay={delay:F2} release={release} hit={hit:F2} min={lowest:F2} touch={touch:F2} final={walker.Gait:F2} x={feet.x:F2}");
+        }
+    }
+
     void CheckJumpRails(int fps,System.Action<bool,string> expect)
     {
         CheckCameraRelativeVault(fps,expect);
         CheckRailTiming(fps,expect);
         CheckRaceSidePass(fps,expect);
+        CheckBlockedRunJump(fps,expect);
         CheckDiagonalVault(fps,expect);
         const float rail=115.75f;
         float dt=1f/fps;

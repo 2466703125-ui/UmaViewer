@@ -113,6 +113,9 @@ internal sealed class SapporoWalker : IDisposable
 
         internal RailRun Rail;
         internal bool RailJog=>Rail==RailRun.Contact;
+        internal bool FastRun=>Active && Run>.76f;
+        // Pose only. Never turn a failed fast jump into an assisted rail pass.
+        internal bool BlockedRun;
         internal bool BeforeApex=>Progress<.5f;
         internal float PoseSpeed(float actual,bool driving)
         {

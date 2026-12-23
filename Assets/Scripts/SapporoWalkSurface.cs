@@ -324,7 +324,7 @@ internal sealed class SapporoWalkSurface : IDisposable
         if(!Floor(pass.At(pass.Elapsed),out var next)) return feet;
         if(pass.Active || (pass.Assisted && pass.ExitSpeed==0)) return next;
         float exit=pass.Assisted?pass.ExitSpeed:jump.Speed;
-        return Move(next,pass.Direction*(exit*(dt-used)));
+        return Move(next,pass.Direction*(exit*(dt-used)),out hitWall);
     }
 
     public float CameraDistance(V pivot,V backDirection,float desiredDistance)

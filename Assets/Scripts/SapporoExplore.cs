@@ -557,8 +557,12 @@ public sealed partial class CourseScene
         if(dt>0 && (amount==0 || (!walkFollowing && axes.y!=1))) ResetSteering();
         if(!hasControl || lookingAround) ClearWalkMouse();
         float distance=0;
+        // Step can clear Jump at the end of the landing substep. Keep
+        // that last sample until Pose has handed off to the ground stride.
+        bool blockedRun=walker.Jump.BlockedRun;
         bool obstructed=false;
-        bool driveStride=hasControl && amount>0 && (!walker.Jump.Active || walker.Jump.RailJog);
+        bool driving=hasControl && amount>0;
+        bool driveStride=driving && (!walker.Jump.Active || walker.Jump.RailJog);
         int steps=Mathf.Max(1,Mathf.CeilToInt(dt*60));
         float step=dt/steps;
         float dx=mouseInput/steps;
@@ -627,10 +631,10 @@ public sealed partial class CourseScene
             bool hitWall=false;
             // The steering above already resolves camera-relative keys into a
             // world heading. Allow a push along it only while input agrees.
-            bool driveIntoRail=hasControl && amount>0 && Mathf.Abs(angle-turn)<=FullDriveAngle;
+            bool driveIntoRail=driving && Mathf.Abs(angle-turn)<=FullDriveAngle;
             // W aims with the orbit. The body is still subject to the ordinary
             // airborne turn limit, so use the requested bearing to probe a side rail.
-            V wish=walker.Jump.Active && walker.Jump.Run>.76f && hasControl && axes.y>0 && !lookingAround && Mathf.Abs(angle-turn)<55 ?
+            V wish=walker.Jump.FastRun && hasControl && axes.y>0 && !lookingAround && Mathf.Abs(angle-turn)<55 ?
                 Quaternion.Euler(0,heading+angle,0)*V.forward : V.zero;
             V next=inAir?surface.MoveAir(feet,direction,step,driveIntoRail,wish,ref walker.Jump,out hitWall):
                 surface.Move(feet,direction*(requested*step),out hitWall,wish!=V.zero && walker.Jump.UntilTakeoff>0);
@@ -647,6 +651,13 @@ public sealed partial class CourseScene
             float travel=displacement.magnitude;
             if(inAir && walker.Jump.Pass.Steered && walker.Jump.Pass.Active && travel>.0001f)
                 turn=Mathf.DeltaAngle(heading,Mathf.Atan2(displacement.x,displacement.z)*Mathf.Rad2Deg);
+            if(hitWall && walker.Jump.FastRun && travel<.98f*requested*step)
+            {
+                // Start blending on a partial step. A fast slide can still
+                // clear the rail. Only latch a loss of the running stride.
+                blockedRun=true;
+                if(travel<SapporoWalker.Jog*step) walker.Jump.BlockedRun=true;
+            }
             if(!inAir && hitWall && driveStride)
             {
                 // The collision frame may still include a fast partial step.
@@ -689,6 +700,14 @@ public sealed partial class CourseScene
         RecenterWalkFraming(amount>0,dt);
         float poseSpeed=walker.Jump.PoseSpeed(walkSpeed,driveStride);
         int driveGait=driveStride ? (racing || pace.Jogging ? 2 : 1) : 0;
+        // Finish the airborne stride even on a key release. On landing,
+        // only held input continues the normal sprint-to-wall-jog blend.
+        if(blockedRun && (walker.Jump.Airborne || driving))
+        {
+            poseSpeed=Mathf.Max(poseSpeed,SapporoWalker.Jog);
+            driveGait=2;
+            obstructed=true;
+        }
         walker.Pose(feet,heading,distance,poseSpeed,photoActive && walkSpeed<.001f?0:dt,
             turnBank,torsoLean,pace.Coasting,driveGait,obstructed);
         // Sprint and collision only affect the displayed distance.
