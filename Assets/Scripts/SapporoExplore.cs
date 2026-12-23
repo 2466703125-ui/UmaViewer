@@ -128,6 +128,17 @@ public sealed partial class CourseScene
         var model=UmaViewerBuilder.Instance.CurrentUMAContainer;
         if(!model || model.IsMini || !model.Body || !model.Head || !model.UmaAnimator) return false;
         if(walker!=null && walker.Model==model) return true;
+        // Character/outfit changes replace the entire jump state. Never
+        // leave the replacement on top of a rail with no active crossing.
+        if(walker!=null && walker.Jump.Pass.Active && !surface.Snap(feet,out _))
+        {
+            var pass=walker.Jump.Pass;
+            if(surface.Snap(pass.At(pass.Elapsed<pass.Seconds*.5f?0:pass.Seconds),out var supported))
+            {
+                feet=supported;
+                walkSpeed=0;
+            }
+        }
         walker?.Dispose();
         walker=new SapporoWalker(model,cam);
         pace.SetRunner(walker.Profile,walkSpeed);
@@ -425,7 +436,7 @@ public sealed partial class CourseScene
             var ui=EventSystem.current;
             bool submitting=ui && ui.currentSelectedGameObject;
             if(submitting) ui.SetSelectedGameObject(null);
-            if(!submitting && Input.GetKeyDown(KeyCode.Space)) TryWalkJump();
+            if(!submitting && Input.GetKeyDown(KeyCode.Space)) TryWalkJump(axes);
 
             // Ignore the cursor warp on the first frame of each capture.
             if(gesture!=Gesture.Look) BeginLook();
@@ -442,12 +453,17 @@ public sealed partial class CourseScene
         MoveWalk(axes,Mathf.Min(Time.deltaTime,.09f),look);
     }
 
-    bool TryWalkJump()
+    bool TryWalkJump(Vector2 axes=default)
     {
         var ui=UmaViewerUI.Instance;
         if(!walking || walker==null || walkCursorFree || exportPending ||
             (ui && ui.PoseManager && ui.PoseManager.PoseModeOn)) return false;
-        if(!walker.TryJump(walkSpeed)) return false;
+        // A glancing slide can keep most of the speed without tripping the
+        // wall brake. Choose the takeoff from the stride at actual rail contact.
+        bool railJog=axes.sqrMagnitude>0 && (racing || pace.Jogging) && walker.Gait>1 &&
+            (walkSpeed<=SapporoWalker.Jog || walker.JogWeight>.9f) &&
+            surface.AtRail(feet,Quaternion.Euler(0,heading,0)*V.forward);
+        if(!walker.TryJump(walkSpeed,railJog)) return false;
         ReleaseExposure();
         return true;
     }
@@ -514,6 +530,7 @@ public sealed partial class CourseScene
 
     void MoveWalk(Vector2 axes,float dt,bool hasControl=true)
     {
+        const float FullDriveAngle=25f;
         float amount=Mathf.Clamp01(axes.magnitude);
         float target=amount>0?Mathf.Atan2(axes.x,axes.y)*Mathf.Rad2Deg:0;
         if(axes.y==1 || amount==0 || !hasControl) sideViewOffset=0;
@@ -538,6 +555,8 @@ public sealed partial class CourseScene
         if(dt>0 && (amount==0 || (!walkFollowing && axes.y!=1))) ResetSteering();
         if(!hasControl || lookingAround) ClearWalkMouse();
         float distance=0;
+        bool obstructed=false;
+        bool driveStride=hasControl && amount>0 && (!walker.Jump.Active || walker.Jump.RailJog);
         int steps=Mathf.Max(1,Mathf.CeilToInt(dt*60));
         float step=dt/steps;
         float dx=mouseInput/steps;
@@ -591,25 +610,41 @@ public sealed partial class CourseScene
                 // Momentum survives a key release. Limit corrections by
                 // lateral acceleration, including an attempted U-turn.
                 float arc=Mathf.Min(35,2.8f*Mathf.Rad2Deg/Mathf.Max(1,before))*step;
-                turn=before>0?Mathf.Clamp(turn,-arc,arc):0;
+                turn=before>0 && !walker.Jump.Pass.Active?Mathf.Clamp(turn,-arc,arc):0;
                 requested=walker.Jump.Speed;
             }
             else if(!hasControl) requested=Mathf.MoveTowards(before,0,31f*step);
             else if(amount==0) requested=pace.Coast(before,step);
             else
             {
-                float goal=pace.Step(before,step)*amount*Mathf.InverseLerp(115,25,Mathf.Abs(angle-turn));
+                float goal=pace.Step(before,step)*amount*Mathf.InverseLerp(115,FullDriveAngle,Mathf.Abs(angle-turn));
                 float rate=goal<before?22:(before>=pace.Profile.Run?8:13);
                 requested=Mathf.MoveTowards(before,goal,rate*step);
             }
-            V next=surface.Move(feet,Quaternion.Euler(0,heading+turn,0)*V.forward*(requested*step));
+            V direction=Quaternion.Euler(0,heading+turn,0)*V.forward;
+            bool hitWall=false;
+            // The steering above already resolves camera-relative keys into a
+            // world heading. Allow a push along it only while input agrees.
+            bool driveIntoRail=hasControl && amount>0 && Mathf.Abs(angle-turn)<=FullDriveAngle;
+            V next=inAir?surface.MoveAir(feet,direction,step,driveIntoRail,ref walker.Jump):
+                surface.Move(feet,direction*(requested*step),out hitWall);
             V displacement=next-feet;
             displacement.y=0;
             float travel=displacement.magnitude;
+            if(hitWall && driveStride)
+            {
+                // The collision frame may still include a fast partial step.
+                // Start braking before that step can collapse the cadence.
+                obstructed|=travel<.98f*requested*step;
+                if(travel<=step*Mathf.Min(.05f/3.6f,.1f*requested)) { next=feet; travel=0; }
+            }
             distance+=travel;
             feet=next;
             walkSpeed=travel/step;
             walker.Jump.Step(step,walkSpeed);
+            // Rebuild the pace ramp from the landing velocity, never from
+            // a nearly stationary step against the rail.
+            if(!inAir && walker.Jump.Airborne && walker.Jump.RailJog) pace.Stop();
             // A blocked or completed final step leaves only the camera free.
             if(amount==0 && walkSpeed==0) turn=0;
             heading+=turn;
@@ -636,7 +671,10 @@ public sealed partial class CourseScene
             sprintView=Mathf.MoveTowards(sprintView,rush,step*2.8f);
         }
         RecenterWalkFraming(amount>0,dt);
-        walker.Pose(feet,heading,distance,walkSpeed,photoActive && walkSpeed<.001f?0:dt,turnBank,torsoLean,pace.Coasting);
+        float poseSpeed=walker.Jump.PoseSpeed(walkSpeed,driveStride);
+        int driveGait=driveStride ? (racing || pace.Jogging ? 2 : 1) : 0;
+        walker.Pose(feet,heading,distance,poseSpeed,photoActive && walkSpeed<.001f?0:dt,
+            turnBank,torsoLean,pace.Coasting,driveGait,obstructed);
         // Sprint and collision only affect the displayed distance.
         cam.fieldOfView=walkFov+5*sprintView;
         // Smooth the start and end of the vertical camera motion. At close
