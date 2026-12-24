@@ -144,6 +144,7 @@ internal sealed partial class SapporoStudy : MonoBehaviour
         go.AddComponent<MeshFilter>().sharedMesh=mesh;
         var r=go.AddComponent<MeshRenderer>();
         r.sharedMaterial=m; r.shadowCastingMode=ShadowCastingMode.Off;
+        CaptureFittings(label,r);
         points.Clear(); normals.Clear(); colors.Clear(); coords.Clear(); faces.Clear();
         return r;
     }

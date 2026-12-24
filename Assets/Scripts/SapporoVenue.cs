@@ -77,6 +77,24 @@ internal sealed partial class SapporoStudy
             if(!sectors.TryGetValue(cell,out var list)) sectors.Add(cell,list=new List<int>());
             list.Add(i);
         }
+        // Thin sleeves add at most 9 mm over a pipe, within the runner's
+        // skin. Keep its continuous surface for sliding past the joints.
+        var railVertices=new List<V>();
+        var railTriangles=new List<int>();
+        void Pipe(V a,V b,float radius,float end,int sides,int tint,bool capped=true)
+        {
+            int first=points.Count,index=faces.Count,offset=railVertices.Count-first;
+            Tube(a,b,radius,end,sides,tint,capped);
+            for(int i=first;i<points.Count;i++) railVertices.Add(points[i]);
+            for(int i=index;i<faces.Count;i+=3)
+            {
+                int x=faces[i],y=faces[i+1],z=faces[i+2];
+                if(V.Dot(V.Cross(points[y]-points[x],points[z]-points[x]),normals[x])<0) (y,z)=(z,y);
+                railTriangles.Add(x+offset);
+                railTriangles.Add(y+offset);
+                railTriangles.Add(z+offset);
+            }
+        }
         foreach(var sector in sectors.Values)
         {
             foreach(int index in sector)
@@ -84,26 +102,29 @@ internal sealed partial class SapporoStudy
                 var (a,b,across,r,knee,foot,lo,hi)=basic.rails[index];
                 V dir=(b-a).normalized, l=a-V.up*.057f, end=b-V.up*.057f;
                 float radius=Max(.088f,r+.012f);
-                Tube(l,end,radius,radius,14,0xfffef5,false);
+                Pipe(l,end,radius,radius,14,0xfffef5,false);
                 Tube(l-dir*.021f,l+dir*.056f,radius+.008f,radius+.008f,14,0xdfe6df);
                 Tube(l+dir*.056f,l+dir*.066f,radius+.004f,radius+.004f,14,0x70817b,false);
                 void Stay(float offset)
                 {
                     V p=foot+across*offset;
-                    Tube(p,knee,.094f,.088f,10,0x1e7056,false);
-                    Tube(p,V.Lerp(p,knee,.2f),.107f,.099f,10,0x184d40);
+                    Pipe(p,knee,.094f,.088f,10,0x1e7056,false);
+                    Pipe(p,V.Lerp(p,knee,.2f),.107f,.099f,10,0x184d40);
                     Tube(V.Lerp(p,knee,.19f),V.Lerp(p,knee,.224f),.101f,.101f,10,0x819b90,false);
                 }
                 if(hi<lo) { stretches++; continue; }
                 if(hi-lo>.35f){Stay(lo+.047f); Stay(hi-.047f);}
                 else Stay((lo+hi)*.5f);
-                Tube(knee,(l+end)*.5f,.09f,.088f,12,0x1c7153);
+                Pipe(knee,(l+end)*.5f,.09f,.088f,12,0x1c7153);
                 Tube((l+end)*.5f-dir*.116f,(l+end)*.5f+dir*.116f,radius+.009f,radius+.009f,14,0xf3f4ea);
-                Tube(knee-dir*.099f,knee+dir*.099f,.091f,.091f,12,0x19694e);
+                Pipe(knee-dir*.099f,knee+dir*.099f,.091f,.091f,12,0x19694e);
                 for(int s=-1;s<=1;s+=2)
                     Tube(knee+dir*s*.099f,knee+dir*s*.124f,.036f,.036f,6,0xc5c8bb);
                 stretches++;
             }
+            RememberRailSector(railVertices,railTriangles);
+            railVertices.Clear();
+            railTriangles.Clear();
             Flush(root,"Rail sector",railPaint);
         }
     }

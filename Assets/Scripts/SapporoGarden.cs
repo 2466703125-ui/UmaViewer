@@ -70,7 +70,9 @@ internal sealed partial class SapporoStudy
     {
         V drift=Radial(Rand(0,6.28f))*.25f;
         V start=p-V.up*.046f, top=p+V.up*h*.65f+drift;
+        int trunkStart=faces.Count;
         Limb(start,top,-drift*.56f,h*.035f,.053f,21,23,true);
+        CaptureTrunk(trunkStart);
         float angle=Rand(0,PI*2);
         for(int k=0;k<10;k++)
         {

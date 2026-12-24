@@ -66,6 +66,10 @@ internal sealed partial class SapporoDetail
             var uv=mesh.uv;
             if(uv.Length!=points.Length) continue;
             var local=transform.worldToLocalMatrix*src.transform.localToWorldMatrix;
+            // The thin service rails have a diamond section. Its flanks
+            // are too steep to be floors, but the top seam supports a foot.
+            if(src.name=="fence07" || src.name=="fence08")
+                CollectServiceRails(mesh.triangles,points,uv,local);
             for(int i=0;i<points.Length;i++)
             {
                 if(uv[i].y<.330f || uv[i].y>.343f) continue;
@@ -148,10 +152,14 @@ internal sealed partial class SapporoDetail
     {
         if((a-b).sqrMagnitude>25 || a.y-foot.y<.9f) return;
         V post=(a-foot).sqrMagnitude<(b-foot).sqrMagnitude?a:b;
+        int firstVertex=vertices.Count, firstIndex=indices.Count;
         Tube(a,b,.052f,.052f,0xbac8c5);
+        V crown=V.up*(.052f*Sin(4*PI/7));
+        fenceTops.Add((a+crown,b+crown));
         Tube(foot,post,.063f,.054f,0xa1adad);
         Tube(foot,foot+V.up*.17f,.083f,.08f,0x677b7c);
         Tube(a-V.up*.19f,b-V.up*.19f,.021f,.021f,0xbecbca,5);
+        CaptureFenceFrame(firstVertex,firstIndex);
     }
 
     // An open, tapered tube. Ends are embedded in another section or in the soil.
@@ -239,6 +247,7 @@ internal sealed partial class SapporoDetail
         hedgeLength+=length;
         V side=width/w, axis=(b-a)/length;
         int steps=CeilToInt(length/.54f);
+        int start=vertices.Count;
         for(int i=0;i<steps;i++)
         {
             V p=V.Lerp(a,b,(i+.5f)/steps);
@@ -250,6 +259,12 @@ internal sealed partial class SapporoDetail
                 Crown(edge-V.up*.12f,At(.37f,radius,.37f),i%3==0?0x588537:0x477e35,7,4);
                 Crown(edge-V.up*R(.39f,.58f),At(.35f,.38f,.35f),0x38672e,6,4);
             }
+            // Fit short runs independently so long hedges retain their uneven outline.
+            if((i+1)%8==0 || i+1==steps)
+            {
+                CaptureCanopy(start,axis,false);
+                start=vertices.Count;
+            }
         }
     }
 
@@ -260,6 +275,7 @@ internal sealed partial class SapporoDetail
         shrubs++;
         float h=tip.y, w=Clamp(.62f*h,.78f,1.26f);
         V p=tip-V.up*h*.48f;
+        int start=vertices.Count;
         Crown(p,At(w,h*.56f,w),0x467a33);
         for(int j=0;j<32;j++)
         {
@@ -269,6 +285,7 @@ internal sealed partial class SapporoDetail
             Crown(q,At(.32f,.28f,.32f)*w,y>.36f?0x709945:y>-.3f?0x568835:0x3b692e,7,5);
             Sprigs(q,w*.28f,0x73a644,12);
         }
+        CaptureCanopy(start,V.up,true);
         shadows.Add((p.x,p.z,w*1.68f,w*1.41f));
     }
 
@@ -332,7 +349,9 @@ internal sealed partial class SapporoDetail
         bool tall=h>width*1.6f;
         float r=width*(tall?.38f:.44f), trunk=Clamp(h*.017f,.15f,.38f);
         var lean=At(R(-.026f,.026f),1,R(-.023f,.023f))*h;
+        int trunkStart=vertices.Count;
         Tube(p-V.up*.22f,p+lean*.82f,trunk,.055f,0x614738,10);
+        CaptureTrunk(trunkStart);
         for(int i=0;i<5;i++)
         {
             float a=2*PI*i/5;

@@ -1,14 +1,16 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using V=UnityEngine.Vector3;
 
 // Static queries in a private physics scene. Nothing here changes the course
 // prefab, the active scene, global physics settings or the viewer's pick rays.
-internal sealed class SapporoWalkSurface : IDisposable
+internal sealed partial class SapporoWalkSurface : IDisposable
 {
-    const int FloorLayer=0, WallLayer=1, RailLayer=2;
-    const int Floors=1<<FloorLayer, Solid=1<<WallLayer, Walls=Solid|(1<<RailLayer);
+    const int FloorLayer=0, WallLayer=1, RailLayer=2, PlatformLayer=3;
+    const int Floors=1<<FloorLayer, Platforms=1<<PlatformLayer;
+    const int Solid=(1<<WallLayer)|Platforms, Walls=Solid|(1<<RailLayer);
     const float Radius=.32f, Skin=.018f, MaxStep=.24f, MinRailApproach=.42f;
     // A held jog can take a diagonal step across a rail. A nearly parallel
     // runner, or a walk from rest, should not be pulled sideways into a vault.
@@ -20,7 +22,14 @@ internal sealed class SapporoWalkSurface : IDisposable
     readonly Scene scene;
     readonly PhysicsScene world;
     readonly Collider[] overlap=new Collider[1];
+    readonly List<Mesh> ownedMeshes=new List<Mesh>();
     bool disposed;
+
+    Mesh Own(Mesh mesh)
+    {
+        ownedMeshes.Add(mesh);
+        return mesh;
+    }
 
     public SapporoWalkSurface(SapporoDetail details,GameObject finish,GameObject stalls)
     {
@@ -29,6 +38,7 @@ internal sealed class SapporoWalkSurface : IDisposable
             new CreateSceneParameters(LocalPhysicsMode.Physics3D));
         try
         {
+            var timer=System.Diagnostics.Stopwatch.StartNew();
             world=scene.GetPhysicsScene();
             int ground=0,rails=0,buildings=0;
             // Use the same six surveyed meshes as TrackSurface, including the
@@ -49,6 +59,7 @@ internal sealed class SapporoWalkSurface : IDisposable
                     else continue;
                     var mesh=filter.sharedMesh;
                     if(!mesh) throw new InvalidOperationException("Missing Sapporo walk mesh "+id);
+                    if(id=="base04") { AddStand(filter,details); continue; }
                     var node=Node(id,filter.transform,floor?FloorLayer:rail?RailLayer:WallLayer);
                     node.AddComponent<MeshCollider>().sharedMesh=mesh;
                 }
@@ -56,11 +67,18 @@ internal sealed class SapporoWalkSurface : IDisposable
             if(ground!=6 || buildings!=4 || rails==0)
                 throw new InvalidOperationException($"Incomplete Sapporo walk geometry {ground}/{buildings}/{rails}");
             var props=Node("Course fittings",details.transform,WallLayer);
-            details.AddWalkTrees(props);
-            SapporoStudy.AddWalkFittings(props,Node("Plaza paving",details.transform,FloorLayer));
+            var study=details.GetComponentInChildren<SapporoStudy>();
+            var running=Node("Running rails",study.transform,RailLayer);
+            foreach(var mesh in study.walkRails) running.AddComponent<MeshCollider>().sharedMesh=mesh;
+            details.AddFenceFrames(props);
+            details.AddWalkPlants(props);
+            study.AddWalkFittings(props,Node("Plaza paving",details.transform,FloorLayer),
+                Node("Standable fittings",details.transform,PlatformLayer));
+            IndexRailTops(details);
             AddGate(finish);
             AddGate(stalls);
-            Debug.Log($"[WalkSurface] ground={ground} buildings={buildings} fences={rails}");
+            Debug.Log($"[WalkSurface] ground={ground} buildings={buildings} fences={rails} " +
+                $"railSectors={study.walkRails.Count} build={timer.ElapsedMilliseconds}ms");
         }
         catch
         {
@@ -76,7 +94,8 @@ internal sealed class SapporoWalkSurface : IDisposable
         {
             var mesh=filter.sharedMesh;
             if(!mesh || !filter.TryGetComponent<MeshRenderer>(out var renderer) || !renderer.enabled) continue;
-            if(renderer.bounds.min.y>2.5f || renderer.bounds.size.y<.12f) continue;
+            // Include lintels within reach of the head at the jump apex.
+            if(renderer.bounds.min.y>3.2f || renderer.bounds.size.y<.12f) continue;
             Node(filter.name,filter.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=mesh;
         }
     }
@@ -93,9 +112,10 @@ internal sealed class SapporoWalkSurface : IDisposable
     bool Floor(V proposed,out V feet)
     {
         feet=proposed;
-        // The surveyed range is -3.0 to +0.4 m. A roof or canopy cannot
-        // become a landing surface because it lives on the obstacle layer.
-        if(disposed || !world.Raycast(new V(proposed.x,2,proposed.z),V.down,out var hit,6,
+        // Follow the current stair flight up to the stands. A runner in the
+        // passage underneath must never be lifted onto the upper landing.
+        float origin=Mathf.Max(2,proposed.y+.4f);
+        if(disposed || !world.Raycast(new V(proposed.x,origin,proposed.z),V.down,out var hit,origin+4,
             Floors,QueryTriggerInteraction.Ignore) || hit.normal.y<.8f) return false;
         feet=hit.point;
         return true;
@@ -108,6 +128,7 @@ internal sealed class SapporoWalkSurface : IDisposable
 
     public bool Snap(V proposed,out V feet)
     {
+        if(!disposed && OnTop(proposed,out feet,out _)) return Clear(feet,Walls);
         return Floor(proposed,out feet) && Clear(feet,Walls);
     }
 
@@ -159,10 +180,21 @@ internal sealed class SapporoWalkSurface : IDisposable
             V candidate=Slide(feet,step,ref hitWall,runningJump);
             if(!Land(feet,candidate,out var next))
             {
-                // At the edge of the floor retain the supported component.
+                // Keep the supported component at a ledge. Refine the stop
+                // to within 2 mm instead of losing the entire 25 cm substep.
+                hitWall=true;
                 V delta=candidate-feet;
-                if(!Land(feet,feet+V.right*delta.x,out next) &&
-                   !Land(feet,feet+V.forward*delta.z,out next)) break;
+                next=feet;
+                if(Mathf.Abs(delta.x)>.00001f && Land(feet,feet+V.right*delta.x,out var x)) next=x;
+                if(Mathf.Abs(delta.z)>.00001f && Land(feet,feet+V.forward*delta.z,out var z) &&
+                    (z-feet).sqrMagnitude>(next-feet).sqrMagnitude) next=z;
+                V limit=candidate;
+                for(int k=0;k<7;k++)
+                {
+                    V mid=(next+limit)*.5f;
+                    if(Land(feet,mid,out var supported)) next=supported;
+                    else limit=mid;
+                }
             }
             if((next-feet).sqrMagnitude<1e-10f) break;
             feet=next;
@@ -198,24 +230,49 @@ internal sealed class SapporoWalkSurface : IDisposable
             !world.CapsuleCast(start+Lower-V.up*sole,start+Upper,Radius,delta/length,out _,length,mask,QueryTriggerInteraction.Ignore));
     }
 
-    bool CheckArc(RailPass path,in SapporoWalker.JumpState jump)
+    bool CheckArc(RailPass path,in SapporoWalker.JumpState jump,bool lowObstacle=false)
     {
         // Include the soles and a small margin when checking the lower cap.
         const float sole=.12f;
         V ground=path.Start,body=ground+V.up*jump.Height;
         if(!Clear(body,Walls,sole)) return false;
+        // Assisted crossings still require a free strip behind the rail.
+        // Ordinary jumps may clear low scenery, but never skip a running rail.
+        int protectedLayer=lowObstacle?1<<RailLayer:Solid;
         int n=Mathf.CeilToInt(Mathf.Max(path.Seconds*60,path.Length/.09f));
         for(int i=1;i<=n;i++)
         {
             float t=path.Seconds*i/n;
-            if(!Floor(path.At(t),out var next) || Mathf.Abs(next.y-ground.y)>MaxStep ||
-                !SweepClear(ground,next,Solid)) return false;
+            V target=path.At(t);
+            target.y=ground.y;
+            if(!Floor(target,out var next) || Mathf.Abs(next.y-ground.y)>MaxStep ||
+                !SweepClear(ground,next,protectedLayer)) return false;
             V raised=next+V.up*jump.HeightAt(t);
             if(!SweepClear(body,raised,Walls,sole)) return false;
             ground=next;
             body=raised;
         }
-        return Clear(ground,Walls);
+        // A thin mesh can appear empty on the inside. Sweep all the way
+        // down so that the exit cannot sit inside a closed planter or bench.
+        return SweepClear(body,ground,Walls);
+    }
+
+    bool TryClearLow(V feet,V dir,float distance,ref SapporoWalker.JumpState jump)
+    {
+        // No boost or steering. Only release the ground footprint for the
+        // shortest segment the runner can really clear at takeoff speed.
+        float speed=jump.Speed,limit=-jump.After*speed;
+        for(float d=distance+2*Radius+Skin;d<=limit;d+=.08f)
+        {
+            if(!Snap(feet+dir*d,out var exit)) continue;
+            float seconds=d/speed;
+            if(!SweepClear(exit+V.up*jump.HeightAt(seconds),exit,Walls)) continue;
+            var path=new RailPass {Start=feet,Direction=dir,Length=d,Seconds=seconds};
+            if(!CheckArc(path,jump,true)) return false;
+            jump.Pass=path;
+            return true;
+        }
+        return false;
     }
 
     bool HitRail(V feet,V dir,float reach,out RaycastHit hit)=>
@@ -233,7 +290,10 @@ internal sealed class SapporoWalkSurface : IDisposable
         bool jog=jump.RailJog && !jump.Pass.Assisted;
         bool assist=forward && (jog ? jump.BeforeApex : jump.Progress<.37f && jump.Run<.7f && speed<4.5f);
         float reach=assist?1.35f:speed*dt+Skin;
-        if((!assist && speed<.01f) || !HitRail(feet,dir,reach,out var hit)) return false;
+        if((!assist && speed<.01f) || !world.CapsuleCast(feet+Lower,feet+Upper,Radius,dir,
+            out var hit,reach,Walls,QueryTriggerInteraction.Ignore)) return false;
+        if(hit.collider.gameObject.layer!=RailLayer)
+            return speed>.01f && hit.distance<=speed*dt+Skin && TryClearLow(feet,dir,hit.distance,ref jump);
         V crossing=dir;
         if(jog)
         {
@@ -309,19 +369,43 @@ internal sealed class SapporoWalkSurface : IDisposable
         return true;
     }
 
+    internal bool Headroom(V feet,float rise)
+    {
+        return rise<=0 || !world.SphereCast(feet+Upper,Radius,V.up,out _,rise+Skin,Walls,
+            QueryTriggerInteraction.Ignore);
+    }
+
     public V MoveAir(V feet,V direction,float dt,bool forward,V wish,ref SapporoWalker.JumpState jump,out bool hitWall)
     {
         hitWall=false;
         if(disposed) return feet;
+        if(jump.Landing.Planned) return jump.Landing.At(jump.TimeInAir+dt);
+        bool top=jump.AimTop && !jump.FastRun && jump.BeforeApex && jump.Pass.Seconds==0;
+        float reach=Mathf.Max(.14f,jump.Speed*dt+Skin);
+        if(jump.Pass.Seconds==0 && jump.BeforeApex &&
+            (FromTop(feet,direction,forward || jump.AimTop,ref jump) ||
+             (top && jump.Speed<2 && TryTop(feet,direction,reach,forward,ref jump))))
+            return jump.Landing.At(jump.TimeInAir+dt);
         if(!jump.Pass.Active && !TrySidePass(feet,direction,wish,ref jump) &&
             !TryPass(feet,direction,dt,forward,ref jump,out var slide))
-            return Move(feet,slide*dt,out hitWall,wish!=V.zero && jump.BeforeApex);
+        {
+            // A normal assisted vault may only become clear late in the
+            // ascent. Keep testing it before committing to a blocked crest.
+            if(top && jump.Progress>=.42f && TryTop(feet,direction,reach,false,ref jump))
+                return jump.Landing.At(jump.TimeInAir+dt);
+            V moved=Move(feet,slide*dt,out hitWall,wish!=V.zero && jump.BeforeApex);
+            if(Headroom(moved,jump.RemainingHeight)) return moved;
+            hitWall=true;
+            return feet;
+        }
         ref var pass=ref jump.Pass;
         float used=Mathf.Min(dt,pass.Seconds-pass.Elapsed);
         pass.Elapsed=Mathf.Min(pass.Seconds,pass.Elapsed+used);
         // The exact same terrain queries remain valid throughout this static
         // chord. Never teleport to the exit or add the vertical offset twice.
-        if(!Floor(pass.At(pass.Elapsed),out var next)) return feet;
+        V target=pass.At(pass.Elapsed);
+        target.y=feet.y;
+        if(!Floor(target,out var next)) return feet;
         if(pass.Active || (pass.Assisted && pass.ExitSpeed==0)) return next;
         float exit=pass.Assisted?pass.ExitSpeed:jump.Speed;
         return Move(next,pass.Direction*(exit*(dt-used)),out hitWall);
@@ -343,66 +427,7 @@ internal sealed class SapporoWalkSurface : IDisposable
         if(disposed) return;
         disposed=true;
         if(scene.IsValid() && scene.isLoaded) SceneManager.UnloadSceneAsync(scene);
-    }
-}
-
-internal sealed partial class SapporoDetail
-{
-    internal void AddWalkTrees(GameObject props)
-    {
-        foreach(var tree in sprites)
-        {
-            if(!tree) continue;
-            var trunk=props.AddComponent<CapsuleCollider>();
-            trunk.center=transform.InverseTransformPoint(tree.transform.position)+V.up*2;
-            trunk.radius=Mathf.Clamp(tree.bounds.size.y*.017f,.15f,.38f);
-            trunk.height=4;
-        }
-        foreach(var tip in bushes)
-        {
-            var bush=props.AddComponent<SphereCollider>();
-            bush.center=tip-V.up*(tip.y*.48f);
-            bush.radius=Mathf.Clamp(tip.y*.62f,.78f,1.26f);
-        }
-    }
-}
-
-internal sealed partial class SapporoStudy
-{
-    // The additional render meshes are uploaded without CPU copies. Match
-    // their physical footprints, omitting flowers, leaves and surface decals.
-    internal static void AddWalkFittings(GameObject props,GameObject paving)
-    {
-        void Box(V center,float width,float height,float depth)
-        {
-            var box=props.AddComponent<BoxCollider>();
-            box.center=center;
-            box.size=new V(width,height,depth);
-        }
-        foreach(var apron in Aprons)
-        {
-            var pad=paving.AddComponent<BoxCollider>();
-            pad.center=new V(apron.x,.003f,apron.y);
-            pad.size=new V(apron.z*2,.03f,apron.w*2);
-        }
-        foreach(var tree in AvenueTrees)
-        {
-            Box(tree+V.up*.12f,1.98f,.24f,1.98f);
-            Box(tree+V.up*2,.39f,4,.39f);
-        }
-        foreach(var tree in new[]{new V(-95.9f,0,-12.78f),new V(-88.23f,0,-19.77f),new V(-90.2f,0,-20.9f)})
-            Box(tree+V.up*2,.35f,4,.35f);
-        foreach(var shelter in Shelters)
-            Box(new V(shelter.x,.39f,shelter.z),2.13f,.78f,2.13f);
-        foreach(float x in new[]{92,106,122,130,138})
-            Box(new V(x,.46f,138.86f),2.44f,.92f,.74f);
-        for(int i=0;i<3;i++)
-        {
-            Box(new V(91+7.6f*i,.24f,128),5.98f,.48f,1.98f);
-            Box(new V(123.5f+6.5f*i,.24f,140.55f),5.98f,.48f,1.98f);
-        }
-        for(int i=0;i<7;i++)
-            Box(i<4?new V(88+i*7.6f,2.32f,126.45f):new V(121+(i-4)*8,2.32f,134.44f),.22f,4.64f,.22f);
-        Box(new V(29.1f,.24f,117.17f),72,.48f,.92f);
+        foreach(var mesh in ownedMeshes) if(mesh) UnityEngine.Object.Destroy(mesh);
+        ownedMeshes.Clear();
     }
 }

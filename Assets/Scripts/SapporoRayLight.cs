@@ -169,7 +169,12 @@ internal sealed class SapporoRayLight : ScriptableRenderPass, IDisposable
             int w=(desc.width+Stride-1)/Stride,h=(desc.height+Stride-1)/Stride;
             Allocate(w,h);
             Matrix4x4 view=data.cameraData.GetViewMatrix();
-            Matrix4x4 vp=data.cameraData.GetGPUProjectionMatrix()*view;
+            // Match URP 14's raster path: apply TAA jitter to the camera
+            // projection before the render-target Y flip. GetGPUProjectionMatrix()
+            // jitters after flipping, putting distant ground rays below the turf.
+            Matrix4x4 projection=GL.GetGPUProjectionMatrix(data.cameraData.GetProjectionMatrix(),
+                data.cameraData.IsCameraProjectionMatrixFlipped());
+            Matrix4x4 vp=projection*view;
             Matrix4x4 lens=camera.nonJitteredProjectionMatrix;
             Vector3 eye=camera.transform.position;
             // Reproject through the actual jittered VP, but do not mistake URP's

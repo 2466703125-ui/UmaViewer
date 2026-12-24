@@ -404,9 +404,10 @@ internal sealed partial class SapporoStudy
             40.87f,45.26f,47.25f,51.63f,53.66f,58.03f,60.05f,64.43f,66.43f,70.22f};
         void Steps(float x,float w,float y,float z,float height,float run,int count)
         {
-            float rise=height/count, tread=run/count;
+            float rise=height/count, tread=run/count, thickness=rise+.019f;
+            if(y<5) walkFlights.Add((x,w,y,z,rise,tread,count,y+.5f*rise+.069f+thickness*.5f));
             for(int r=0;r<count;r++)
-                Slab(x,y+(r+.5f)*rise+.069f,z+(r+.5f)*tread,w,rise+.019f,tread,0xaaa9a0);
+                Slab(x,y+(r+.5f)*rise+.069f,z+(r+.5f)*tread,w,thickness,tread,0xaaa9a0);
         }
         for(int i=0;i<2;i++)
         {

@@ -1055,7 +1055,7 @@ public sealed partial class CourseScene
             float target=.64f-.034f*Mathf.InverseLerp(SapporoWalker.Jog,18,speed);
             bool landed=!walker.Jump.Active && V.Distance(walker.Model.transform.position,feet)<.001f;
             expect(started && single && landed && Mathf.Abs(flight-target)<.001f &&
-                Mathf.Abs(maximum-3f*target*target-walker.Model.BodyScale*tip)<.008f && rise>.17f*maximum && rise<.22f*maximum &&
+                Mathf.Abs(maximum-3f*target*target-walker.Model.BodyScale*tip)<.008f && Mathf.Abs(rise-maximum)<.001f &&
                 Mathf.Abs(walkSpeed-speed)<.02f && Mathf.Abs(delta.z)<.01f &&
                 Mathf.Abs(distance-speed*flight)<.012f && walker.PersonalWeight==0,
                 $"jump {mode} {fps}fps v={speed*3.6f:F2} time={flight:F3} apex={maximum:F3} camera={rise:F3} range={distance:F3} single={single} landed={landed}");
@@ -1152,6 +1152,317 @@ public sealed partial class CourseScene
         Time.captureFramerate=oldRate;
     }
 
+    // Side views use the same arrival point as playing into each obstacle.
+    // Keep these separate from the user's photo mode and its saved settings.
+    IEnumerator CollisionViews(System.Action<bool,string> expect)
+    {
+        string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Views/Collision"));
+        Directory.CreateDirectory(folder);
+        foreach(var canvas in FindObjectsOfType<Canvas>()) canvas.enabled=false;
+        using var frames=new CheckFrames(cam,true);
+        foreach(var (label,x,z,angle,distance,offset) in new[]{
+            ("rail",68f,114f,0f,3f,new V(-3.8f,1.55f,-.68f)),
+            ("shrub",-62.45f,-20.0688f,90f,1.6f,new V(-.65f,1.8f,-4.35f)),
+            ("hedge",-3.9f,50.942f,0f,1.3f,new V(-4.3f,1.83f,-1.3f)),
+            ("bench",106f,136.85f,0f,2.8f,new V(3.9f,1.72f,-1.1f)),
+            ("entrance",22.875f,141f,0f,14f,new V(3.9f,2.3f,-5.9f)),
+            ("door",78.855f,141f,0f,18.1f,new V(.34f,1.64f,-4f)),
+            ("stairs",33.95f,141f,0f,13f,new V(1.2f,2.2f,-5.2f))})
+        {
+            if(!surface.Snap(new V(x,0,z),out var start)) continue;
+            heading=yaw=angle;
+            V dir=Quaternion.Euler(0,heading,0)*V.forward;
+            feet=surface.Move(start,dir*distance);
+            walker.ResetStride();
+            for(int i=0;i<3;i++)
+            {
+                MoveWalk(Vector2.zero,1f/60);
+                Place();
+                yield return null;
+            }
+            yield return new WaitForEndOfFrame();
+            cam.transform.position=feet+offset;
+            cam.transform.LookAt(feet+V.up*.97f+dir*.4f);
+            frames.Draw();
+            var frame=frames.Capture();
+            File.WriteAllBytes(Path.Combine(folder,label+".png"),frame.EncodeToPNG());
+            Destroy(frame);
+            Debug.Log($"[CollisionView] {label} feet={feet:F3}");
+        }
+        CheckTopRoute(60,expect,label=>{
+            var offset=label=="small"?new V(2.21f,1.67f,-3.06f):new V(-3.1f,1.73f,-2.17f);
+            cam.transform.position=feet+offset;
+            cam.transform.LookAt(feet+V.up*.74f);
+            frames.Draw();
+            var frame=frames.Capture();
+            File.WriteAllBytes(Path.Combine(folder,"top-"+label+".png"),frame.EncodeToPNG());
+            Destroy(frame);
+        });
+    }
+
+    void CheckLandings(int fps,System.Action<bool,string> expect)
+    {
+        float dt=1f/fps;
+        Vector2 keys=Vector2.up;
+        foreach(var (label,x,z,angle,top) in new[]{
+            ("planter end",-8f,117.17f,90f,.386f),
+            ("planter side",42f,116.29f,0f,.386f),
+            ("service rail",68.8f,120.15f,-90f,.824f),
+            ("course rail",68f,114f,0f,.84f),
+            ("plaza bed",91f,131f,180f,.2335f),
+            ("solid wall",68f,60.96f,180f,0f)})
+        {
+            ApproachJump(1,fps);
+            heading=yaw=angle;
+            bool ok=surface.Snap(new V(x,0,z),out feet);
+            void Frame(Vector2 input)
+            {
+                UpdateWalkLook(false,input,dt);
+                MoveWalk(input,dt);
+            }
+            for(int i=0;i<fps;i++) Frame(keys);
+            V start=feet;
+            bool ready=ok && walkSpeed<.05f && walker.Gait>1.95f && TryWalkJump(keys);
+            float low=walker.Gait;
+            V touch=start;
+            bool landed=false;
+            for(int i=0;i<2*fps && walker.Jump.Active;i++)
+            {
+                bool air=walker.Jump.Airborne;
+                // Let go during the white rail push to select its crest.
+                Frame(landed || label=="course rail"?Vector2.zero:keys);
+                if(!landed) low=Mathf.Min(low,walker.Gait);
+                if(air && !walker.Jump.Airborne) { touch=feet; landed=true; }
+            }
+            for(int i=0;i<fps/2;i++) Frame(Vector2.zero);
+            expect(ready && landed && low>=1.9f,
+                $"edge stride {label} {fps}fps from={start:F3} ready={ready} minGait={low:F2}");
+            expect(ready && landed && Mathf.Abs(touch.y-top)<.025f && V.Distance(feet,touch)<.045f &&
+                walker.Gait<.01f && !walker.Jump.Active && surface.Snap(feet,out var stood) && V.Distance(stood,feet)<.01f,
+                $"edge landing {label} {fps}fps touch={touch:F3} stop={feet:F3} expectedY={top:F3}");
+        }
+        Travel(0);
+    }
+
+    // Follow the whole route with the same Space and camera-relative commands
+    // as live play. No teleport onto a perch after the first ground spawn.
+    void CheckTopRoute(int fps,System.Action<bool,string> expect,System.Action<string> shot=null)
+    {
+        float dt=1f/fps;
+        var w=Vector2.up;
+        float maxError=0,offset=0;
+        void Frame(Vector2 input)
+        {
+            UpdateWalkLook(false,input,dt);
+            MoveWalk(input,dt);
+            Place();
+            V anchor=walker.Model.transform.position+V.up*((1.07f-.12f*sprintView)*walker.Model.BodyScale);
+            offset=Mathf.Max(offset,V.Distance(focus,anchor));
+            V pixel=cam.WorldToViewportPoint(anchor);
+            maxError=Mathf.Max(maxError,pixel.z<=cam.nearClipPlane?1:
+                Vector2.Distance(new Vector2(pixel.x,pixel.y),new Vector2(.5f,.5f)));
+        }
+        void Approach(float x,float z,float angle,int mode)
+        {
+            ApproachJump(mode,fps);
+            heading=yaw=angle;
+            bool valid=surface.Snap(new V(x,0,z),out feet);
+            for(int i=0;i<fps;i++) Frame(w);
+            expect(valid && walkSpeed<.06f,$"approach top {fps}fps start={feet:F3}");
+        }
+        void JumpTo(string label,float expected,bool hold=true)
+        {
+            bool ok=TryWalkJump(hold?w:Vector2.zero),air=false;
+            float maxStep=0,peak=feet.y;
+            V start=feet;
+            int contact=0;
+            for(int i=0;i<2*fps && walker.Jump.Active;i++)
+            {
+                bool flying=walker.Jump.Airborne;
+                V previous=walker.Model.transform.position;
+                Frame(hold && !air?w:Vector2.zero);
+                maxStep=Mathf.Max(maxStep,V.Distance(previous,walker.Model.transform.position));
+                peak=Mathf.Max(peak,walker.Model.transform.position.y);
+                if(flying && !walker.Jump.Airborne) {air=true; contact++;}
+            }
+            V landed=feet;
+            for(int i=0;i<fps;i++) Frame(Vector2.zero);
+            expect(ok && air && contact==1 && Mathf.Abs(feet.y-expected)<.025f && V.Distance(landed,feet)<.01f &&
+                surface.Snap(feet,out var supported) && V.Distance(supported,feet)<.01f &&
+                peak-start.y>1.12f && maxStep<12f*dt && !walker.Jump.Active,
+                $"top route {label} {fps}fps start={start:F3} end={feet:F3} peak={peak:F3} step={maxStep:F3}");
+            shot?.Invoke(label);
+        }
+        void WalkOff(string label,float angle)
+        {
+            CancelWalkFollow();
+            heading=yaw=angle;
+            V origin=feet;
+            float maxDrop=0;
+            bool dropped=false;
+            for(int i=0;i<fps*2;i++)
+            {
+                float y=feet.y;
+                Frame(dropped?Vector2.zero:w);
+                dropped|=walker.Jump.Landing.Drop;
+                maxDrop=Mathf.Max(maxDrop,y-feet.y);
+            }
+            expect(dropped && !walker.Jump.Active && Mathf.Abs(feet.y)<.07f && maxDrop<9.2f*dt &&
+                surface.Snap(feet,out var supported) && V.Distance(supported,feet)<.01f,
+                $"walk down {label} {fps}fps from={origin:F3} to={feet:F3} maxDrop={maxDrop:F3}");
+        }
+        Approach(42,116.29f,0,1);
+        JumpTo("flowers",.386f);
+        JumpTo("mesh",1.378f);
+        V entry=feet;
+        JumpTo("vertical",1.378f,false);
+        expect(V.Distance(entry,feet)<.002f,"vertical on fence "+fps);
+        CancelWalkFollow();
+        for(int i=0;i<fps;i++) Frame(Vector2.right);
+        for(int i=0;i<fps;i++) Frame(Vector2.zero);
+        shot?.Invoke("along");
+        expect(feet.x>entry.x+2 && Mathf.Abs(entry.z-feet.z)<.05f && Mathf.Abs(feet.y-1.378f)<.01f,
+            $"walk along mesh {fps}fps from={entry:F3} to={feet:F3}");
+        WalkOff("mesh",0);
+        Approach(68.2f,120.15f,-90,0);
+        JumpTo("small",.824f);
+        WalkOff("small",90);
+        Approach(42,114,0,1);
+        JumpTo("white",.84f);
+        JumpTo("from-white",.386f);
+        WalkOff("bed",180);
+        expect(maxError<.001f && offset<.001f,$"camera lock {fps}fps error={maxError:P3} offset={offset:F4}m");
+        Travel(0);
+    }
+
+    void CheckHeldLanding(int fps,System.Action<bool,string> expect)
+    {
+        // The recording shows a held jog both before Space and after impact.
+        // Include the recovery phase, not just the ballistic part of the jump.
+        float dt=1f/fps;
+        var w=ApproachJump(1,fps);
+        heading=yaw=90;
+        bool ok=surface.Snap(new V(-8f,0,117.17f),out feet);
+        for(int i=0;i<fps;i++) MoveWalk(w,dt);
+        ok&=walkSpeed<.06f && TryWalkJump(w);
+        float low=walker.Gait,minTick=1;
+        float from=feet.x;
+        for(int i=0;i<fps*1.5f;i++)
+        {
+            float previous=walker.StridePhase;
+            MoveWalk(w,dt);
+            low=Mathf.Min(low,walker.Gait);
+            if(!walker.Jump.Active || walker.Jump.After>.05f)
+                minTick=Mathf.Min(minTick,Mathf.DeltaAngle(previous*360,walker.StridePhase*360)/360);
+        }
+        expect(ok && feet.x>from+1.5f && feet.y>.37f && low>1.15f && minTick>0,
+            $"continuous planter stride {fps}fps from={from:F3} end={feet:F3} minGait={low:F2} minTick={minTick:F5}");
+        Travel(0);
+    }
+
+    // Idle views from the two sides of the apron. Average small patches
+    // so isolated grass tips and stochastic lighting samples don't count
+    // as a flash across a whole strip of the image.
+    IEnumerator CheckWalkLighting(System.Action<bool,string> expect,bool views)
+    {
+        foreach(var canvas in FindObjectsOfType<Canvas>()) canvas.enabled=false;
+        string folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Views/Follow"));
+        Directory.CreateDirectory(folder);
+        using var frames=new CheckFrames(cam,true);
+        foreach(var (label,x,y,z,bearing,tilt) in new[]{
+            ("finish",61f,0f,116.30f,0f,18f),
+            ("stand",62.3f,0f,116.37f,2.3f,24.8f),
+            ("corner",66.9825f,.824f,126.6f,151f,12f)})
+        {
+            Travel(0);
+            heading=yaw=bearing;
+            pitch=tilt;
+            bool ready=surface.Snap(new V(x,y,z),out feet);
+            walker.ResetStride();
+            MoveWalk(Vector2.zero,0);
+            Place();
+            Debug.Log($"[LightTest] {label} start={feet:F3} valid={ready} eye={cam.transform.position:F3} pitch={pitch} fov={cam.fieldOfView} MSAA={QualitySettings.antiAliasing} mode={reconstructionMode}");
+            float worst=0;
+            int flashes=0,peak=-1;
+            const int cols=24,rows=36;
+            var prev=new float[cols*rows];
+            for(int i=-12;i<120;i++)
+            {
+                yield return null;
+                MoveWalk(Vector2.zero,1f/60);
+                Place();
+                yield return new WaitForEndOfFrame();
+                frames.Draw();
+                if(i<0) continue;
+                var frame=frames.Capture();
+                int width=frame.width,height=frame.height;
+                var pixels=frame.GetRawTextureData<byte>();
+                float score=0;
+                int row=-1;
+                for(int r=0;r<rows;r++)
+                {
+                    float sum=0;
+                    for(int c=0;c<cols;c++)
+                    {
+                        int value=0;
+                        for(int dy=0;dy<6;dy++)
+                        for(int dx=0;dx<10;dx++)
+                        {
+                            int u=(10*c+dx)*width/(cols*10),v=(6*r+dy)*height/(rows*6);
+                            value+=pixels[(u+v*width)*3+1];
+                        }
+                        int k=r*cols+c;
+                        float green=value/60f;
+                        if(i>0) sum+=Mathf.Abs(green-prev[k]);
+                        prev[k]=green;
+                    }
+                    if(sum/cols>score) {score=sum/cols;row=r;}
+                }
+                if(i==0) ready&=prev.Max()-prev.Min()>24;
+                if(views && (i==0 || score>worst && score>9 && flashes<3))
+                    File.WriteAllBytes(Path.Combine(folder,label+"-"+i+".png"),frame.EncodeToPNG());
+                Destroy(frame);
+                if(score>9)
+                {
+                    if(flashes<6) Debug.Log($"[Band] view={label} frame={i} diff={score:F2} row={row}");
+                    flashes++;
+                }
+                if(score>worst){worst=score;peak=i;}
+            }
+            bool temporal=reconstruction?.Temporal==true;
+            bool dxr=SapporoQuality.SupportsRays && trace;
+            expect(ready && worst<9 && details.RayActive==dxr &&
+                (reconstructionMode!=1 && reconstructionMode!=2 || temporal),
+                $"stable {label} taa={temporal} dxr={details.RayActive} frames=120 flashes={flashes} peak={peak} delta={worst:F3}");
+        }
+        if(!views) yield break;
+        // Sample the actual playable camera, without replacing it with a
+        // side view. The last capture is after the landing recovery.
+        Travel(0);
+        var w=ApproachJump(1,60);
+        heading=yaw=0;
+        pitch=24.8f;
+        bool valid=surface.Snap(new V(62.3f,0,114),out feet);
+        for(int i=0;i<60;i++) MoveWalk(w,1f/60);
+        int captured=0;
+        for(int tick=-6;tick<=68;tick++)
+        {
+            yield return null;
+            if(tick==0) valid&=TryWalkJump(w);
+            MoveWalk(tick<0 || walker.Jump.Airborne || walker.Jump.UntilTakeoff>0 ? w : Vector2.zero,1f/60);
+            Place();
+            yield return new WaitForEndOfFrame();
+            frames.Draw();
+            if(tick!=-1 && tick!=15 && tick!=27 && tick!=34 && tick!=42 && tick!=68) continue;
+            var frame=frames.Capture();
+            File.WriteAllBytes(Path.Combine(folder,"crest-"+captured+".png"),frame.EncodeToPNG());
+            Destroy(frame);
+            captured++;
+        }
+        expect(valid && captured==6 && !walker.Jump.Active && Mathf.Abs(feet.y-.84f)<.025f,
+            $"white rail camera sequence frames={captured} landing={feet:F3}");
+    }
+
     IEnumerator CheckExplore()
     {
         QualitySettings.vSyncCount=0;
@@ -1229,6 +1540,37 @@ public sealed partial class CourseScene
         yield return null;
         Expect(walking && walker!=null && walker.Animated,"walk button + clips");
         if(!walking || walker==null) { Application.Quit(3); yield break; }
+        if(args.Contains("-follow-check"))
+        {
+            UpdateWalkCapture(false,false,true);
+            foreach(int fps in new[]{30,60,144}) CheckTopRoute(fps,Expect);
+            yield return CheckWalkLighting(Expect,args.Contains("-follow-views"));
+            Debug.Log($"[ExploreCheck] failed={failed}");
+            ExitCourse();
+            Application.Quit(failed==0?0:3);
+            yield break;
+        }
+        if(args.Contains("-collision-check"))
+        {
+            surface.CheckCourseGeometry(details,Expect);
+            int routes=System.Array.IndexOf(args,"-walk-routes");
+            if(routes>=0 && routes+1<args.Length) surface.CheckRoutes(args[routes+1],Expect);
+            surface.CheckStandGeometry(Expect);
+            surface.CheckFittings(Expect);
+            surface.CheckPlants(details,Expect);
+            UpdateWalkCapture(false,false,true);
+            foreach(int fps in new[]{30,60,144})
+            {
+                CheckLandings(fps,Expect);
+                CheckTopRoute(fps,Expect);
+                CheckHeldLanding(fps,Expect);
+            }
+            if(args.Contains("-collision-views")) yield return CollisionViews(Expect);
+            Debug.Log($"[ExploreCheck] failed={failed}");
+            ExitCourse();
+            Application.Quit(failed==0?0:3);
+            yield break;
+        }
         int batch=System.Array.IndexOf(args,"-runner-check");
         if(batch>=0 && batch+2<args.Length && int.TryParse(args[batch+1],out int lowId) && int.TryParse(args[batch+2],out int highId))
         {
@@ -2145,5 +2487,103 @@ public sealed partial class CourseScene
         Expect(!course && !worldReady && Shader.GetGlobalVector(DriftId)==Vector4.zero,"cleanup");
         Debug.Log("[ExploreCheck] failed="+failed);
         Application.Quit(failed==0?0:3);
+    }
+}
+
+internal sealed partial class SapporoWalkSurface
+{
+    internal void CheckCourseGeometry(SapporoDetail details,System.Action<bool,string> expect)
+    {
+        // A quarter span avoids the centre support and sleeve. Check all
+        // the bends as well as the straight with a probe from above.
+        int samples=0,missing=0;
+        float error=0;
+        foreach(var span in details.rails)
+        {
+            V p=details.transform.TransformPoint(V.Lerp(span.a,span.b,.25f));
+            float radius=Mathf.Max(.088f,span.radius+.012f);
+            samples++;
+            if(!world.Raycast(p+V.up*.45f,V.down,out var hit,.65f,1<<RailLayer,
+                QueryTriggerInteraction.Ignore)) { missing++; continue; }
+            error=Mathf.Max(error,Mathf.Abs(hit.point.y-(p.y-.057f+radius)));
+        }
+        expect(samples>1750 && missing==0 && error<.025f,
+            $"running rails n={samples} missed={missing} maxTopError={error:F4}m");
+
+        foreach(int side in new[]{-1,1})
+        {
+            const float line=115.7515f;
+            bool ok=Snap(new V(68,0,line-side*1.25f),out var start);
+            V stop=Move(start,V.forward*(side*3),out bool blocked);
+            float gap=Mathf.Abs(stop.z-line)-Radius-Skin;
+            expect(ok && blocked && Snap(stop,out _) && (line-stop.z)*side>0 &&
+                Mathf.Abs(gap-.0955f)<.005f,$"rail side={side} outer radius={gap:F4} z={stop.z:F3}");
+        }
+        foreach(float x in new[]{83f,85,86})
+        {
+            bool ok=Snap(new V(x,0,103),out var start);
+            V end=Move(start,V.forward*38);
+            V back=Move(end,V.back*38);
+            expect(ok && Mathf.Abs(end.z-141)<.02f && V.Distance(back,start)<.03f,
+                $"track opening x={x} end={end:F3} back={back:F3}");
+        }
+        expect(Snap(new V(78.855f,0,159.65f),out var door) && !Headroom(door,1.2f) &&
+            Headroom(new V(78.855f,0,156),1.2f),"low lintel occupies only the doorway");
+        // The seat back is higher than its seat, with room on the far side.
+        // Do not grant rail assistance, extra speed, or a clipped landing.
+        foreach(int fps in new[]{30,60,144})
+        foreach(float speed in new[]{SapporoWalker.Jog,14f})
+        {
+            float dt=1f/fps;
+            var jump=new SapporoWalker.JumpState();
+            jump.Begin(speed);
+            jump.Step(jump.Load,speed);
+            float z=138.76f-speed*jump.Duration*.5f;
+            bool ok=Snap(new V(106,0,z),out var start);
+            V stop=Move(start,V.forward*6,out bool blocked);
+            V pos=start;
+            for(int i=0;i<fps && jump.Airborne;i++)
+            {
+                float t=Mathf.Min(dt,-jump.After);
+                V next=MoveAir(pos,V.forward,t,true,V.zero,ref jump,out _);
+                ok&=!jump.Pass.Assisted && Mathf.Abs(next.z-pos.z-speed*t)<.001f;
+                pos=next;
+                jump.Step(t,speed);
+            }
+            expect(ok && blocked && stop.z<138.5f && pos.z>139.35f && Snap(pos,out _),
+                $"bench run and jump {fps}fps {speed:F1}m/s from={start.z:F3} stop={stop.z:F3} land={pos.z:F3}");
+        }
+    }
+
+    // Optional local survey of the two circuits. Each row is a world X/Z pair
+    // in metres, with the starting point repeated at the end to close the lap.
+    internal void CheckRoutes(string folder,System.Action<bool,string> expect)
+    {
+        var culture=System.Globalization.CultureInfo.InvariantCulture;
+        foreach(var lane in new[]{"turf","dirt"})
+        {
+            var points=File.ReadAllLines(Path.Combine(folder,lane+".txt")).Select(row=>{
+                var pair=row.Split(' ');
+                return new V(float.Parse(pair[0],culture),0,float.Parse(pair[1],culture));
+            }).ToArray();
+            int count=points.Length-1;
+            foreach(int offset in new[]{-6,-3,0,3,6})
+            {
+                V feet=V.zero;
+                float maxError=0;
+                int i=0;
+                for(;i<=count;i++)
+                {
+                    var dir=(points[(i+3)%count]-points[(i+count-3)%count]).normalized;
+                    V target=points[i]+V.Cross(V.up,dir)*offset;
+                    if(i==0 && !Snap(target,out feet)) break;
+                    feet=Move(feet,target-feet);
+                    maxError=Mathf.Max(maxError,V.ProjectOnPlane(feet-target,V.up).magnitude);
+                    if(maxError>.03f) break;
+                }
+                expect(count>1000 && i==points.Length,
+                    $"lap {lane} offset={offset} samples={i} maxError={maxError:F4}m end={feet:F3}");
+            }
+        }
     }
 }

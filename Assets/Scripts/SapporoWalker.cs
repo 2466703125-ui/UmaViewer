@@ -62,11 +62,15 @@ internal sealed class SapporoWalker : IDisposable
     {
         const float Gravity=24f;
         internal SapporoWalkSurface.RailPass Pass;
+        internal SapporoWalkSurface.Landing Landing;
+        internal bool AimTop;
+        internal float TimeInAir=>time;
+        float flatDuration;
         float time,load,push,absorb,settle,stroke;
         internal float Duration {get; private set;}
         internal float Speed {get; private set;}
         internal float Run {get; private set;}
-        internal bool Active=>load>0;
+        internal bool Active=>load>0 || Landing.Drop;
         internal float UntilTakeoff=>Mathf.Max(0,-time);
         internal bool Airborne=>Duration>0 && time<Duration;
         internal float Progress=>Duration>0?Mathf.Clamp01(time/Duration):0;
@@ -75,8 +79,40 @@ internal sealed class SapporoWalker : IDisposable
         internal float HeightAt(float ahead)
         {
             float t=time+ahead;
-            return t>0 && t<Duration?.5f*Gravity*t*(Duration-t):0;
+            if(t<=0 || t>=Duration || Landing.Drop) return 0;
+            return Landing.Planned ? .5f*Gravity*t*(flatDuration-t)-Landing.Lift(t) :
+                .5f*Gravity*t*(Duration-t);
         }
+        internal bool LandAt(Vector3 start,Vector3 end,bool drop,float speed)
+        {
+            float rise=end.y-start.y;
+            float wait;
+            if(drop)
+            {
+                if(Active || rise>=0) return false;
+                float fall=Mathf.Sqrt(-2*rise/Gravity);
+                float distance=Vector3.ProjectOnPlane(end-start,Vector3.up).magnitude;
+                wait=Mathf.Clamp(distance/Mathf.Max(speed,1.45f)-fall*.6f,.065f,.20f);
+                Duration=wait+fall;
+            }
+            else
+            {
+                if(!Airborne || !BeforeApex || Apex(Duration)<rise+.025f) return false;
+                if(Run>0 && !FastRun)
+                    ContactStride=Mathf.Max(ContactStride,Mathf.Min(Jog,Run*Jog/.76f));
+                flatDuration=Duration;
+                float half=Duration*.5f;
+                Duration=half+Mathf.Sqrt(half*half-2*rise/Gravity);
+                wait=Mathf.Max(0,flatDuration-Duration-time);
+            }
+            Landing=new SapporoWalkSurface.Landing { Start=start,End=end,Begin=time,
+                Seconds=Duration-time,Wait=wait,Drop=drop };
+            return true;
+        }
+
+        static float Apex(float duration)=>.125f*Gravity*duration*duration;
+        internal static float Peak(float speed)=>Apex(Flight(speed));
+        internal float RemainingHeight=>BeforeApex?Apex(Duration):Height;
         internal float PlantSpeed {get; private set;}
         internal float SwingRemaining;
         internal float Load=>load;
@@ -103,7 +139,7 @@ internal sealed class SapporoWalker : IDisposable
             float depth=stroke*scale;
             if(time < -push) return -depth*Ease((time+load)/(load-push));
             if(After>=absorb) return -depth*(1-Ease(Recover));
-            float v=.5f*Gravity*(time<0?Flight(Speed):Duration);
+            float v=.5f*Gravity*(time<0?Flight(Speed):Landing.Planned?2*Duration-flatDuration:Duration);
             float x=time<0?Drive:1-Catch;
             float power=Mathf.Max(1.1f,v*(time<0?push:absorb)/(depth+tip));
             // Match velocity without a last-millisecond spike at either seam.
@@ -116,22 +152,30 @@ internal sealed class SapporoWalker : IDisposable
         internal bool FastRun=>Active && Run>.76f;
         // Pose only. Never turn a failed fast jump into an assisted rail pass.
         internal bool BlockedRun;
+        // Preserve the step that pushed into a wall, independently of whether
+        // the collision is a running rail eligible for a vault.
+        internal float ContactStride;
         internal bool BeforeApex=>Progress<.5f;
         internal float PoseSpeed(float actual,bool driving)
         {
             // A second obstacle can slow the touchdown before the next ground
             // step reports contact. Carry the held jog through that frame too.
-            if(RailJog && (UntilTakeoff>0 || Airborne || (driving && actual<Jog))) return Jog;
+            if(Landing.Planned && !Landing.Drop && After<.04f)
+                return RailJog?Jog:ContactStride;
+            if(RailJog && (UntilTakeoff>0 || Airborne || (driving && actual<Jog && !Landing.Planned))) return Jog;
+            if(ContactStride>0 && (UntilTakeoff>0 || Airborne || (driving && !Landing.Planned)))
+                return Mathf.Max(actual,ContactStride);
             if(Pass.Assisted && Airborne) return Run==0?0:Speed;
             return actual;
         }
 
-        internal bool Begin(float speed,RailRun rail=default)
+        internal bool Begin(float speed,RailRun rail=default,float contactStride=0)
         {
             if(Active) return false;
             Speed=speed;
             Rail=rail;
-            if(RailJog) speed=Jog;
+            ContactStride=contactStride;
+            speed=RailJog?Jog:Mathf.Max(speed,contactStride);
             Run=.76f*Mathf.InverseLerp(0,Jog,speed)+.24f*Mathf.InverseLerp(Jog,18,speed);
             load=Mathf.Lerp(.215f,.12f,Run);
             push=Mathf.Lerp(.105f,.068f,Run);
@@ -151,13 +195,18 @@ internal sealed class SapporoWalker : IDisposable
             load=Mathf.Lerp(load,Mathf.Clamp(toPlant,.085f,.18f),race);
             push=Mathf.Min(push,.62f*load);
             time=-load;
-            PlantSpeed=Mathf.Min(RailJog?Jog:Speed,remaining/load);
+            PlantSpeed=Mathf.Min(RailJog?Jog:Mathf.Max(Speed,ContactStride),remaining/load);
         }
 
         internal void Step(float dt,float speed)
         {
             if(!Active) return;
             time+=dt;
+            if(Landing.Drop)
+            {
+                if(time>=Duration) this=default;
+                return;
+            }
             if(Duration==0)
             {
                 Speed=speed;
@@ -165,7 +214,7 @@ internal sealed class SapporoWalker : IDisposable
                 time=Mathf.Max(0,time);
                 Duration=Flight(speed);
             }
-            if(Pass.ExitSpeed>0) Speed=speed;
+            if(Landing.Planned || Pass.ExitSpeed>0) Speed=speed;
             else if(!Pass.Assisted && Speed-speed>.02f) Speed=speed;
             if(After>=absorb+settle) this=default;
         }
@@ -183,10 +232,10 @@ internal sealed class SapporoWalker : IDisposable
         return ScaleStride(Mathf.Lerp(cycle[lower],cycle[lower+1],gait-lower));
     }
 
-    internal bool TryJump(float speed,RailRun rail)
+    internal bool TryJump(float speed,RailRun rail,float contactStride)
     {
-        if(!Animated || !Jump.Begin(speed,rail)) return false;
-        if(Jump.RailJog) speed=Jog;
+        if(!Animated || !Jump.Begin(speed,rail,contactStride)) return false;
+        speed=Jump.RailJog?Jog:Mathf.Max(speed,contactStride);
         // Use the next support foot. Never rewind a stride to meet a
         // contact that has already passed when Space was pressed.
         entryPhase=phase;
@@ -675,7 +724,7 @@ internal sealed class SapporoWalker : IDisposable
         shadow.GroundY=floor.y;
         var rotation=Quaternion.Euler(0,heading,-bank);
         float scale=Model.BodyScale;
-        if(Jump.Active)
+        if(Jump.Active && !Jump.Landing.Drop)
         {
             feet.y+=Jump.Offset(scale);
             feet-=rotation*Vector3.forward*(Jump.Bend*(1-Jump.Run)*.082f*scale);
@@ -700,7 +749,7 @@ internal sealed class SapporoWalker : IDisposable
             BlendIdle(dt);
             float metres=StrideMetres();
             if(gait==0) phase=cadence=0;
-            else if(Jump.Active && (Jump.UntilTakeoff>0 || Jump.Airborne || Jump.After<dt))
+            else if(Jump.Active && !Jump.Landing.Drop && (Jump.UntilTakeoff>0 || Jump.Airborne || Jump.After<dt))
             {
                 float at=JumpPhase(speed/metres);
                 Jump.SwingRemaining=Jump.UntilTakeoff>0?Mathf.Max(0,pushPhase-at):0;
@@ -721,14 +770,14 @@ internal sealed class SapporoWalker : IDisposable
                 leftSide.Apply(rotation,standing);
                 rightSide.Apply(rotation,standing);
             }
-            if(Jump.Active)
+            if(Jump.Active && !Jump.Landing.Drop)
             {
                 float tuck=Mathf.Sin(Jump.Progress*Mathf.PI);
                 lean+=Jump.Bend*Mathf.Lerp(17,1.5f,Jump.Run)+tuck*Mathf.Lerp(5,-3,Jump.Run);
                 lean+=5*(1-Jump.Run)*Jump.Drive*(1-JumpState.Ease(Jump.Progress*3));
             }
             if(spine && lean!=0) spine.Rotate(rotation*Vector3.right,lean,Space.World);
-            if(Jump.Active)
+            if(Jump.Active && !Jump.Landing.Drop)
             {
                 float stride=JumpState.Ease(Mathf.InverseLerp(.12f,1.85f,gait));
                 leftSide.JumpPose(rotation,floor,leadLeft,Jump,scale,stride);
