@@ -9,8 +9,8 @@ internal struct SapporoPace
     internal SapporoRaceProfile Profile=>runner??SapporoRaceProfile.For(0);
     const float ModeSeconds=2f, ShiftSeconds=1.5f, ReturnSeconds=1.8f, JogSeconds=1.2f;
 
-    // Gear is the runner's selection. Stage is the leg of the ramp currently
-    // being traversed, so quick taps cannot skip the intermediate speeds.
+    // Gear is the selection, stage is the current target. Shifts made
+    // while running queue behind that target, even during a recovery.
     internal int Gear {get;private set;}
     internal bool Jogging {get;private set;}
     internal float GearKmh=>Profile.GearKmh(Gear);
@@ -19,6 +19,7 @@ internal struct SapporoPace
     float releaseSpeed,releaseElapsed;
     internal bool Coasting=>releaseSpeed>0;
     Ease ease;
+    bool directRun;
 
     internal void SetRunner(SapporoRaceProfile profile,float speed)
     {
@@ -36,6 +37,7 @@ internal struct SapporoPace
         duration=seconds;
         elapsed=0;
         ease=curve;
+        directRun=false;
     }
 
     internal void ToggleMode(float speed)
@@ -104,21 +106,25 @@ internal struct SapporoPace
     {
         if(duration==0)
         {
-            // A standing start pushes off promptly and eases into speed.
-            // On a brief release, resume from the closest remaining stage.
-            int next=Gear==0?0:1;
-            while(next<Gear && speed>=Profile.GearKmh(next)/3.6f-.01f) next++;
-            float seconds=next>1?ShiftSeconds:next==1?ModeSeconds:Jogging?JogSeconds:.5f;
-            Begin(speed,next,seconds,Ease.OutQuad);
-            if(releaseSpeed>0)
+            // Only Shift during an active run queues stages. Reapplying input
+            // after a coast targets the selected gear from the actual speed.
+            float seconds=Gear>1?ShiftSeconds:Gear==1?ModeSeconds:Jogging?JogSeconds:.5f;
+            Begin(speed,Gear,seconds,Ease.OutQuad);
+            if(Gear>1 && speed<goal)
             {
-                // Recover only the missing part of this stage. Higher
-                // queued gears still use the normal acceleration ramps.
-                float lower=next>1?Profile.GearKmh(next-1)/3.6f:0;
-                duration=speed>goal ? Mathf.Clamp((speed-goal)*.12f,.18f,ModeSeconds)
-                    : Mathf.Max(.18f,seconds*Mathf.InverseLerp(goal,lower,speed));
-                releaseSpeed=0;
+                const float sprintSeconds=3f, maxPush=12f;
+                duration=Mathf.Max(Mathf.Lerp(ModeSeconds,sprintSeconds,(Gear-1)/3f),2*goal/maxPush);
+                // A brief release needs a shorter, softer push. Only shorten
+                // for a coast, so a rail landing keeps a gradual first stride.
+                if(Coasting) duration=Mathf.Max(.18f,duration*Mathf.Sqrt((goal-speed)/goal));
+                directRun=true;
             }
+            else if(Coasting)
+            {
+                duration=speed>goal ? Mathf.Clamp((speed-goal)*.12f,.18f,ModeSeconds)
+                    : Mathf.Max(.18f,seconds*Mathf.InverseLerp(goal,0,speed));
+            }
+            releaseSpeed=0;
         }
         else if(elapsed>=duration && stage<Gear)
             Begin(speed,stage+1,ShiftSeconds);
@@ -127,6 +133,13 @@ internal struct SapporoPace
         {
             elapsed=duration;
             return goal;
+        }
+        if(directRun)
+        {
+            // Integrate a smoothstep falloff in acceleration. No pauses at
+            // intermediate speeds, and zero acceleration at the target.
+            float t=elapsed/duration;
+            return start+(goal-start)*t*(2-t*t*(2-t));
         }
         return DOVirtual.EasedValue(start,goal,elapsed/duration,ease);
     }

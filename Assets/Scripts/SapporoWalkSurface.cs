@@ -348,6 +348,14 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         V side=V.Cross(V.up,dir);
         if(!HitRail(feet,side,.60f,out var hit) && !HitRail(feet,-side,.60f,out hit)) return false;
         V inward=V.ProjectOnPlane(-hit.normal,V.up).normalized;
+        // A capsule grazing a tube joint can return a skewed edge normal.
+        // Use the local span for steering, keeping the actual hit and sweep.
+        if(RailTop(hit.point,.12f,out var crown,out var axis,out bool course) && course &&
+            Mathf.Abs(hit.point.y-crown.y)<.20f)
+        {
+            V normal=V.Cross(V.up,axis);
+            inward=V.Dot(normal,crown-feet)<0 ? -normal : normal;
+        }
         float aim=V.Dot(wish,inward),approach=V.Dot(dir,inward);
         if(aim<MinSideAim || approach<0 || approach>MaxSideApproach) return false;
         V along=V.ProjectOnPlane(dir,inward).normalized;

@@ -95,13 +95,14 @@ public sealed partial class CourseScene
             if(ok)
             {
                 Travel(0);
-                if(!racing) ToggleRace();
-                for(int i=pace.Gear;i<4;i++) pace.Shift(walkSpeed);
+                if(racing) ToggleRace();
+                ToggleRace();
                 var p=walker.Profile;
                 bool real=c.Id<2000 || c.Id==2004 || (c.Id>=9046 && c.Id<=9048);
                 ok=p.id==(real?c.Id:0) && p==pace.Profile;
                 for(int gear=1;gear<=4;gear++)
                 {
+                    if(gear>1) pace.Shift(walkSpeed);
                     for(int f=0;f<(gear==1?60:45);f++) MoveWalk(Vector2.up,1f/30);
                     ok&=Mathf.Abs(walkSpeed*3.6f-p.GearKmh(gear))<.1f;
                     ok&=Mathf.Abs(walker.Gait-(3f+(gear-1)/3f))<.01f;
@@ -814,10 +815,13 @@ public sealed partial class CourseScene
     void CheckRaceSidePass(int fps,System.Action<bool,string> expect)
     {
         float dt=1f/fps;
+        // Different launch distances change the takeoff stride. In second
+        // gear at 144 fps the 2-degree probe hits a seam on the straight.
+        for(int gear=2;gear<=4;gear++)
         foreach(int side in new[]{-1,1})
         foreach(var (angle,drag,cross) in new[]{(0,0,false),(2,0,false),(5,0,true),(15,0,true),(0,16,true),(0,-16,false)})
         {
-            var keys=ApproachJump(3,fps);
+            var keys=ApproachJump(gear+1,fps);
             heading=yaw=side*(90+angle);
             CancelWalkFollow();
             bool ok=surface.Snap(new V(30,0,96.5f),out var ground);
@@ -839,7 +843,7 @@ public sealed partial class CourseScene
             }
             ok&=cross ? landing<wall.z-.77f && height>.86f && touch>.85f*entry : landing>=wall.z-.04f && height==0;
             expect(ok && !walker.Jump.Active && surface.Snap(feet,out _),
-                $"race side pass {fps}fps side={side} angle={angle} drag={drag} z={landing:F2} top={height:F2} touch={touch*3.6f:F2}");
+                $"race side pass {fps}fps gear={gear} side={side} angle={angle} drag={drag} z={landing:F2} top={height:F2} touch={touch*3.6f:F2}");
         }
     }
 
@@ -2037,15 +2041,25 @@ public sealed partial class CourseScene
                 for(int n=0;n<Mathf.RoundToInt(pause*fps);n++) MoveWalk(Vector2.zero,1f/fps);
                 float remaining=walkSpeed;
                 bool smooth=remaining>0 && remaining<initial;
-                for(int n=0;n<Mathf.CeilToInt(recover*fps);n++)
+                int frames=Mathf.CeilToInt(recover*fps);
+                float middle=remaining;
+                for(int n=0;n<frames;n++)
                 {
                     float old=walkSpeed;
                     MoveWalk(Vector2.up,1f/fps);
                     smooth&=walkSpeed>=old-.005f && walkSpeed-old<14f/fps+.005f;
-                    if(n==0) smooth&=walkSpeed>remaining;
+                    if(n==0) smooth&=walkSpeed>remaining && !pace.Coasting;
+                    if(n+1==frames/2) middle=walkSpeed;
+                }
+                // A deep release used to queue lower gears. By halfway through
+                // the recovery most of the lost speed should already be back.
+                if(gear>1 && initial-remaining>.5f)
+                {
+                    float fraction=Mathf.InverseLerp(remaining,initial,middle);
+                    smooth&=fraction>.70f && fraction<.96f;
                 }
                 Expect(smooth && pace.Gear==gear && Mathf.Abs(walkSpeed-initial)<.025f,
-                    $"resume {fps}fps gear {gear} after {pause:F2}s at {remaining*3.6f:F1} -> {walkSpeed*3.6f:F1} km/h");
+                    $"resume {fps}fps gear {gear} after {pause:F2}s at {remaining*3.6f:F1} -> {middle*3.6f:F1} -> {walkSpeed*3.6f:F1} km/h within {recover:F2}s");
             }
             Travel(0);
             Ramp(SapporoWalker.Walk*3.6f,.5f);
@@ -2104,12 +2118,47 @@ public sealed partial class CourseScene
             Ramp(Target(1),2);
             Release(3.24f,16.1f,5);
             SteerAfterRelease(Target(1),-1,3.24f);
-            Travel(0);
-            TapShift(); TapShift(); TapShift();
-            Ramp(Target(1),2);
-            Ramp(Target(2),1.5f);
-            Ramp(Target(3),1.5f);
-            Ramp(Target(4),1.5f);
+            // Unlike shifts queued while running, a preset gear is a single
+            // push-off. Sample actual ground speed, not the requested pace.
+            void PresetStart(int gear,string scenario)
+            {
+                bool smooth=pace.Gear==gear && walkSpeed==0;
+                float prior=0,lastGain=float.PositiveInfinity;
+                float seconds=2+(gear-1)/3f;
+                int frame=0;
+                string samples="";
+                for(int part=1;part<=6;part++)
+                {
+                    int until=Mathf.RoundToInt(fps*seconds*part/6);
+                    for(;frame<until;frame++)
+                    {
+                        float old=walkSpeed;
+                        MoveWalk(Vector2.up,1f/fps);
+                        smooth&=walkSpeed>=old-.005f && walkSpeed-old<=13f/fps+.005f;
+                    }
+                    float kmh=walkSpeed*3.6f,gain=kmh-prior;
+                    smooth&=gain>0 && gain<lastGain;
+                    samples+=$" {kmh:F2}";
+                    prior=kmh;
+                    lastGain=gain;
+                }
+                Expect(smooth && pace.Gear==gear && Mathf.Abs(prior-Target(gear))<.1f &&
+                    Mathf.Abs(walker.Gait-(3+(gear-1)/3f))<.01f,
+                    $"gear {gear} {scenario} {fps}fps {seconds:F2}s km/h at sixths:{samples}");
+            }
+            for(int gear=2;gear<=4;gear++)
+            {
+                Travel(0);
+                TapShift();
+                PresetStart(gear,"preset");
+                if(gear==4) break; // The camera checks below continue at full speed.
+                if(gear==2) Release(3.71f,22.1f,5);
+                else Release(4.23f,29.55f,6);
+                PresetStart(gear,"restart");
+                Resume(1.4f,1.75f);
+                if(gear==2) Resume(3f,2.4f);
+                else Resume(3.5f,2.75f);
+            }
             var sprintStart=feet;
             UpdateWalkLook(true,Vector2.up,0);
             for(int i=0;i<fps;i++)
@@ -2133,13 +2182,14 @@ public sealed partial class CourseScene
             Expect(stable && lookReturn==0 && pace.Gear==4 && Mathf.Abs(walkSpeed*3.6f-peak)<.1f,
                 $"C smooth return preserves fourth gear at {fps}fps");
             Resume(.25f,.55f);
-            if(fps==60) Resume(1.4f,5.8f);
+            Resume(1.4f,1.75f);
             Release(4.81f,38.65f,8);
+            PresetStart(4,"restart");
             SteerAfterRelease(peak,1,4.81f);
             Travel(0);
             for(int i=0;i<7*fps;i++) MoveWalk(Vector2.up,1f/fps);
-            // Restart during the last short steps, with the original gear queued.
-            if(fps==60) Resume(4.1f,6.6f);
+            // Re-press W during the last short steps, still in fourth.
+            Resume(4.1f,3.05f);
             // Outside free look a brief correction still returns to centre.
             float sideStart=feet.z;
             for(int i=0;i<Mathf.RoundToInt(.1f*fps);i++) MoveWalk(diagonal,1f/fps);
@@ -2376,8 +2426,9 @@ public sealed partial class CourseScene
         ChangeTime(2);
         yield return new WaitForSecondsRealtime(1.7f);
         yield return Advance(120,true);
-        Expect(Mathf.Abs(walkSpeed*3.6f-Target(1))<.1f,"standing fourth gear still ramps via first gear");
-        yield return Advance(270,true);
+        Expect(walkSpeed*3.6f>Target(3) && walkSpeed*3.6f<peak,"fourth gear accelerates through the lower gears");
+        yield return Advance(60,true);
+        Expect(Mathf.Abs(walkSpeed*3.6f-peak)<.1f && pace.Gear==4,"standing fourth gear reaches sprint in three seconds");
         Shot("dirt");
         ToggleRace();
         yield return Advance(60,true);
