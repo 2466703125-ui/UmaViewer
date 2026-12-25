@@ -149,7 +149,7 @@ public sealed partial class CourseScene
             if(!types) return;
             characterBar=Rect(types,"CourseCharacterBar",525,0,270,30);
             Box("TrackMode",0,0,144,30,chosen,characterBar);
-            Label(UiLocale.Chinese?"札幌 · 赛道选角":"Sapporo · Track",0,0,144,30,17,ink,false,true,characterBar);
+            Label(scene.selected=="10009"?(UiLocale.Chinese?"阪神 · 赛道选角":"Hanshin · Track"):(UiLocale.Chinese?"札幌 · 赛道选角":"Sapporo · Track"),0,0,144,30,17,ink,false,true,characterBar);
             Button("Gallery",UiLocale.Chinese?"单独观赏  ›":"Solo view  ›",148,0,122,30,
                 scene.ExitCourse,Color.white,17,parent:characterBar);
             UpdateSelectionContext();
@@ -172,7 +172,7 @@ public sealed partial class CourseScene
                 child.gameObject.SetActive(false);
                 Destroy(child.gameObject);
             }
-            if ((page==Page.Quality || page==Page.Photo || page==Page.Explore) && !scene.NaturalPreview) page=Page.Main;
+            if (((page==Page.Quality || page==Page.Photo) && !scene.NaturalPreview) || (page==Page.Explore && !scene.ExplorationPreview)) page=Page.Main;
             int height = folded ? 50 : page == Page.Main ? 505 : 532;
             if (!folded && page==Page.Main && scene.details) height+=49;
             if (!folded && page==Page.Main && scene.NaturalPreview) height+=86;
@@ -207,7 +207,7 @@ public sealed partial class CourseScene
             },Color.white,23,false,true,trackDirections[scene.selected]);
             Label("›",272,92,44,48,32,muted);
             Label("天气",16,150,100,32,19,muted,true,true);
-            if (scene.NaturalPreview)
+            if (scene.ExplorationPreview)
                 Button("Explore",UiLocale.Chinese?"自由探索   V  ›":"Explore   V  ›",166,148,152,35,
                     ()=>{page=Page.Explore;Refresh();},scene.walking?chosen:pale,18);
             for (int i=0;i<4;i++)

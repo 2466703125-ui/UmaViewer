@@ -75,8 +75,8 @@ internal sealed class HanshinRayLight : ScriptableRenderPass, IDisposable
             foreach(var f in casters)
             {
                 if(!f || !f.gameObject.activeInHierarchy || !f.sharedMesh ||
-                   !f.TryGetComponent<Renderer>(out var renderer) || !renderer.enabled ||
-                   renderer.forceRenderingOff) continue;
+                   !f.TryGetComponent<Renderer>(out var renderer) ||
+                   ((!renderer.enabled || renderer.forceRenderingOff) && !f.name.StartsWith("Outer planting",StringComparison.Ordinal))) continue;
                 var mat=renderer.sharedMaterial;
                 if(glazing&&mat==glazing)
                 {

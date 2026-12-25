@@ -6,18 +6,20 @@ public sealed partial class CourseScene
         {
             bool zh=UiLocale.Chinese;
             Button("Back",zh?"‹  返回":"‹  Back",14,60,100,42,()=>{ page=Page.Main; Refresh(); },pale,20);
-            Label(zh?"札幌   /   自由探索":"SAPPORO   /   EXPLORE",118,60,200,42,18,ink,false,true);
+            Label(scene.selected=="10009"?(zh?"阪神   /   自由探索":"HANSHIN   /   EXPLORE"):(zh?"札幌   /   自由探索":"SAPPORO   /   EXPLORE"),118,60,200,42,18,ink,false,true);
             bool active=scene.walking;
             string toggle=active?(zh?"返回自由镜头    V":"Free camera    V"):(zh?"第三人称探索    V":"Third person    V");
             Button("Walk",toggle,14,111,304,45,scene.ToggleWalk,green,21,true);
             Label(zh?"快速到达    B":"Travel    B",17,161,290,31,18,muted,true,true);
-            for(int i=0;i<WalkSpots.Length;i++)
+            var spots=scene.ActiveWalkSpots;
+            for(int i=0;i<spots.Length;i++)
             {
                 int index=i;
-                var spot=WalkSpots[i];
+                var spot=spots[i];
                 Button("Travel"+i,zh?spot.zh:spot.en,14+i%2*156,195+i/2*46,148,40,()=>scene.Travel(index),
                     active && i==scene.walkSpot?chosen:pale,19);
             }
+            if(scene.NaturalPreview){
             Label(zh?"环境风力    G":"Wind    G",17,288,290,32,18,muted,true,true);
             for(int i=0;i<3;i++)
             {
@@ -28,6 +30,7 @@ public sealed partial class CourseScene
             Button("Road",zh?"查看环路":"Ring road",14,371,148,39,scene.RoadView,pale,18);
             Button("PauseWorld",scene.pauseWorld?(zh?"恢复环境":"Resume"):(zh?"暂停环境":"Pause world"),170,371,148,39,
                 ()=>{scene.pauseWorld=!scene.pauseWorld;scene.Place();Refresh();},scene.pauseWorld?chosen:pale,18);
+            }else Label(zh?"沿用札幌操控  ·  F1画质 / 时段":"Shared controls · F1 Quality / time",14,303,304,85,18,muted);
             bool race=scene.racing;
             Button("Race",race?(zh?"切回探索模式    R":"Switch to explore    R"):(zh?"开启赛跑模式    R":"Switch to racing    R"),
                 14,418,304,38,()=>{

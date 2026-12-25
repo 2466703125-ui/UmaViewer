@@ -409,7 +409,7 @@ public sealed partial class CourseScene : MonoBehaviour
 
     void Place()
     {
-        if(walking && !NaturalPreview) StopWalk();
+        if(walking && !ExplorationPreview) StopWalk();
         if (NaturalPreview && weather!=0)
         {
             // Entering from a stock rain/snow scene requires removing its

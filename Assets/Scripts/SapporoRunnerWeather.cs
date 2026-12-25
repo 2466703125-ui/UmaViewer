@@ -34,6 +34,7 @@ internal sealed class SapporoRunnerWeather : ScriptableRenderPass, IDisposable
     readonly List<(SkinnedMeshRenderer renderer,int slot)> parts=new List<(SkinnedMeshRenderer,int)>();
     internal Coat State;
     internal int PartCount=>parts.Count;
+    internal int RenderedFrames,DrawnSlots;
     float nextSoil,soil;
     bool disposed;
     static readonly int Amounts=Shader.PropertyToID("_RunnerPrecipitation");
@@ -41,7 +42,10 @@ internal sealed class SapporoRunnerWeather : ScriptableRenderPass, IDisposable
     internal SapporoRunnerWeather(Transform root,Camera camera,float scale)
     {
         this.root=root;owner=camera;this.scale=Mathf.Max(.1f,scale);
-        renderPassEvent=RenderPassEvent.BeforeRenderingTransparents;
+        // SapporoSummerLight and HanshinClimate are full-screen transparent-1 composites reading
+        // the opaque copy. Drawing before them loses the weather coat. Apply after
+        // those composites, but before camera post-processing. Keep depth-equal and alpha untouched.
+        renderPassEvent=RenderPassEvent.AfterRenderingTransparents;
         var shader=Resources.Load<Shader>("SapporoStudy/RunnerWeather");
         if(!shader || !shader.isSupported){Debug.LogWarning("[RunnerWeather] Overlay unavailable; original materials unchanged.");return;}
         coat=new Material(shader){name="Sapporo runner weather",hideFlags=HideFlags.HideAndDontSave};
@@ -82,8 +86,8 @@ internal sealed class SapporoRunnerWeather : ScriptableRenderPass, IDisposable
         try
         {
             foreach(var p in parts) if(p.renderer && p.renderer.enabled && !p.renderer.forceRenderingOff && p.renderer.gameObject.activeInHierarchy)
-                cmd.DrawRenderer(p.renderer,coat,p.slot,0);
-            context.ExecuteCommandBuffer(cmd);
+            {cmd.DrawRenderer(p.renderer,coat,p.slot,0);DrawnSlots++;}
+            context.ExecuteCommandBuffer(cmd);RenderedFrames++;
         }
         finally{CommandBufferPool.Release(cmd);}
     }

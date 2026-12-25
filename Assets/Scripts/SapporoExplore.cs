@@ -61,7 +61,7 @@ public sealed partial class CourseScene
     IEnumerator BeginWalk(bool startRacing)
     {
         yield return null;
-        if(NaturalPreview && !walking) ToggleWalk();
+        if(ExplorationPreview && !walking) ToggleWalk();
         if(walking && startRacing && !racing) ToggleRace();
         Debug.Log($"[Walk] started walking={walking} racing={racing} spot={walkSpot}");
     }
@@ -89,7 +89,7 @@ public sealed partial class CourseScene
 
     // A loaded explorable course owns the character selection even in free camera.
     // Miniatures need the standalone preview. Reject them before unloading the runner.
-    internal bool SelectingRunner=>NaturalPreview;
+    internal bool SelectingRunner=>ExplorationPreview;
 
     internal void BeforePreviewLoad(bool mini)
     {
@@ -163,7 +163,7 @@ public sealed partial class CourseScene
 
     void ToggleWalk()
     {
-        if(!NaturalPreview) return;
+        if(!ExplorationPreview) return;
         if(walking) { StopWalk(); Place(); return; }
         if(exportPending) CancelStill();
         ReleaseExposure();
@@ -175,7 +175,7 @@ public sealed partial class CourseScene
         {
             if(!UmaViewerBuilder.Instance.CurrentUMAContainer) LoadFirstLocalModel();
             if(!AttachWalker()) { WalkUnavailable(); return; }
-            surface=new SapporoWalkSurface(details,gateObject,startObject);
+            surface=HanshinNativeActive?new SapporoWalkSurface(hanshin,gateObject,startObject):new SapporoWalkSurface(details,gateObject,startObject);
             Travel(walkSpot);
             // A new keyboard-only session has no recent mouse input to honour.
             if(walkerPlaced) walkMouseIdle=WalkFollowDelay;
@@ -220,9 +220,11 @@ public sealed partial class CourseScene
     {
         if(!walking) { walkSpot=index; ToggleWalk(); return; }
         if(!AttachWalker()) { WalkUnavailable(); return; }
-        var point=WalkSpots[index];
-        if(!surface.Snap(point.point,out var landing) &&
-           !surface.Snap(point.point+V.left*5,out landing))
+        var point=ActiveWalkSpots[index];
+        V landing;
+        bool found=HanshinNativeActive?surface.HanshinTravelSpot(point.point,index,out landing):
+            surface.Snap(point.point,out landing)||surface.Snap(point.point+V.left*5,out landing);
+        if(!found)
         {
             PhotoNotice(UiLocale.Chinese?"落点受阻":"Landing obstructed");
             if(!walkerPlaced) { StopWalk(); Place(); }

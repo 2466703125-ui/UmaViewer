@@ -94,7 +94,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  GUILayout.BeginHorizontal();if(GUILayout.Button("DXR F4",button))SetRays(!wantsRays);if(GUILayout.Button(exposure>0?"结束摄影":"摄影64帧",button))Photo(exposure>0?0:64);GUILayout.EndHorizontal();GUILayout.Label(rayStatus,box);
  GUILayout.Label("V 探索 · R 赛跑 · Shift 换挡 · 空格跳",box);
  stats=GUILayout.Toggle(stats,"  帧率及帧间隔");if(stats)GUILayout.Label($"{(1000/Mathf.Max(1,frameMs)):F1} FPS   {frameMs:F1} ms",box);GUILayout.EndArea();}
- internal void Keys(){if(hideUi||!Application.isFocused)return;if(Input.GetKeyDown(KeyCode.F4))SetRays(!wantsRays);if(Input.GetKeyDown(KeyCode.P))Photo(exposure>0?0:64);if(Input.GetKeyDown(KeyCode.F10))menu=!menu;if(Input.GetKeyDown(KeyCode.T))SetTime(period+1);}
+ internal void Keys(){if(hideUi||!Application.isFocused)return;if(Input.GetKeyDown(KeyCode.F4))SetRays(!wantsRays);if(Input.GetKeyDown(KeyCode.P))Photo(exposure>0?0:64);if(Input.GetKeyDown(KeyCode.F10)||Input.GetKeyDown(KeyCode.F1))menu=!menu;if(Input.GetKeyDown(KeyCode.F2))stats=!stats;if(Input.GetKeyDown(KeyCode.J))SetAA((aa+1)%4);if(Input.GetKeyDown(KeyCode.T))SetTime(period+1);}
  void OnDisable(){if(!used)return;used=false;ray?.Dispose();ray=null;reconstruction?.Dispose();reconstruction=null;if(data){data.requiresDepthOption=depth;data.requiresColorOption=opaque;}if(originalRain)originalRain.SetActive(rainOriginal);if(overlay)overlay.enabled=false;}
  void OnDestroy(){OnDisable();if(disposed)return;disposed=true;foreach(var x in owned)if(x)Destroy(x);}
 }

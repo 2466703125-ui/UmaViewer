@@ -5,7 +5,7 @@ using System.Linq;
 using UnityEngine;
 
 public sealed partial class CourseScene {
- HanshinRunner hanshinRunner; HanshinClimate hanshinClimate; HanshinDetail hanshin;
+ HanshinClimate hanshinClimate; HanshinDetail hanshin;
  bool hanshinEnabled=true;
  bool HanshinNativeActive=>selected=="10009"&&course&&hanshin&&hanshinClimate&&hanshinEnabled&&hanshinClimate.Rendering;
  // Called from the original SwitchTo, not a new track list or selector.
@@ -43,7 +43,7 @@ public sealed partial class CourseScene {
    Debug.LogWarning("[HanshinNative] preserving original course: "+ex.Message);return false;
  }}
  void HanshinNativeClose(){
- if(hanshinRunner)hanshinRunner.Stop();hanshinRunner=null;
+ if(selected=="10009"&&walking)StopWalk();
  if(hanshin)hanshin.SetVisible(false);
  hanshin=null;hanshinClimate=null;
  }
@@ -61,10 +61,17 @@ public sealed partial class CourseScene {
  if(Input.GetKeyDown(KeyCode.F8))HanshinNativeToggle();
  if(!HanshinNativeActive)return false;
  hanshinClimate.Keys();
- if(Input.GetKeyDown(KeyCode.Y))SwitchTo("10009",(weather+1)%4);
- if(Input.GetKeyDown(KeyCode.V))HanshinToggleRunner(false);
- if(hanshinRunner&&hanshinRunner.Active)return true;
- if(Input.GetKeyDown(KeyCode.F9)){hanshinView=(hanshinView+1)%4;HanshinView(hanshinView);}
+ if(Input.GetKeyDown(KeyCode.Y)||Input.GetKeyDown(KeyCode.Alpha0)||Input.GetKeyDown(KeyCode.Keypad0)){
+   bool back=Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift);
+   SwitchTo("10009",(weather+(back?3:1))%4);
+ }
+ if(Input.GetKeyDown(KeyCode.V))ToggleWalk();
+ if(walking&&Input.GetKeyDown(KeyCode.R))ToggleRace();
+ if(walking&&Input.GetKeyDown(KeyCode.K))CycleSpeedometer(false);
+ if(walking&&Input.GetKeyDown(KeyCode.L))CycleSpeedometer(true);
+ if(walking&&Input.GetKeyDown(KeyCode.B))Travel((walkSpot+1)%ActiveWalkSpots.Length);
+ if(!walking&&Input.GetKeyDown(KeyCode.F9)){hanshinView=(hanshinView+1)%4;HanshinView(hanshinView);}
+ // Original CourseScene.LateUpdate proceeds to NavigateWalk or NavigateCourse.
  return false;
  }
  int hanshinView=-1;
@@ -74,24 +81,9 @@ public sealed partial class CourseScene {
  if(view==2){focus=hanshin.BoardFocus;yaw=164;pitch=8;radius=66;}
  if(view==3){focus=hanshin.TreeFocus;yaw=42;pitch=12;radius=31;}
  Place();}
- void HanshinSyncWalk(Camera eye){if(!course||cam!=eye||selected!="10009")return;yaw=eye.transform.eulerAngles.y;pitch=Mathf.DeltaAngle(0,eye.transform.eulerAngles.x);radius=4;focus=eye.transform.position+eye.transform.forward*radius;Place();}
- bool HanshinToggleRunner(bool check){
- if(hanshinRunner&&hanshinRunner.Active){hanshinRunner.Stop();hanshinRunner=null;StopNavigation();return false;}
- try{
- var model=UmaViewerBuilder.Instance.CurrentUMAContainer;
- if(!model||model.IsMini){
-    // The common local-only preview loader releases the prior scene. Reopen
-    // the requested course after the synchronous character attach.
-    var w=weather;LoadFirstLocalModel();
-    if(!course){SwitchTo("10009",w);HanshinAttach();}
-    model=UmaViewerBuilder.Instance.CurrentUMAContainer;
- }
- if(!hanshin||selected!="10009")return false;
- StopNavigation();hanshinRunner=HanshinRunner.Begin(hanshin,gateObject,startObject,cam,model,new SapporoSpeedometer(true,panel.RoundedPanel),HanshinSyncWalk,check);
- return hanshinRunner&&hanshinRunner.Active;
- }catch(Exception e){Debug.LogWarning("[HanshinWalk] unavailable: "+e);return false;}}
  internal bool HanshinProofReady(bool nativeSelector)=>course&&cam&&(nativeSelector||HanshinNativeActive);
  internal IEnumerator HanshinNativeSelectorChecks(){
+ bool merged=Environment.GetCommandLineArgs().Contains("-hanshin-merged-check");testing=true;
  int fail=0;
  void Expect(bool ok,string text){if(!ok){fail++;Debug.LogError("[HanshinNativeCheck] FAILED "+text);}else Debug.Log("[HanshinNativeCheck] "+text);}
  var batch=Environment.GetCommandLineArgs().Contains("-batchmode");
@@ -99,7 +91,7 @@ public sealed partial class CourseScene {
  // Capture the actual loaded camera and the real Scene canvas. During a batch
  // screenshot only, put an overlay Canvas on the course camera, then restore.
  IEnumerator Capture(string n){
- Canvas.ForceUpdateCanvases();yield return null;
+ if(!cam)yield break;Canvas.ForceUpdateCanvases();yield return null;
  var canv=UmaViewerUI.Instance.SceneList.GetComponentInParent<Canvas>().rootCanvas;
  var mode=canv.renderMode;var old=canv.worldCamera;float plane=canv.planeDistance;
  var f=new CheckFrames(cam,batch);
@@ -137,14 +129,17 @@ public sealed partial class CourseScene {
  yield return Capture("osaka-rain-start");
  panel.Click("StartToggle");yield return null;Expect(!startObject&&gateObject,"native start visibility off");
  panel.Click("StartToggle");yield return null;Expect(startObject&&gateObject,"native start visibility on");
- // Keep native weather state while leaving the enhanced course.
- yield return NativeSelect("10006");
- Expect(selected=="10006"&&course&&weather==2&&FindObjectsOfType<HanshinDetail>(true).Length==0&&FindObjectsOfType<HanshinClimate>(true).Length==0,"original Tokyo switch, weather transfer and enhancement cleanup");
- yield return Capture("tokyo-main");
+ if(merged)yield return HanshinVerifyCommonExplore(path,Expect);
+ // Tokyo is optional; the user's JP resource directory currently lacks its
+ // native prefab. Never download it or substitute another venue for QA.
+ Debug.Log("[HanshinNativeCheck] Tokyo skipped: local prefab not present in first test; two requested venues only");
  yield return NativeSelect("10001");
- Expect(selected=="10001"&&course&&details&&weather==2&&FindObjectsOfType<HanshinClimate>(true).Length==0,"original Sapporo selection unaffected");
+ Expect(selected=="10001"&&course&&details&&DisplayWeather==2&&!walking&&FindObjectsOfType<HanshinClimate>(true).Length==0,"original Sapporo selection unaffected after Hanshin");
+ if(merged)yield return VerifySapporoMergedWeather(path,Expect);
+ int expected=weather;
  yield return NativeSelect("10009");
- Expect(HanshinNativeActive&&weather==2&&hanshinClimate.Weather==2&&FindObjectsOfType<HanshinDetail>(true).Length==1,"re-enter Hanshin without duplicate stage");
+ Expect(HanshinNativeActive&&weather==expected&&hanshinClimate.Weather==expected&&FindObjectsOfType<HanshinDetail>(true).Length==1,"re-enter Hanshin without duplicate stage");
+ panel.Click("Weather2");yield return null;
  HanshinNativeToggle();yield return null;Expect(!HanshinNativeActive&&course&&weather==2,"F8 restores native rain");
  HanshinNativeToggle();yield return null;Expect(HanshinNativeActive&&weather==2,"F8 reenables enhanced rain");
  panel.Click("Weather0");yield return null;Expect(weather==0&&hanshinClimate.Weather==0,"native clear weather button");
@@ -154,32 +149,8 @@ public sealed partial class CourseScene {
  Expect(!course&&!startObject&&FindObjectsOfType<HanshinDetail>(true).Length==0&&FindObjectsOfType<HanshinClimate>(true).Length==0,"original Unload Scene cleaned all");
  Expect(panel.Misses==0,"native button pointer hits="+panel.Misses);
  Debug.Log("[HanshinNativeCheck] failures="+fail);Application.Quit(fail==0?0:3);}
- internal IEnumerator HanshinWalkChecks(){
- if(!HanshinToggleRunner(true)||!hanshinRunner.Animated||!hanshinRunner.CanRace){Debug.LogError("[HanshinWalkCheck] no local animated runner");Application.Quit(3);yield break;}
- var runner=hanshinRunner;int fail=0;
- foreach(var cv in FindObjectsOfType<Canvas>())cv.enabled=false;
- var frames=new CheckFrames(cam,Environment.GetCommandLineArgs().Contains("-batchmode"));
- string path=Path.Combine(Path.GetDirectoryName(Application.dataPath),"Views","Walk");Directory.CreateDirectory(path);
- IEnumerator Capture(string n){if(Environment.GetCommandLineArgs().Contains("-batchmode")){hanshinClimate.SyncCamera();frames.Draw();yield return null;}else yield return new WaitForEndOfFrame();var shot=frames.Capture();File.WriteAllBytes(Path.Combine(path,n+".png"),shot.EncodeToPNG());Destroy(shot);}
- if(!runner.PositionForCheck()){fail++;Debug.LogError("[HanshinWalkCheck] rail/parallel collision missing");}
- else{var point=runner.Feet;for(int k=0;k<90;k++)runner.Tick(Vector2.up,1f/60);var d=Vector3.Distance(point,runner.Feet);Debug.Log("[HanshinWalkCheck] move to barrier "+d);yield return Capture("rail");
- if(!runner.CheckRailJump()){fail++;Debug.LogError("[HanshinWalkCheck] rail crossing incomplete");}yield return Capture("rail-crossed");}
- if(!runner.FindOpenRun()){fail++;Debug.LogError("[HanshinWalkCheck] no surveyed 170m running lane");}
- else{
-  runner.Race();float max=0;for(int i=1;i<=4;i++){if(i>1)runner.Shift();
-   for(int k=0;k<110;k++){runner.Tick(Vector2.up,1f/60);max=Mathf.Max(max,runner.Speed);}
-   Debug.Log($"[HanshinWalkCheck] gear={runner.Gear} speed={runner.Speed*3.6f:F2} km/h");if(runner.Gear!=i||runner.Speed<2)fail++;}
-  yield return Capture("run4");hanshinClimate.SetWeather(2,true);yield return Capture("run-rain");hanshinClimate.SetWeather(0,true);
-  if(max<9f){fail++;Debug.LogError("[HanshinWalkCheck] race acceleration low");}
-  bool begun=runner.Jump(Vector3.forward);bool active=false;for(int k=0;k<90;k++){runner.Tick(Vector2.up,1f/60);active|=runner.Jumping;if(k==23)yield return Capture("jump");}
-  if(!begun||!active)fail++;
-  for(int k=0;k<300;k++)runner.Tick(Vector2.zero,1f/60);
-  if(runner.Speed>.2f)fail++;Debug.Log($"[HanshinWalkCheck] jump={begun}/{active} stop={runner.Speed:F3}");
- }
- runner.Stop();yield return null;frames.Dispose();Close();yield return null;yield return null;
- if(FindObjectsOfType<HanshinRunner>(true).Length!=0)fail++;
- Debug.Log("[HanshinWalkCheck] failures="+fail);Application.Quit(fail==0?0:3);}
  internal IEnumerator HanshinDXRChecks(){
+ HanshinView(1);hanshinClimate.SyncCamera();
  if(!hanshinClimate||!hanshinClimate.Rendering){Application.Quit(3);yield break;}
  foreach(var cv in FindObjectsOfType<Canvas>())cv.enabled=false;
  var frames=new CheckFrames(cam,Environment.GetCommandLineArgs().Contains("-batchmode"));
@@ -207,6 +178,7 @@ public sealed partial class CourseScene {
  frames.Dispose();Close();yield return null;yield return null;if(FindObjectsOfType<HanshinClimate>(true).Length!=0)fail++;
  Debug.Log("[HanshinRayCheck] failures="+fail);Application.Quit(fail==0?0:3);}
  internal IEnumerator HanshinStudioChecks(){
+ HanshinView(1);hanshinClimate.SyncCamera();
  if(!hanshinClimate||!hanshinClimate.Rendering){Debug.LogError("[HanshinStudio] no climate");Application.Quit(3);yield break;}
  foreach(var cv in FindObjectsOfType<Canvas>())cv.enabled=false;
  var frames=new CheckFrames(cam,Environment.GetCommandLineArgs().Contains("-batchmode"));
@@ -246,12 +218,12 @@ internal sealed class HanshinCourseDriver:MonoBehaviour {
  [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
  static void Boot(){
  var args=Environment.GetCommandLineArgs();
- string flag=args.FirstOrDefault(x=>x=="-hanshin-native-check"||x=="-hanshin-studio-check"||x=="-hanshin-walk-check"||x=="-hanshin-dxr-check");
+ string flag=args.FirstOrDefault(x=>x=="-hanshin-native-check"||x=="-hanshin-merged-check"||x=="-hanshin-studio-check"||x=="-hanshin-dxr-check");
  if(flag==null)return;
  Debug.unityLogger.logEnabled=true;
  var go=new GameObject("Hanshin • proof (not a selector)");DontDestroyOnLoad(go);go.AddComponent<HanshinCourseDriver>().check=flag;}
- void Update(){if(started)return;try{if(!scene)scene=FindObjectOfType<CourseScene>();if(!scene||!scene.HanshinProofReady(check=="-hanshin-native-check"))return;
+ void Update(){if(started)return;try{if(!scene)scene=FindObjectOfType<CourseScene>();if(!scene||!scene.HanshinProofReady(check=="-hanshin-native-check"||check=="-hanshin-merged-check"))return;
  started=true;
- StartCoroutine(check=="-hanshin-native-check"?scene.HanshinNativeSelectorChecks():check=="-hanshin-walk-check"?scene.HanshinWalkChecks():check=="-hanshin-dxr-check"?scene.HanshinDXRChecks():scene.HanshinStudioChecks());}
+ StartCoroutine(check=="-hanshin-native-check"||check=="-hanshin-merged-check"?scene.HanshinNativeSelectorChecks():check=="-hanshin-dxr-check"?scene.HanshinDXRChecks():scene.HanshinStudioChecks());}
  catch(Exception ex){Debug.LogException(ex);Application.Quit(4);}}
 }
