@@ -73,7 +73,11 @@ internal sealed class HanshinClimate:MonoBehaviour {
  bool Cast(MeshFilter f){if(!f||!f.sharedMesh||f==terrain)return false;string n=f.name;
  if(n=="base_lm01"||n=="turf_lm00"||n=="turf_lm01"||n=="dirt_lm00"||n=="dirt_lm01"||n=="base01"||n=="base02"||n=="base03"||n=="base04"||n=="monitor_A")return true;
  if(n.StartsWith("fence0")&&!n.EndsWith("_H")||n.StartsWith("rachi")&&!n.Contains("shadow")&&!n.EndsWith("_H"))return true;
- return n.StartsWith("Circuit ·")||n.StartsWith("Hanshin · four")||n.StartsWith("Infield · wind")||n.StartsWith("Outer planting")||n.StartsWith("Hanshin original seat blocks")||n.StartsWith("Hanshin surveyed fascia")||n.StartsWith("Hanshin rear elevation")||n.StartsWith("Hanshin paddock oval")||n.StartsWith("Hanshin original Turf Vision");}
+ return n.StartsWith("Circuit ·")||n.StartsWith("Hanshin · four")||n.StartsWith("Infield · wind")||n.StartsWith("Outer planting")||n.StartsWith("Hanshin original seat blocks")||n.StartsWith("Hanshin surveyed fascia")||n.StartsWith("Hanshin rear elevation")||n.StartsWith("Hanshin paddock oval")||n.StartsWith("Hanshin original Turf Vision")||n.StartsWith("Hanshin surveyed missing concourse")||
+      n.StartsWith("Hanshin original balcony")||n.StartsWith("Hanshin lower tunnel")||n.StartsWith("Hanshin solid original seat")||
+      n.StartsWith("Hanshin connected upper")||n.StartsWith("Hanshin matched low eastern")||n.StartsWith("Hanshin landscaped visible")||
+      n.StartsWith("Hanshin central public stairs")||n.StartsWith("Hanshin actual jamb")||n.StartsWith("Hanshin inner structural")||
+      n.StartsWith("Hanshin graded rear transition")||n.StartsWith("Hanshin closed native glass backs")||n.StartsWith("Hanshin actual west canopy");}
  var casters=new List<MeshFilter>();foreach(var f in all)if(Cast(f))casters.Add(f);
  ray=new HanshinRayLight(cam,air,transform,casters,terrain,null){Stride=quality==3?2:quality==2?3:4,StandCenter=detail.StandFocus,Sun=sun,Day=day};rayStatus="启动中";
  if(ray.InstanceCount<20)throw new InvalidOperationException("incomplete DXR geometry");
@@ -86,7 +90,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  climate=V.Lerp(initial,target,wt);float t=Mathf.SmoothStep(0,1,(Time.unscaledTime-timeChange)/1.6f);day=Vector4.Lerp(dayFrom,hours[period],t);sun=V.Slerp(sunFrom,rays[period],t);
  frameMs=Mathf.Lerp(frameMs,Time.unscaledDeltaTime*1000,.08f);ApplyFrame();}
  internal void SyncCamera()=>ApplyFrame();
- void ApplyFrame(){if(!used||!air||!cam)return;if(detail.Architecture)detail.Architecture.UpdateDetail(cam.transform.position);finish?.Frame(climate,day,sun);float tan=Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f);
+ void ApplyFrame(){if(!used||!air||!cam)return;if(detail.Architecture)detail.Architecture.UpdateDetail(cam.transform.position);if(detail.Nature)detail.Nature.UpdateForCamera(cam);finish?.Frame(climate,day,sun);float tan=Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f);
  air.SetVector("_Forward",cam.transform.forward);air.SetVector("_Right",cam.transform.right*tan*cam.aspect);air.SetVector("_Up",cam.transform.up*tan);air.SetVector("_SunDir",sun);air.SetFloat("_Reflections",new[]{0,6,10,16}[quality]);
  foreach(var mat in new[]{air,drops}){mat.SetVector("_Climate",climate);mat.SetVector("_Day",day);}
  falling.enabled=(climate.y+climate.z)>.003f;

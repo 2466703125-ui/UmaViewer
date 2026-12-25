@@ -8,7 +8,7 @@ using V=UnityEngine.Vector3;
 // Native seat UVs and original facade vertices provide the surveyed anchor.
 // Rear public area is an explicitly approximate reconstruction from JRA's
 // facility plan / photos, where the game's race-facing mesh has no back.
-internal sealed class HanshinArchitecture:MonoBehaviour {
+internal sealed partial class HanshinArchitecture:MonoBehaviour {
     internal readonly List<(Mesh mesh,bool floor)> WalkMeshes=new List<(Mesh,bool)>();
     readonly List<UnityEngine.Object> owned=new List<UnityEngine.Object>();
     readonly List<MeshRenderer> near=new List<MeshRenderer>();
@@ -206,7 +206,7 @@ internal sealed class HanshinArchitecture:MonoBehaviour {
         }
         foreach(var pair in sectors)Flush("Hanshin original seat blocks "+pair.Key,pair.Value,true);
         var facade=new Sector();Facade(faces,facade);Flush("Hanshin surveyed fascia and window frames",facade);
-        Scoreboard();Rear();
+        Scoreboard();Rear();CloseSeams(faces);BuildPublicConnections(source);
         Debug.Log($"[HanshinArchitecture] realSeatPatches={SeatBlocks} seats={Seats} treadSteps={Steps} nativeStairFlights={StairFlights} frameBars={Mullions} rearBays={RearBays} paddockRailSpans={PaddockRails} renderTriangles={Tris} solid/floorMeshes={WalkMeshes.Count}");
     }
     // Tread top equals actual visible simple floor; the shader's floor is
@@ -230,6 +230,7 @@ internal sealed class HanshinArchitecture:MonoBehaviour {
                 Chair(s,p,wide,back,maxDepth,Seats++);s.SeatContact(p,wide,back,maxDepth);
             }
         }
+        CloseTerrace(patch,rows,seats);
     }
     void Seating(Patch p,Sector s){
         SeatBlocks++;int rows=Mathf.Max(7,Mathf.CeilToInt(p.Rise/.195f));Terrace(p,s,rows,true);
@@ -284,7 +285,7 @@ internal sealed class HanshinArchitecture:MonoBehaviour {
         var seen=new HashSet<string>();
         bool Glass(Face f)=>Mathf.Abs(f.normal.y)<.15f&&Mathf.Abs(V.Dot(f.normal,N))>.90f&&V.Dot(f.Centre,N)>213&&V.Dot(f.Centre,N)<260&&f.Low>2.7f&&f.lo.x>.5001f&&f.hi.x<.664f&&
             ((f.lo.y>.947f&&f.hi.y<.9998f)||(f.lo.y>.814f&&f.hi.y<.867f)||(f.lo.y>.746f&&f.hi.y<.800f));
-        foreach(var f in faces.Where(Glass)){
+        foreach(var f in faces.Where(f=>Glass(f)&&!IsPublicStairPanel(f))){
             V outward=V.Dot(f.normal,N)>0?-f.normal:f.normal;
             for(int col=1;col<=9;col++){
                 float u=.5009f+.01612f*col;if(u<=f.lo.x+.00018f||u>=f.hi.x-.00018f)continue;
@@ -382,15 +383,15 @@ internal sealed class HanshinArchitecture:MonoBehaviour {
         // and a wide outdoor public concourse. No location-specific branding
         // or invented off-site roads; built volume only in the missing shell.
         // Anchor to the rear edge of the native high canopy (N about 254–256).
-        float lo=12,hi=346,rear=258.4f;float bay=(hi-lo)/24;
+        float lo=12,hi=SeamsEnabled?326.7f:346,rear=258.4f;float bay=(hi-lo)/24;
         // No invisible rectangle across the exterior: actual walk surface is
         // tiled open ground. The low apron frontage overlaps the original
         // terrain below its surface to meet grade without z-fighting.
-        WalkQuad(b,Coord(-2,236,-.045f),Coord(360,236,-.045f),Coord(360,243,0),Coord(-2,243,0),0xb4ada0,1);
-        WalkQuad(b,Coord(-2,243,0),Coord(360,243,0),Coord(360,345,0),Coord(-2,345,0),0xb5aa9b,1);
+        if(SeamsEnabled)Slab(b,Coord(-2,236,-.045f),Coord(360,236,-.045f),Coord(360,243,0),Coord(-2,243,0),.36f,0xb4ada0,true,true,1);else WalkQuad(b,Coord(-2,236,-.045f),Coord(360,236,-.045f),Coord(360,243,0),Coord(-2,243,0),0xb4ada0,1);
+        if(SeamsEnabled)Slab(b,Coord(-2,243,0),Coord(360,243,0),Coord(360,345,0),Coord(-2,345,0),.36f,0xb5aa9b,true,true,1);else WalkQuad(b,Coord(-2,243,0),Coord(360,243,0),Coord(360,345,0),Coord(-2,345,0),0xb5aa9b,1);
         // Garden strips indicate the actual site boundary instead of an
         // abrupt, invisible perimeter. Only visible curbs have solid faces.
-        WalkQuad(b,Coord(-2,345,.012f),Coord(360,345,.012f),Coord(360,353,.012f),Coord(-2,353,.012f),0x73895a,4);
+        if(SeamsEnabled)Slab(b,Coord(-2,345,.012f),Coord(360,345,.012f),Coord(360,353,.012f),Coord(-2,353,.012f),.36f,0x73895a,true,true,4);else WalkQuad(b,Coord(-2,345,.012f),Coord(360,345,.012f),Coord(360,353,.012f),Coord(-2,353,.012f),0x73895a,4);
         for(int i=0;i<=24;i++){
             float u=lo+bay*i;
             Box(b,Coord(u,rear-.25f,16.1f),.58f,.92f,32.2f,0xbab9b0,0);
@@ -490,15 +491,17 @@ internal sealed class HanshinArchitecture:MonoBehaviour {
             for(int row=0;row<3;row++){
                 float r0=1.15f+1.24f*row,r1=r0+1.24f,oldY=.074f+(gap?0:.165f*row),y=.074f+(gap?0:.165f*(row+1));
                 V p=Ring(outerA+r0,outerB+r0,a,y),q=Ring(outerA+r0,outerB+r0,b,y),rr=Ring(outerA+r1,outerB+r1,b,y),z=Ring(outerA+r1,outerB+r1,a,y);
-                WalkQuad(s,p,q,rr,z,0xb9b5ab,1);
-                if(!gap)s.view.Quad(p+Y*(oldY-y),q+Y*(oldY-y),q,p,Color(0x9fa39c,7));
+                if(SeamsEnabled&&!gap)Slab(s,p,q,rr,z,.185f,0xb9b5ab,true);
+                else WalkQuad(s,p,q,rr,z,0xb9b5ab,1);
+                if(!gap&&!SeamsEnabled)s.view.Quad(p+Y*(oldY-y),q+Y*(oldY-y),q,p,Color(0x9fa39c,7));
             }
             if(!gap){
                 V p=Ring(outerA+4.87f,outerB+4.87f,a,1.39f),q=Ring(outerA+4.87f,outerB+4.87f,b,1.39f);
                 s.view.Tube(p,q,.040f,9,Color(0xbeccc5,3),false);s.wall.Tube(p,q,.037f,7,Color(0),false);
                 if(k%4==0){s.view.Tube(p-Y*.81f,p,.038f,9,Color(Steel,3));s.wall.Tube(p-Y*.81f,p,.035f,7,Color(0));}
                 V e=Ring(outerA+4.87f,outerB+4.87f,a,.569f),f=Ring(outerA+4.87f,outerB+4.87f,b,.569f);
-                s.view.Quad(e,f,f-Y*.54f,e-Y*.54f,Color(0xa9aaa1,7));s.wall.Quad(e,e-Y*.54f,f-Y*.54f,f,Color(0));
+                V edgeTop=SeamsEnabled?e-Y*.185f:e,edgeEnd=SeamsEnabled?f-Y*.185f:f;
+                s.view.Quad(edgeTop,edgeEnd,f-Y*.54f,e-Y*.54f,Color(0xa9aaa1,7));s.wall.Quad(edgeTop,e-Y*.54f,f-Y*.54f,edgeEnd,Color(0));
             }
             // Inner/outer steel rails retain the two actual open gate lanes.
 
@@ -532,6 +535,13 @@ internal sealed class HanshinArchitecture:MonoBehaviour {
             V p=Ring(outerA+5.1f,outerB+5.1f,a,6.15f),q=Ring(outerA+5.1f,outerB+5.1f,b,6.15f);
             V t=Ring(outerA+.95f,outerB+.95f,a,7.18f),u=Ring(outerA+.95f,outerB+.95f,b,7.18f);
             s.view.Quad(p,q,u,t,Color(0xc7ceca,3),Y);
+            if(SeamsEnabled){
+                V skinDrop=Y*.095f;s.view.Quad(p-skinDrop,t-skinDrop,u-skinDrop,q-skinDrop,Color(0xa0aba5,3),-Y);
+                s.view.Quad(p,q,q-skinDrop,p-skinDrop,Color(0x85938d,3));
+                s.view.Quad(t,u,u-skinDrop,t-skinDrop,Color(0x85938d,3));
+                s.view.Quad(p,t,t-skinDrop,p-skinDrop,Color(0x85938d,3));
+                s.view.Quad(q,u,u-skinDrop,q-skinDrop,Color(0x85938d,3));
+            }
             s.view.Beam(p,q,.20f,.18f,Color(0x879797,3));s.view.Beam(t,u,.20f,.18f,Color(0xa0aead,3));
             s.view.Beam(p,t,.15f,.17f,Color(0x999f9e,3));s.view.Beam(p,u,.085f,.10f,Color(0x889997,3));
             V drop=t-Y*.48f;s.view.Beam(drop,u-Y*.48f,.10f,.12f,Color(0xb4bfb8,3));
@@ -560,5 +570,5 @@ internal sealed class HanshinArchitecture:MonoBehaviour {
         foreach(var r in near)if(r)r.enabled=r.bounds.SqrDistance(eye)<245f*245f;
     }
     void LateUpdate(){var cam=Camera.main;if(cam)UpdateDetail(cam.transform.position);}
-    void OnDestroy(){foreach(var o in owned)if(o)Destroy(o);WalkMeshes.Clear();}
+    void OnDestroy(){RestoreNativeStairMesh();foreach(var o in owned)if(o)Destroy(o);WalkMeshes.Clear();}
 }

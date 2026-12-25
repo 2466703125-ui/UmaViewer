@@ -13,6 +13,7 @@ internal sealed class HanshinDetail : MonoBehaviour {
  readonly List<Renderer> billboards=new List<Renderer>(); readonly List<Renderer> groups=new List<Renderer>();
  readonly List<(Renderer mesh,List<Renderer> sources)> treeCells=new List<(Renderer,List<Renderer>)>();
  internal HanshinArchitecture Architecture {get;private set;}
+ internal HanshinNature Nature {get;private set;}
  Material metal; public int Spans,Tiers,Flags,Trees,Ground,Boards,Tris; public V RailFocus,StandFocus,BoardFocus,TreeFocus; public int Weather; public float DetailDistance=260; public readonly List<(V a,V b)> WalkRailTops=new List<(V,V)>();
  const int Ivory=0xf3f2df,Slate=0x3b5157,Steel=0xaabbb7,Green=0x26684f;
  T Own<T>(T item) where T:UnityEngine.Object {owned.Add(item);return item;}
@@ -49,7 +50,7 @@ internal sealed class HanshinDetail : MonoBehaviour {
  var p=transform.InverseTransformPoint(f.transform.position);var key=new Vector2Int(Mathf.FloorToInt(p.x/72),Mathf.FloorToInt(p.z/72));if(!cells.TryGetValue(key,out var list))cells[key]=list=new List<(V,float,float,Renderer)>();list.Add((p,h,b,r));}}
  foreach(var s in cells.Values){var sprites=new List<Renderer>();foreach(var tree in s){Tree(tree.p,tree.h,tree.width);sprites.Add(tree.r);billboards.Add(tree.r);Trees++;var view=tree.p+V.up*tree.h*.49f;if(Trees==1||V.Distance(view,BoardFocus)<V.Distance(TreeFocus,BoardFocus))TreeFocus=view;}treeCells.Add((Flush("Outer planting · volumetric crowns"),sprites));}
  foreach(var t in venue.GetComponentsInChildren<Transform>()){if(!t.name.StartsWith("pos_flag"))continue;var top=transform.InverseTransformPoint(t.position);Pennant(top,Flags++);}
- Flush("Infield · wind-folded pennants");Architecture=HanshinArchitecture.Make(this,venue);UpdateCells();Debug.Log($"[HanshinHD] Weather={w} railSpans={Spans} tierBays={Tiers} volumetricTrees={Trees} surfaceMeshes={Ground} screenFrames={Boards} flagSockets={Flags} triangles={Tris} batches={groups.Count}");}
+ Flush("Infield · wind-folded pennants");Architecture=HanshinArchitecture.Make(this,venue);if(!Environment.GetCommandLineArgs().Contains("-hanshin-seams-baseline"))Nature=HanshinNature.Make(this,venue);UpdateCells();Debug.Log($"[HanshinHD] Weather={w} railSpans={Spans} tierBays={Tiers} volumetricTrees={Trees} surfaceMeshes={Ground} screenFrames={Boards} flagSockets={Flags} triangles={Tris} batches={groups.Count}");}
  void Rail(Mesh m,Matrix4x4 matrix,string label){var v=m.vertices;var uv=m.uv;var t=m.triangles;if(uv.Length!=v.Length)return;
  for(int i=0;i<t.Length;i+=3){int a=t[i],b=t[i+1],c=t[i+2];if(uv[a].y<uv[b].y)(a,b)=(b,a);if(uv[a].y<uv[c].y)(a,c)=(c,a);if(uv[b].y<uv[c].y)(b,c)=(c,b);
  float u=uv[a].y;if(Mathf.Abs(u-uv[b].y)>.0009f||Mathf.Abs((u-uv[c].y)-.007f)>.0016f||(Mathf.Abs(u-.187f)>.0012f&&Mathf.Abs(u-.156f)>.0012f))continue;

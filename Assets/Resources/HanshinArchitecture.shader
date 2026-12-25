@@ -54,7 +54,7 @@ Shader "Course/HanshinArchitecture" {
     float2 q=uv*float2(4.0,6.0);q.x+=floor(q.y)*.5;
     float grout=groutLine(q,.04)*(1-smoothstep(.13,.55,pixel));
     float tint=hash(floor(q));c*=1-.18*grout+.13*(tint-.5);
-   }
+   }else if(kind==9){c*=.93+.07*hash(floor(uv*17));c+=float3(.15,.14,.10)*_SapporoTime.z;diffuse=1;}
    float haze=smoothstep(180,1000,distance(_WorldSpaceCameraPos,i.w))*.15;
    return float4(lerp(c*diffuse,float3(.58,.66,.70),haze),1);
   }
