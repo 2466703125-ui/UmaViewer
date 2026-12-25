@@ -218,12 +218,12 @@ internal sealed class HanshinCourseDriver:MonoBehaviour {
  [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
  static void Boot(){
  var args=Environment.GetCommandLineArgs();
- string flag=args.FirstOrDefault(x=>x=="-hanshin-native-check"||x=="-hanshin-merged-check"||x=="-hanshin-studio-check"||x=="-hanshin-dxr-check"||x=="-hanshin-run-check"||x=="-hanshin-run-live-check"||x=="-hanshin-refine-survey"||x=="-hanshin-architecture-audit"||x=="-hanshin-seams-check");
+ string flag=args.FirstOrDefault(x=>x=="-hanshin-native-check"||x=="-hanshin-merged-check"||x=="-hanshin-studio-check"||x=="-hanshin-dxr-check"||x=="-hanshin-run-check"||x=="-hanshin-run-live-check"||x=="-hanshin-refine-survey"||x=="-hanshin-architecture-audit"||x=="-hanshin-seams-check"||x=="-hanshin-shadow-check"||x=="-hanshin-perf-check");
  if(flag==null)return;
  Debug.unityLogger.logEnabled=true;
  var go=new GameObject("Hanshin • proof (not a selector)");DontDestroyOnLoad(go);go.AddComponent<HanshinCourseDriver>().check=flag;}
- void Update(){if(started)return;try{if(!scene)scene=FindObjectOfType<CourseScene>();if(!scene||!scene.HanshinProofReady(check=="-hanshin-native-check"||check=="-hanshin-merged-check"||check=="-hanshin-run-check"||check=="-hanshin-run-live-check"))return;
+ void Update(){if(started)return;try{if(!scene)scene=FindObjectOfType<CourseScene>();if(!scene||!scene.HanshinProofReady(check=="-hanshin-native-check"||check=="-hanshin-merged-check"||check=="-hanshin-run-check"||check=="-hanshin-run-live-check"||check=="-hanshin-shadow-check"||check=="-hanshin-perf-check"))return;
  started=true;
- StartCoroutine(check=="-hanshin-seams-check"?scene.HanshinSeamChecks():check=="-hanshin-architecture-audit"?scene.HanshinArchitectureAudit():check=="-hanshin-refine-survey"?scene.HanshinRefinementSurvey():check=="-hanshin-run-live-check"?scene.HanshinRunLiveChecks():check=="-hanshin-run-check"?scene.HanshinRunChecks():check=="-hanshin-native-check"||check=="-hanshin-merged-check"?scene.HanshinNativeSelectorChecks():check=="-hanshin-dxr-check"?scene.HanshinDXRChecks():scene.HanshinStudioChecks());}
+ StartCoroutine(check=="-hanshin-shadow-check"?scene.HanshinShadowChecks():check=="-hanshin-perf-check"?scene.HanshinPerformanceChecks():check=="-hanshin-seams-check"?scene.HanshinSeamChecks():check=="-hanshin-architecture-audit"?scene.HanshinArchitectureAudit():check=="-hanshin-refine-survey"?scene.HanshinRefinementSurvey():check=="-hanshin-run-live-check"?scene.HanshinRunLiveChecks():check=="-hanshin-run-check"?scene.HanshinRunChecks():check=="-hanshin-native-check"||check=="-hanshin-merged-check"?scene.HanshinNativeSelectorChecks():check=="-hanshin-dxr-check"?scene.HanshinDXRChecks():scene.HanshinStudioChecks());}
  catch(Exception ex){Debug.LogException(ex);Application.Quit(4);}}
 }

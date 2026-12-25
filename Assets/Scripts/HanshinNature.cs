@@ -15,16 +15,17 @@ internal sealed class HanshinNature:MonoBehaviour {
     struct Triangle {
         internal V a,b,c,n;
         internal Vector2 ta,tb,tc;
-        internal float area,den;
+        internal float area,den,minx,maxx,minz,maxz;
         internal int seed;
         internal Triangle(V a,V b,V c,int seed){
             this.a=a;this.b=b;this.c=c;this.seed=seed;ta=tb=tc=Vector2.zero;
             var cross=V.Cross(b-a,c-a);area=cross.magnitude*.5f;n=cross.normalized;
             den=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(a.z-c.z);
+            minx=Mathf.Min(a.x,Mathf.Min(b.x,c.x));maxx=Mathf.Max(a.x,Mathf.Max(b.x,c.x));minz=Mathf.Min(a.z,Mathf.Min(b.z,c.z));maxz=Mathf.Max(a.z,Mathf.Max(b.z,c.z));
         }
         internal bool Height(float x,float z,out float y){
             y=0;
-            if(Mathf.Abs(den)<1e-7f)return false;
+            if(x<minx-.0001f||x>maxx+.0001f||z<minz-.0001f||z>maxz+.0001f||Mathf.Abs(den)<1e-7f)return false;
             float u=((b.z-c.z)*(x-c.x)+(c.x-b.x)*(z-c.z))/den;
             float v=((c.z-a.z)*(x-c.x)+(a.x-c.x)*(z-c.z))/den;
             float w=1-u-v;
@@ -42,6 +43,7 @@ internal sealed class HanshinNature:MonoBehaviour {
         internal readonly List<Vector2> tags=new List<Vector2>(), nativeUV=new List<Vector2>();
         internal readonly List<Color32> colors=new List<Color32>();
         internal readonly List<int> ix=new List<int>();
+        internal void Clear(){p.Clear();normal.Clear();delta.Clear();tags.Clear();nativeUV.Clear();colors.Clear();ix.Clear();}
         internal void Point(V q,V n,Color32 c,V anchor,float sway,float kind,Vector2 atlas=default){
             p.Add(q);normal.Add(n);colors.Add(c);tags.Add(new Vector2(sway,kind));nativeUV.Add(atlas);delta.Add(q-anchor);
         }
@@ -134,26 +136,58 @@ internal sealed class HanshinNature:MonoBehaviour {
             }
         }
     }
-    sealed class Patch {internal readonly List<Triangle>[] t={new List<Triangle>(),new List<Triangle>(),new List<Triangle>(),new List<Triangle>()};}
-    sealed class Chunk {internal GameObject go;internal Mesh mesh;internal int triangles,vertices,tufts,blades,leaves;}
-    sealed class Plant {internal Renderer source;internal V center;internal float width,height;internal bool bush,forced;internal GameObject go;internal Mesh mesh;internal int triangles,vertices;}
+    sealed class Patch {
+        internal readonly List<Triangle>[] t={new List<Triangle>(),new List<Triangle>(),new List<Triangle>(),new List<Triangle>()};
+        internal float turfLo=10000,turfHi=-10000,leafLo=10000,leafHi=-10000;
+        internal void Add(HitKind kind,Triangle tri,float low,float high){
+            t[(int)kind].Add(tri);
+            if(kind==HitKind.Turf){turfLo=Mathf.Min(turfLo,low);turfHi=Mathf.Max(turfHi,high);}
+            if(kind==HitKind.Leaves){leafLo=Mathf.Min(leafLo,low);leafHi=Mathf.Max(leafHi,high);}
+        }
+    }
+    sealed class Chunk {internal GameObject go;internal Mesh mesh;internal int triangles,vertices,tufts,blades,leaves;internal bool active=true;internal int use; }
+    sealed class Plant {internal Renderer source;internal V center;internal float width,height;internal bool bush,forced,active;internal GameObject go;internal Mesh mesh;internal int triangles,vertices,use;}
     readonly Dictionary<Vector2Int,Patch> patches=new Dictionary<Vector2Int,Patch>();
     readonly Dictionary<Vector2Int,List<(V a,V b)>> rails=new Dictionary<Vector2Int,List<(V a,V b)>>();
     readonly Dictionary<Vector2Int,Chunk> chunks=new Dictionary<Vector2Int,Chunk>();
     readonly Dictionary<Vector2Int,Chunk> fineChunks=new Dictionary<Vector2Int,Chunk>();
     readonly List<Plant> plants=new List<Plant>();
     Material material;
-    bool pending; Camera lastCamera; V lastEye=new V(float.PositiveInfinity,0,0);
+    bool pending=true; Camera lastCamera; V lastEye=new V(float.PositiveInfinity,0,0),lastForward;
+    readonly Geometry scratchGeometry=new Geometry();
+    readonly Plane[] viewPlanes=new Plane[6];
+    readonly List<(Vector2Int key,float d)> wanted=new List<(Vector2Int,float)>(100),fineWanted=new List<(Vector2Int,float)>(100);
+    readonly List<(Plant plant,float d)> plantWanted=new List<(Plant,float)>(100);
+    readonly HashSet<Vector2Int> keep=new HashSet<Vector2Int>(),fineKeep=new HashSet<Vector2Int>();
+    readonly HashSet<Plant> plantKeep=new HashSet<Plant>();
+    readonly List<Vector2Int> removeKeys=new List<Vector2Int>(100);
+    int accessTick;
+    internal long CreatedChunks{get;private set;}
+    internal long ReusedChunks{get;private set;}
+    internal long RecycledChunks{get;private set;}
+    internal long CreatedPlants{get;private set;}
+    internal long ReusedPlants{get;private set;}
+    internal long RecycledPlants{get;private set;}
+    internal long UpdateTicks{get;private set;}
+    internal long PeakUpdateTicks{get;private set;}
+    internal long UpdateCalls{get;private set;}
+    internal long RescanCalls{get;private set;}
+    internal float UpdateCpuMs=>1000f*UpdateTicks/System.Diagnostics.Stopwatch.Frequency;
+    internal int CachedCells=>chunks.Count+fineChunks.Count-ActiveCells;
+    internal float CachedBufferMib=>(chunks.Values.Where(c=>!c.active).Sum(c=>Bytes(c))+fineChunks.Values.Where(c=>!c.active).Sum(c=>Bytes(c))+plants.Where(p=>p.go&&!p.active).Sum(p=>p.vertices*64L+p.triangles*12L))/1048576f;
+    static long Bytes(Chunk c)=>c.vertices*64L+c.triangles*12L;
+    Geometry Scratch(){scratchGeometry.Clear();return scratchGeometry;}
+
     internal int TurfTriangles{get;private set;}
     internal int OriginalLeafTriangles{get;private set;}
     internal int NativePlantCount=>plants.Count;
-    internal int ActiveCells=>chunks.Count+fineChunks.Count;
-    internal int FineCells=>fineChunks.Count;
-    internal int ActivePlants=>plants.Count(p=>p.go);
-    internal int ActiveTriangles=>chunks.Values.Sum(c=>c.triangles)+fineChunks.Values.Sum(c=>c.triangles)+plants.Sum(p=>p.go?p.triangles:0);
-    internal int ActiveVertices=>chunks.Values.Sum(c=>c.vertices)+fineChunks.Values.Sum(c=>c.vertices)+plants.Sum(p=>p.go?p.vertices:0);
-    internal int ActiveGrassBlades=>chunks.Values.Sum(c=>c.blades)+fineChunks.Values.Sum(c=>c.blades);
-    internal int ActiveLeafCards=>chunks.Values.Sum(c=>c.leaves)+fineChunks.Values.Sum(c=>c.leaves);
+    internal int ActiveCells=>chunks.Values.Count(c=>c.active)+fineChunks.Values.Count(c=>c.active);
+    internal int FineCells=>fineChunks.Values.Count(c=>c.active);
+    internal int ActivePlants=>plants.Count(p=>p.active&&p.go);
+    internal int ActiveTriangles=>chunks.Values.Sum(c=>c.active?c.triangles:0)+fineChunks.Values.Sum(c=>c.active?c.triangles:0)+plants.Sum(p=>p.active&&p.go?p.triangles:0);
+    internal int ActiveVertices=>chunks.Values.Sum(c=>c.active?c.vertices:0)+fineChunks.Values.Sum(c=>c.active?c.vertices:0)+plants.Sum(p=>p.active&&p.go?p.vertices:0);
+    internal int ActiveGrassBlades=>chunks.Values.Sum(c=>c.active?c.blades:0)+fineChunks.Values.Sum(c=>c.active?c.blades:0);
+    internal int ActiveLeafCards=>chunks.Values.Sum(c=>c.active?c.leaves:0)+fineChunks.Values.Sum(c=>c.active?c.leaves:0);
     internal float BufferMib=>(ActiveVertices*64f+ActiveTriangles*3*4)/1048576f; // upper estimate of mesh streams
     static float Range(System.Random r,float a,float b)=>a+(b-a)*(float)r.NextDouble();
     static Color32 Shade(Color32 c,float s)=>new Color32((byte)Mathf.Clamp(c.r*s,0,255),(byte)Mathf.Clamp(c.g*s,0,255),(byte)Mathf.Clamp(c.b*s,0,255),255);
@@ -221,7 +255,7 @@ internal sealed class HanshinNature:MonoBehaviour {
                 if((long)(end.x-k.x+1)*(end.y-k.y+1)>6400)continue;
                 for(int x=k.x;x<=end.x;x++)for(int z=k.y;z<=end.y;z++){
                     var key=new Vector2Int(x,z);if(!patches.TryGetValue(key,out var patch))patches[key]=patch=new Patch();
-                    patch.t[(int)kind].Add(t);
+                    patch.Add(kind,t,low.y,high.y);
                 }
                 accepted++;
                 if(kind==HitKind.Turf)TurfTriangles++;
@@ -278,7 +312,7 @@ internal sealed class HanshinNature:MonoBehaviour {
     }
     void MakeChunk(Vector2Int k){
         if(chunks.ContainsKey(k)||!patches.TryGetValue(k,out var patch))return;
-        var batch=new Geometry();int tufts=0,blades=0,leafCards=0;
+        var batch=Scratch();int tufts=0,blades=0,leafCards=0;
         var ran=new System.Random(Seed(k.x,k.y,10009));
         if(patch.t[(int)HitKind.Turf].Count>0){
             float pitch=Cell/Grid;
@@ -347,8 +381,8 @@ internal sealed class HanshinNature:MonoBehaviour {
     }
     static Vector2Int FineKey(V p)=>new Vector2Int(Mathf.FloorToInt(p.x/FineCell),Mathf.FloorToInt(p.z/FineCell));
     struct LeafPoint {internal V p;internal Vector2 uv;internal LeafPoint(V p,Vector2 uv){this.p=p;this.uv=uv;}}
-    static void Clip(List<LeafPoint> poly,int axis,float edge,bool greater){
-        if(poly.Count==0)return;var output=new List<LeafPoint>(poly.Count+2);
+    static void Clip(List<LeafPoint> poly,List<LeafPoint> output,int axis,float edge,bool greater){
+        if(poly.Count==0)return;output.Clear();
         var prior=poly[poly.Count-1];float prev=axis==0?prior.p.x:prior.p.z;
         bool inside=greater?prev>=edge:prev<=edge;
         foreach(var point in poly){
@@ -362,7 +396,7 @@ internal sealed class HanshinNature:MonoBehaviour {
         if(fineChunks.ContainsKey(k))return;
         float x0=k.x*FineCell,z0=k.y*FineCell; V center=new V(x0+FineCell*.5f,0,z0+FineCell*.5f);
         if(!patches.TryGetValue(Key(center),out var patch)){fineChunks[k]=new Chunk();return;}
-        var batch=new Geometry();int tufts=0,blades=0,leaves=0;
+        var batch=Scratch();int tufts=0,blades=0,leaves=0;
         var r=new System.Random(Seed(k.x,k.y,72831));
         if(patch.t[0].Count>0){
             float pitch=FineCell/FineGrid,phase=Range(r,0,6.283f);
@@ -396,9 +430,11 @@ internal sealed class HanshinNature:MonoBehaviour {
         // Extra close hedge foliage: clip the actual 3D native triangle by
         // the fine tile's x/z bounds. This is cheap even for long hedge
         // strips and exact for vertical walls; no duplicate area sampling.
+        var poly=new List<LeafPoint>(9);var clipScratch=new List<LeafPoint>(9);
         foreach(var t in patch.t[3]){
-            var poly=new List<LeafPoint>{new LeafPoint(t.a,t.ta),new LeafPoint(t.b,t.tb),new LeafPoint(t.c,t.tc)};
-            Clip(poly,0,x0,true);Clip(poly,0,x0+FineCell,false);Clip(poly,1,z0,true);Clip(poly,1,z0+FineCell,false);
+            if(t.maxx<x0||t.minx>x0+FineCell||t.maxz<z0||t.minz>z0+FineCell)continue;
+            poly.Clear();poly.Add(new LeafPoint(t.a,t.ta));poly.Add(new LeafPoint(t.b,t.tb));poly.Add(new LeafPoint(t.c,t.tc));
+            Clip(poly,clipScratch,0,x0,true);Clip(poly,clipScratch,0,x0+FineCell,false);Clip(poly,clipScratch,1,z0,true);Clip(poly,clipScratch,1,z0+FineCell,false);
             if(poly.Count<3)continue;
             var rr=new System.Random(Seed(k.x,k.y,t.seed));
             for(int j=1;j+1<poly.Count;j++){
@@ -422,31 +458,89 @@ internal sealed class HanshinNature:MonoBehaviour {
         var go=Part($"Hanshin fine nature {k.x},{k.y}",batch,out var mesh);
         fineChunks[k]=new Chunk{go=go,mesh=mesh,triangles=batch.ix.Count/3,vertices=batch.p.Count,tufts=tufts,leaves=leaves,blades=blades};
     }
-    void UpdateFine(V eye,bool warp){
-        var want=new List<(Vector2Int key,float d)>();
-        if(eye.y<8&&eye.y>-7){
-            var p=FineKey(eye);int range=Mathf.CeilToInt(FineRadius/FineCell)+1;
-            for(int x=p.x-range;x<=p.x+range;x++)for(int z=p.y-range;z<=p.y+range;z++){
-                var k=new Vector2Int(x,z); V c=new V((x+.5f)*FineCell,eye.y,(z+.5f)*FineCell);
-                if(!patches.TryGetValue(Key(c),out var patch)||patch.t[0].Count==0&&patch.t[3].Count==0)continue;
-                float dx=Mathf.Max(0,Mathf.Abs(c.x-eye.x)-FineCell*.5f),dz=Mathf.Max(0,Mathf.Abs(c.z-eye.z)-FineCell*.5f),d=dx*dx+dz*dz;
-                if(d<FineRadius*FineRadius)want.Add((k,d));
-            }
+    // Distance and visibility refer to the actual native vegetation
+    // vertices, not a 2-D camera-centred disk below a corridor/roof. Keep
+    // near density and cut/fade radii; reject elevated, hidden work before
+    // allocating meshes. Expand the view by a margin for orbiting cameras.
+    float DistanceIfRelevant(Patch patch,Vector2Int key,float cell,V eye,float max,bool fine,Camera camera){
+        V c=new V((key.x+.5f)*cell,eye.y,(key.y+.5f)*cell);
+        float dx=Mathf.Max(0,Mathf.Abs(eye.x-c.x)-cell*.5f),dz=Mathf.Max(0,Mathf.Abs(eye.z-c.z)-cell*.5f);
+        float hd=dx*dx+dz*dz,best=float.PositiveInfinity;
+        void RangeTest(float lo,float hi,bool turf){
+            if(lo>hi)return;
+            float dy=Mathf.Max(0,Mathf.Max(lo-eye.y,eye.y-hi-.14f));
+            float vv=hd+dy*dy;
+            // On upper storeys the individual turf blades are subpixel and
+            // most are occluded by the floor. The authored ground remains.
+            if(turf&&dy>(fine?5.2f:12f))return;
+            if(vv>max*max||vv>=best)return;
+            V local=new V(c.x,(lo+hi)*.5f,c.z);
+            V world=transform.TransformPoint(local);
+            var size=new V(cell+.45f,Mathf.Max(.35f,hi-lo+.45f),cell+.45f);
+            var mat=transform.localToWorldMatrix;
+            V ext=new V(Mathf.Abs(mat.m00)*size.x+Mathf.Abs(mat.m01)*size.y+Mathf.Abs(mat.m02)*size.z,
+                        Mathf.Abs(mat.m10)*size.x+Mathf.Abs(mat.m11)*size.y+Mathf.Abs(mat.m12)*size.z,
+                        Mathf.Abs(mat.m20)*size.x+Mathf.Abs(mat.m21)*size.y+Mathf.Abs(mat.m22)*size.z);
+            var box=new Bounds(world,ext);box.Expand(fine?2.4f:5.0f);
+            // Very near geometry is retained regardless of look direction;
+            // the view can turn without a hole, and Unity culls the box.
+            if(vv>(fine?2.5f*2.5f:5f*5f)&&!GeometryUtility.TestPlanesAABB(viewPlanes,box))return;
+            best=vv;
         }
-        want.Sort((a,b)=>a.d.CompareTo(b.d));
-        if(want.Count>MaxFine)want.RemoveRange(MaxFine,want.Count-MaxFine);
-        var keep=new HashSet<Vector2Int>(want.Select(a=>a.key));
-        foreach(var k in fineChunks.Keys.Where(k=>!keep.Contains(k)).ToArray())RemoveFine(k);
-        int budget=warp?MaxFine:4;
-        foreach(var w in want)if(!fineChunks.ContainsKey(w.key)){if(budget-->0)MakeFineChunk(w.key);else pending=true;}
+        RangeTest(patch.turfLo,patch.turfHi,true);RangeTest(patch.leafLo,patch.leafHi,false);return best;
     }
-    void RemoveFine(Vector2Int k){
-        if(!fineChunks.TryGetValue(k,out var c))return;
-        if(c.go){c.go.SetActive(false);Destroy(c.go);}if(c.mesh)Destroy(c.mesh);fineChunks.Remove(k);
+    void ScanChunks(V eye,Camera camera,bool fine){
+        float cell=fine?FineCell:Cell,radius=fine?FineRadius:GrassRadius;
+        int limit=fine?MaxFine:MaxCells;
+        var list=fine?fineWanted:wanted;var picks=fine?fineKeep:keep;var cache=fine?fineChunks:chunks;
+        list.Clear();picks.Clear();
+        var p=fine?FineKey(eye):Key(eye);int range=Mathf.CeilToInt(radius/cell)+1;
+        for(int x=p.x-range;x<=p.x+range;x++)for(int z=p.y-range;z<=p.y+range;z++){
+            var k=new Vector2Int(x,z);V c=new V((x+.5f)*cell,0,(z+.5f)*cell);
+            if(!patches.TryGetValue(fine?Key(c):k,out var patch)||patch.t[0].Count==0&&patch.t[3].Count==0)continue;
+            float d=DistanceIfRelevant(patch,k,cell,eye,radius,fine,camera);
+            if(float.IsInfinity(d))continue;
+            // Small preference for already-active cells, not endless
+            // threshold churn as the 44th/40th candidate changes order.
+            if(cache.TryGetValue(k,out var a)&&a.active)d=Mathf.Max(0,d-(fine?1.5f:6f));
+            list.Add((k,d));
+        }
+        list.Sort((a,b)=>a.d.CompareTo(b.d));
+        if(list.Count>limit)list.RemoveRange(limit,list.Count-limit);
+        foreach(var w in list)picks.Add(w.key);
+        foreach(var e in cache){var c=e.Value;if(c.active&&!picks.Contains(e.Key)){c.active=false;if(c.go)c.go.SetActive(false);}}
+        foreach(var e in list)if(cache.TryGetValue(e.key,out var c)){if(!c.active){c.active=true;if(c.go)c.go.SetActive(true);ReusedChunks++;}c.use=++accessTick;}
+    }
+    void TrimCache(Dictionary<Vector2Int,Chunk> cache,int maxInactive,long maxBytes){
+        long bytes=0;int count=0;
+        foreach(var kv in cache)if(!kv.Value.active){count++;bytes+=Bytes(kv.Value);}
+        while(count>maxInactive||bytes>maxBytes){
+            Vector2Int oldest=default;int age=int.MaxValue;Chunk remove=null;
+            foreach(var kv in cache)if(!kv.Value.active&&kv.Value.use<age){age=kv.Value.use;oldest=kv.Key;remove=kv.Value;}
+            if(remove==null)break;
+            bytes-=Bytes(remove);count--;RemoveCell(cache,oldest);
+        }
+    }
+    void RemoveCell(Dictionary<Vector2Int,Chunk> cache,Vector2Int k){
+        if(!cache.TryGetValue(k,out var c))return;
+        if(c.go){c.go.SetActive(false);Destroy(c.go);}if(c.mesh)Destroy(c.mesh);
+        cache.Remove(k);RecycledChunks++;
+    }
+    void RemoveFine(Vector2Int k)=>RemoveCell(fineChunks,k);
+    bool FillChunks(bool fine,int budget,long deadline){
+        var list=fine?fineWanted:wanted;var cache=fine?fineChunks:chunks;
+        foreach(var w in list){
+            if(cache.ContainsKey(w.key))continue;
+            if(budget--<=0||System.Diagnostics.Stopwatch.GetTimestamp()>deadline)return true;
+            if(fine)MakeFineChunk(w.key);else MakeChunk(w.key);
+            if(cache.TryGetValue(w.key,out var c)){c.use=++accessTick;CreatedChunks++;}
+        }
+        return false;
     }
     void MakePlant(Plant p){
         if(!p.source||!p.source.enabled||p.source.forceRenderingOff)return;
-        var b=new Geometry();int seed=Seed(Mathf.RoundToInt(p.center.x*10),Mathf.RoundToInt(p.center.z*10),342);
+        if(p.go){p.forced=p.source.forceRenderingOff;p.source.forceRenderingOff=true;p.go.SetActive(true);p.active=true;p.use=++accessTick;ReusedPlants++;return;}
+        var b=Scratch();int seed=Seed(Mathf.RoundToInt(p.center.x*10),Mathf.RoundToInt(p.center.z*10),342);
         var r=new System.Random(seed);float w=p.width,h=p.height;V baseP=p.center-V.up*(h*.5f);
         Color32 bark=ColorOf(0x645240);
         if(p.bush){
@@ -478,55 +572,89 @@ internal sealed class HanshinNature:MonoBehaviour {
         }
         p.go=Part("Hanshin near volumetric "+p.source.name,b,out p.mesh);
         p.triangles=b.ix.Count/3;p.vertices=b.p.Count;
-        p.forced=p.source.forceRenderingOff;p.source.forceRenderingOff=true;
+        p.forced=p.source.forceRenderingOff;p.source.forceRenderingOff=true;p.active=true;p.use=++accessTick;CreatedPlants++;
+    }
+    void DeactivatePlant(Plant p){
+        if(!p.active)return;
+        if(p.source)p.source.forceRenderingOff=p.forced;
+        if(p.go)p.go.SetActive(false);p.active=false;
     }
     void RemovePlant(Plant p){
-        if(!p.go)return;
-        if(p.source)p.source.forceRenderingOff=p.forced;
-        p.go.SetActive(false);Destroy(p.go);Destroy(p.mesh);p.go=null;p.mesh=null;p.vertices=p.triangles=0;
+        DeactivatePlant(p);if(!p.go)return;
+        Destroy(p.go);Destroy(p.mesh);p.go=null;p.mesh=null;p.vertices=p.triangles=0;RecycledPlants++;
     }
-    void RemoveChunk(Vector2Int k){
-        if(!chunks.TryGetValue(k,out var c))return;
-        if(c.go){c.go.SetActive(false);Destroy(c.go);}if(c.mesh)Destroy(c.mesh);chunks.Remove(k);
-    }
-    // Called by HanshinClimate.ApplyFrame before the camera renders, so a
-    // verification camera placed at a new position also gets genuine geometry.
-    internal void UpdateForCamera(Camera camera){
-        if(!isActiveAndEnabled||!material||!camera)return;
-        V eye=transform.InverseTransformPoint(camera.transform.position);
-        bool warp=lastCamera!=camera||float.IsInfinity(lastEye.x)||(lastEye-eye).sqrMagnitude>15*15;
-        if(!pending&&!warp&&(lastEye-eye).sqrMagnitude<.85f*.85f)return;
-        lastCamera=camera;lastEye=eye;pending=false;UpdateFine(eye,warp);
-        float altitude=eye.y; // disable expensive grass from overview views
-        var wanted=new List<(Vector2Int key,float d)>();
-        if(altitude<29&&altitude> -8){
-            var p=Key(eye);int radius=Mathf.CeilToInt(GrassRadius/Cell)+1;
-            for(int x=p.x-radius;x<=p.x+radius;x++)for(int z=p.y-radius;z<=p.y+radius;z++){
-                var k=new Vector2Int(x,z);
-                if(!patches.TryGetValue(k,out var patch)||patch.t[0].Count==0&&patch.t[3].Count==0)continue;
-                float d=CellDistance(k,eye);
-                if(d<=GrassRadius*GrassRadius)wanted.Add((k,d));
-            }
+    void TrimPlants(){
+        int inactive=0;long bytes=0;foreach(var p in plants)if(p.go&&!p.active){inactive++;bytes+=p.vertices*64L+p.triangles*12L;}
+        while(inactive>10||bytes>12L*1048576){
+            Plant old=null;foreach(var p in plants)if(p.go&&!p.active&&(old==null||p.use<old.use))old=p;
+            if(old==null)break;inactive--;bytes-=old.vertices*64L+old.triangles*12L;RemovePlant(old);
         }
-        wanted.Sort((a,b)=>a.d.CompareTo(b.d));
-        if(wanted.Count>MaxCells)wanted.RemoveRange(MaxCells,wanted.Count-MaxCells);
-        var keep=new HashSet<Vector2Int>(wanted.Select(w=>w.key));
-        foreach(var k in chunks.Keys.Where(k=>!keep.Contains(k)).ToArray())RemoveChunk(k);
-        int budget=warp?MaxCells:3;
-        foreach(var w in wanted)if(!chunks.ContainsKey(w.key)){if(budget-->0)MakeChunk(w.key);else pending=true;}
-        var visible=plants.Where(p=>p.source&&p.source.gameObject.activeInHierarchy&&(p.go||p.source.enabled&&!p.source.forceRenderingOff)&&PlantDistance(p,eye)<PlantRadius*PlantRadius)
-            .OrderBy(p=>PlantDistance(p,eye)).Take(MaxPlants).ToArray();
-        var visibleSet=new HashSet<Plant>(visible);
-        foreach(var p in plants)if(p.go&&!visibleSet.Contains(p))RemovePlant(p);
-        budget=warp?MaxPlants:3;
-        foreach(var p in visible)if(!p.go){if(budget-->0)MakePlant(p);else pending=true;}
-        if(warp)Debug.Log($"[HanshinNature] camera cell={Key(eye)} chunks={ActiveCells} fine={FineCells} grassBlades={ActiveGrassBlades} foldedLeaves={ActiveLeafCards} nearPlants={ActivePlants}, tris={ActiveTriangles}, buffers<={BufferMib:F1} MiB");
+    }
+    void RemoveChunk(Vector2Int k)=>RemoveCell(chunks,k);
+    void ScanPlants(V eye){
+        plantWanted.Clear();plantKeep.Clear();
+        foreach(var p in plants){
+            if(!p.source||!p.source.gameObject.activeInHierarchy||(!p.active&&(!p.source.enabled||p.source.forceRenderingOff)))continue;
+            float d=PlantDistance(p,eye);if(d>=PlantRadius*PlantRadius)continue;
+            var box=p.source.bounds;box.Expand(5);
+            if(d>49&&!GeometryUtility.TestPlanesAABB(viewPlanes,box))continue;
+            if(p.active)d=Mathf.Max(0,d-12);
+            plantWanted.Add((p,d));
+        }
+        plantWanted.Sort((a,b)=>a.d.CompareTo(b.d));
+        if(plantWanted.Count>MaxPlants)plantWanted.RemoveRange(MaxPlants,plantWanted.Count-MaxPlants);
+        foreach(var w in plantWanted)plantKeep.Add(w.plant);
+        foreach(var p in plants)if(p.active&&!plantKeep.Contains(p))DeactivatePlant(p);
+        foreach(var w in plantWanted){var p=w.plant;if(p.active)p.use=++accessTick;else if(p.go)MakePlant(p);}
+    }
+    bool FillPlants(int budget,long deadline){
+        bool more=false;
+        foreach(var w in plantWanted){
+            var p=w.plant;if(p.active||!p.source||!p.source.enabled||p.source.forceRenderingOff)continue;
+            if(budget--<=0||System.Diagnostics.Stopwatch.GetTimestamp()>deadline){more=true;break;}
+            MakePlant(p);
+        }
+        return more;
+    }
+    // Interactive path is time-sliced even for a deliberate camera warp.
+    // QA/photo capture can request immediate=true once after repositioning
+    // to populate exact visual LOD before a single synchronous Render().
+    internal void UpdateForCamera(Camera camera,bool immediate=false){
+        if(!isActiveAndEnabled||!material||!camera)return;
+        long start=System.Diagnostics.Stopwatch.GetTimestamp();
+        V eye=transform.InverseTransformPoint(camera.transform.position);
+        V forward=camera.transform.forward;
+        bool warp=lastCamera!=camera||float.IsInfinity(lastEye.x)||(lastEye-eye).sqrMagnitude>15*15;
+        bool rescan=warp||(lastEye-eye).sqrMagnitude>1.15f*1.15f||V.Dot(lastForward,forward)<.977f||immediate;
+        if(!pending&&!rescan)return;
+        UpdateCalls++;
+        try{
+            if(rescan){
+                lastCamera=camera;lastEye=eye;lastForward=forward;RescanCalls++;
+                GeometryUtility.CalculateFrustumPlanes(camera,viewPlanes);
+                ScanChunks(eye,camera,true);ScanChunks(eye,camera,false);ScanPlants(eye);
+                TrimCache(fineChunks,14,20L*1048576);TrimCache(chunks,18,28L*1048576);TrimPlants();
+            }
+            long deadline=immediate?long.MaxValue:start+System.Diagnostics.Stopwatch.Frequency*3/1000;
+            // Alternate coarse and fine priority so the fine carpet cannot
+            // starve the 8m medium layer; mesh upload itself can overrun a
+            // time slice but subsequent creation is deferred automatically.
+            bool a,b,c;
+            if((UpdateCalls&1)==0){a=FillChunks(false,immediate?MaxCells:2,deadline);b=FillChunks(true,immediate?MaxFine:3,deadline);}
+            else{b=FillChunks(true,immediate?MaxFine:3,deadline);a=FillChunks(false,immediate?MaxCells:2,deadline);}
+            c=FillPlants(immediate?MaxPlants:1,deadline);
+            pending=a||b||c;
+            if(warp&&immediate)Debug.Log($"[HanshinNature] camera cell={Key(eye)} chunks={ActiveCells} fine={FineCells} grassBlades={ActiveGrassBlades} foldedLeaves={ActiveLeafCards} nearPlants={ActivePlants}, tris={ActiveTriangles}, buffers<={BufferMib:F1} MiB");
+        }finally{
+            long took=System.Diagnostics.Stopwatch.GetTimestamp()-start;UpdateTicks+=took;PeakUpdateTicks=Math.Max(PeakUpdateTicks,took);
+        }
     }
     void OnDisable(){
         foreach(var p in plants)RemovePlant(p);
         foreach(var k in chunks.Keys.ToArray())RemoveChunk(k);
         foreach(var k in fineChunks.Keys.ToArray())RemoveFine(k);
-        lastCamera=null;lastEye=new V(float.PositiveInfinity,0,0);
+        wanted.Clear();fineWanted.Clear();plantWanted.Clear();keep.Clear();fineKeep.Clear();plantKeep.Clear();
+        lastCamera=null;lastEye=new V(float.PositiveInfinity,0,0);pending=true;
     }
     void OnDestroy(){OnDisable();if(material)Destroy(material);}
 }

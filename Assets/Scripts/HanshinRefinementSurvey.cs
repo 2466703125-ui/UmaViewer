@@ -57,7 +57,7 @@ public sealed partial class CourseScene {
         foreach(var c in FindObjectsOfType<Canvas>(true))c.enabled=false;
         var canv=FindObjectsOfType<Canvas>(true);
         var frames=new CheckFrames(cam,true);
-        void Shot(string label){Place();hanshinClimate.SyncCamera();frames.Draw();var t=frames.Capture();File.WriteAllBytes(Path.Combine(folder,prefix+label+".png"),t.EncodeToPNG());Destroy(t);}
+        void Shot(string label){Place();hanshinClimate.SyncCamera();hanshin.Nature?.UpdateForCamera(cam,true);frames.Draw();var t=frames.Capture();File.WriteAllBytes(Path.Combine(folder,prefix+label+".png"),t.EncodeToPNG());Destroy(t);}
         void Perf(string label){
             // Synchronous actual 1440x810 camera render + readback. Not player FPS.
             for(int k=0;k<4;k++){frames.Draw();var t=frames.Capture();Destroy(t);}

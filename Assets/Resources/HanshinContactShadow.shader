@@ -1,6 +1,13 @@
 Shader "Course/HanshinContactShadow" {
+Properties {
+ [HideInInspector] _ReceiverDepth("Depth test",Float)=4
+ [HideInInspector] _ReceiverOffset("Depth bias",Float)=-1
+}
 SubShader{Tags{"Queue"="Transparent" "RenderType"="Transparent"} Pass{
- Cull Off ZWrite Off ZTest Equal Blend DstColor Zero
+ // The stock ground and this receiver use different vertex programs. Exact
+ // depth equality flips for the whole triangle with camera motion/MSAA.
+ // One conservative raster depth unit rejects foreground feet and rails.
+ Cull Off ZWrite Off ZTest [_ReceiverDepth] Offset [_ReceiverOffset],[_ReceiverOffset] Blend DstColor Zero
  CGPROGRAM
  #pragma target 3.5
  #pragma vertex vert

@@ -89,13 +89,13 @@ public sealed partial class CourseScene
     {
         readonly Camera camera;
         readonly RenderTexture previous,target;
-        public CheckFrames(Camera cam,bool manual)
+        public CheckFrames(Camera cam,bool manual,int samples=4)
         {
             if(!manual) return;
             camera=cam;
             previous=cam.targetTexture;
             target=RenderTexture.GetTemporary(Screen.width,Screen.height,24,RenderTextureFormat.ARGB32,
-                RenderTextureReadWrite.Default,4);
+                RenderTextureReadWrite.Default,samples);
             cam.targetTexture=target;
         }
         public void Draw()

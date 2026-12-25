@@ -562,12 +562,18 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
         }
         Flush("Hanshin paddock oval and steel canopy",s);
     }
+    V lastDetailEye=new V(float.PositiveInfinity,0,0);
+
     internal void UpdateDetail(V eye){
+        // The 245m seating LOD cannot benefit from duplicate per-frame
+        // renderer bounds tests from both the stage and its camera climate.
+        if((lastDetailEye-eye).sqrMagnitude<.75f*.75f)return;
+        lastDetailEye=eye;
         // The first close shot / camera cut must not wait for a delayed
         // LOD tick. A few static sector bounds are much cheaper than a stall.
         // Original painted seating remains the distant LOD. The collider is
         // still the actual chair at exploration range, not a switchable wall.
-        foreach(var r in near)if(r)r.enabled=r.bounds.SqrDistance(eye)<245f*245f;
+        foreach(var r in near)if(r){bool on=r.bounds.SqrDistance(eye)<245f*245f;if(r.enabled!=on)r.enabled=on;}
     }
     void LateUpdate(){var cam=Camera.main;if(cam)UpdateDetail(cam.transform.position);}
     void OnDestroy(){RestoreNativeStairMesh();foreach(var o in owned)if(o)Destroy(o);WalkMeshes.Clear();}

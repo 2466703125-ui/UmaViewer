@@ -13,7 +13,16 @@ internal sealed class SapporoWalkerShadow : IDisposable
     readonly RenderTexture mask;
     readonly Camera camera;
     readonly Transform root;
+    static SapporoWalkerShadow activeCaster;
+    internal static bool TryGroundOrigin(out Vector3 position){
+        var caster=activeCaster;
+        position=Vector3.zero;
+        if(caster==null||!caster.root||!caster.ProofEnabled)return false;
+        var p=caster.root.position;position=new Vector3(p.x,caster.GroundY,p.z);return true;
+    }
     internal float GroundY {get;set;}
+    internal RenderTexture Mask => mask;
+    internal bool ProofEnabled {get;set;}=true;
 
     internal SapporoWalkerShadow(Transform body,Camera cam)
     {
@@ -25,6 +34,7 @@ internal sealed class SapporoWalkerShadow : IDisposable
         mask=new RenderTexture(256,256,0,RenderTextureFormat.R8,RenderTextureReadWrite.Linear)
             {name="Sapporo • walker shadow",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
         mask.Create();
+        activeCaster=this;
         RenderPipelineManager.beginCameraRendering+=Project;
     }
 
@@ -34,6 +44,7 @@ internal sealed class SapporoWalkerShadow : IDisposable
         var cmd=CommandBufferPool.Get("Sapporo • walker shadow");
         try
         {
+            if(!ProofEnabled){cmd.SetGlobalVector(OriginId,Vector4.zero);context.ExecuteCommandBuffer(cmd);return;}
             var p=root.position;
             // Ground receiver stays put while the skinned caster rises.
             float height=Mathf.Max(0,p.y-GroundY);
@@ -54,6 +65,7 @@ internal sealed class SapporoWalkerShadow : IDisposable
     public void Dispose()
     {
         RenderPipelineManager.beginCameraRendering-=Project;
+        if(activeCaster==this)activeCaster=null;
         Shader.SetGlobalVector(OriginId,Vector4.zero);
         Shader.SetGlobalTexture(ShadowId,null);
         mask.Release();

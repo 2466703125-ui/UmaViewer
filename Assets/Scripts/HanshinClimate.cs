@@ -35,6 +35,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  internal int AudienceParts=>finish?.AudienceParts??0;
  internal void ShowAudience(bool on){showAudience=on;finish?.Audience(on);}
  internal void ShowWalkerShadow(bool on){finish?.ShowShadow(on);}
+ internal void ProofShadowMode(bool legacy,bool biasOnly){finish?.ProofShadowMode(legacy,biasOnly);}
  T Own<T>(T x)where T:UnityEngine.Object {owned.Add(x);return x;}
  public static HanshinClimate Make(HanshinDetail d,Transform parent,Camera camera,GameObject nativeRain,GameObject nativeSky,int weather,bool check){
  var g=new GameObject("Hanshin • weather and camera lighting");g.transform.SetParent(d.transform,false);

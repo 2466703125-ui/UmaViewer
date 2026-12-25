@@ -11,16 +11,18 @@ public static class HanshinIntegratedBuild {
  const BuildTarget target=BuildTarget.StandaloneWindows64;
  var graphics=PlayerSettings.GetGraphicsAPIs(target);
  bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(target);
+ bool timing=PlayerSettings.enableFrameTimingStats;
  string root=Path.GetFullPath(Path.Combine(Application.dataPath,"../.."));
- string output=Path.Combine(root,"CourseViewer-Integrated-HanshinSeamless","UmaViewer.exe");
+ string output=Path.Combine(root,Environment.GetCommandLineArgs().Contains("-hanshin-perfbaseline-build")?"CourseViewer-Integrated-HanshinShadowPerfBaseline":"CourseViewer-Integrated-HanshinShadowFix","UmaViewer.exe");
  try{
    PlayerSettings.SetUseDefaultGraphicsAPIs(target,false);
+   PlayerSettings.enableFrameTimingStats=true;
    PlayerSettings.SetGraphicsAPIs(target,new[]{GraphicsDeviceType.Direct3D11,GraphicsDeviceType.Direct3D12});
    var report=BuildPipeline.BuildPlayer(EditorBuildSettings.scenes.Where(s=>s.enabled).Select(s=>s.path).ToArray(),output,target,BuildOptions.None);
    if(report.summary.result!=BuildResult.Succeeded)throw new InvalidOperationException("Native selector build: "+report.summary.result);
    Debug.Log("[HanshinNativeBuild] "+output);
  }finally{
-   PlayerSettings.SetGraphicsAPIs(target,graphics);PlayerSettings.SetUseDefaultGraphicsAPIs(target,automatic);
+   PlayerSettings.SetGraphicsAPIs(target,graphics);PlayerSettings.SetUseDefaultGraphicsAPIs(target,automatic);PlayerSettings.enableFrameTimingStats=timing;
  }
  }
 }

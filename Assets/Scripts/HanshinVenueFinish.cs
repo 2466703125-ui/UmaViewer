@@ -16,7 +16,9 @@ internal sealed class HanshinVenueFinish:IDisposable {
     readonly Material air;
     MeshRenderer panes,panesGlow;
     readonly List<MeshRenderer> receivers=new List<MeshRenderer>();
-    bool shadowEnabled=true;
+    bool shadowEnabled=true,legacyShadow,biasOnlyShadow;
+    Material shadowMaterial;
+    static readonly int GrassShadowId=Shader.PropertyToID("_HanshinGrassShadow");
     RenderTexture panorama;
     Texture3D noise;
     bool active,disposed;
@@ -103,7 +105,7 @@ internal sealed class HanshinVenueFinish:IDisposable {
     }
     void BuildReceivers(Transform course){
         var shader=Resources.Load<Shader>("HanshinContactShadow");if(!shader||!shader.isSupported)return;
-        var mat=Own(new Material(shader));var names=new HashSet<string>{"base_lm00","base_lm01","turf_lm00","turf_lm01","dirt_lm00","dirt_lm01"};
+        var mat=shadowMaterial=Own(new Material(shader));var names=new HashSet<string>{"base_lm00","base_lm01","turf_lm00","turf_lm01","dirt_lm00","dirt_lm01"};
         foreach(var f in course.GetComponentsInChildren<MeshFilter>()){
             if(!f.sharedMesh||!names.Contains(f.name))continue;
             var go=new GameObject("Hanshin contact receiver");go.transform.SetParent(f.transform,false);go.AddComponent<MeshFilter>().sharedMesh=f.sharedMesh;
@@ -116,7 +118,36 @@ internal sealed class HanshinVenueFinish:IDisposable {
         }
         Debug.Log("[HanshinFinish] actual terrain contact receivers="+receivers.Count);
     }
-    public void ShowShadow(bool on){shadowEnabled=on;foreach(var r in receivers)if(r)r.enabled=active&&on;}
+    public void ShowShadow(bool on){
+        shadowEnabled=on;
+        Shader.SetGlobalFloat(GrassShadowId,active&&on&&!legacyShadow&&!biasOnlyShadow?1:0);
+        RefreshReceivers();
+    }
+    // The receiver fragment rejects anything >7m from the actor's feet.
+    // Cull whole unrelated native/floor meshes first (conservative AABB);
+    // no actor means no extra receiver draws. This is distinct from the
+    // depth tolerance fix and keeps real foreground occlusion.
+    void RefreshReceivers(){
+        bool valid=SapporoWalkerShadow.TryGroundOrigin(out V center);
+        foreach(var r in receivers)if(r){
+            bool on=active&&shadowEnabled;
+            if(on&&!legacyShadow){
+                var b=r.bounds;var d=V.Max(V.zero, new V(Mathf.Abs(center.x-b.center.x),Mathf.Abs(center.y-b.center.y),Mathf.Abs(center.z-b.center.z))-b.extents);
+                on=valid&&d.y<.42f&&d.x*d.x+d.z*d.z<50f;
+            }
+            if(r.enabled!=on)r.enabled=on;
+        }
+    }
+    // A/B diagnostic only. The shipped renderer defaults to robust depth and
+    // shaded grass, while old exact-depth behavior remains opt-in for proof.
+    internal void ProofShadowMode(bool legacy,bool biasOnly){
+        legacyShadow=legacy;biasOnlyShadow=biasOnly;
+        if(shadowMaterial){
+            shadowMaterial.SetFloat("_ReceiverDepth",legacy?3:4);
+            shadowMaterial.SetFloat("_ReceiverOffset",legacy?0:-1);
+        }
+        ShowShadow(shadowEnabled);
+    }
     public void Enable(bool audience){
         if(active||disposed)return;active=true;
         for(int i=0;i<climateIds.Length;i++)previous[i]=Shader.GetGlobalVector(climateIds[i]);
@@ -133,6 +164,7 @@ internal sealed class HanshinVenueFinish:IDisposable {
     }
     public void Frame(V climate,Vector4 day,V sun){
         if(!active)return;
+        RefreshReceivers();
         float now=Time.unscaledTime,dt=Mathf.Clamp(now-last,0,.12f);last=now;
         Vector2 dir=new Vector2(.73f,.68f).normalized;
         float strength=.24f+.66f*climate.y+.38f*climate.z;
@@ -144,7 +176,7 @@ internal sealed class HanshinVenueFinish:IDisposable {
         Shader.SetGlobalVector(climateIds[4],new Vector4(drift.x,drift.y,0,1));
     }
     public void Disable(){
-        if(!active)return;active=false;
+        if(!active)return;active=false;Shader.SetGlobalFloat(GrassShadowId,0);
         if(panes)panes.enabled=false;
         if(panesGlow)panesGlow.enabled=false;
         foreach(var r in receivers)if(r)r.enabled=false;

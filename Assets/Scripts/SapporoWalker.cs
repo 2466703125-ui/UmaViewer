@@ -13,6 +13,8 @@ internal sealed class SapporoWalker : IDisposable
     readonly Quaternion savedRotation;
     readonly Animator animator;
     readonly SapporoWalkerShadow shadow;
+    internal RenderTexture ShadowMask=>shadow?.Mask;
+    internal void ProofShadowEnabled(bool enabled){if(shadow!=null)shadow.ProofEnabled=enabled;}
     internal readonly SapporoRunnerWeather WeatherCoat;
     readonly bool applyMotion;
     readonly AnimatorCullingMode culling;

@@ -113,7 +113,7 @@ public sealed partial class CourseScene {
         hanshinClimate.SetWeather(0,true);hanshinClimate.SetTime(1,true);hanshinClimate.SetQuality(2);hanshinClimate.SetAA(0);
         using(var frames=new CheckFrames(cam,true)){
             void Capture(string name){
-                Place();hanshinClimate.SyncCamera();frames.Draw();var t=frames.Capture();
+                Place();hanshinClimate.SyncCamera();hanshin.Nature?.UpdateForCamera(cam,true);frames.Draw();var t=frames.Capture();
                 File.WriteAllBytes(Path.Combine(dir,prefix+name+".png"),t.EncodeToPNG());Destroy(t);
             }
             void Eye(string name,V eye,V look){

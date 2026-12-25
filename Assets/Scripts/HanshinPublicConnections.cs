@@ -15,7 +15,7 @@ internal sealed partial class HanshinArchitecture {
     MeshFilter stairSource; Mesh originalStandMesh,repairedStandMesh;
     public int PublicStairOpenings,PublicStairSteps;
     void RestoreNativeStairMesh(){if(stairSource&&originalStandMesh&&stairSource.sharedMesh==repairedStandMesh)stairSource.sharedMesh=originalStandMesh;}
-    void OnEnable(){if(stairSource&&repairedStandMesh&&originalStandMesh&&stairSource.sharedMesh==originalStandMesh)stairSource.sharedMesh=repairedStandMesh;}
+    void OnEnable(){lastDetailEye=new V(float.PositiveInfinity,0,0);if(stairSource&&repairedStandMesh&&originalStandMesh&&stairSource.sharedMesh==originalStandMesh)stairSource.sharedMesh=repairedStandMesh;}
     void OnDisable()=>RestoreNativeStairMesh();
     bool IsPublicStairPanel(Face f){
         if(!SeamsEnabled||Mathf.Abs(f.normal.y)>.15f||f.lo.x<.525f||f.hi.x>.635f||f.lo.y<.728f||f.hi.y>.805f)return false;

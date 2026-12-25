@@ -9,6 +9,8 @@ SubShader { Tags {"Queue"="Geometry+6" "RenderType"="Opaque"} Pass {
  #include "UnityCG.cginc"
  #include "SapporoStudy/Cycle.hlsl"
  #include "SapporoStudy/Wind.hlsl"
+ #include "SapporoStudy/WalkerProjection.hlsl"
+ sampler2D _WalkerMask;float _HanshinGrassShadow;
  sampler2D _PlantAtlas;
  struct In {float4 p:POSITION;float3 n:NORMAL;float4 c:COLOR;float2 mode:TEXCOORD0;float3 offset:TEXCOORD1;float2 atlas:TEXCOORD2;};
  struct Out {float4 p:SV_POSITION;float3 w:TEXCOORD0;float3 n:TEXCOORD1;float4 c:COLOR;float2 mode:TEXCOORD2;float2 atlas:TEXCOORD3;};
@@ -71,7 +73,19 @@ SubShader { Tags {"Queue"="Geometry+6" "RenderType"="Opaque"} Pass {
    float grain=.5+.5*sin(i.w.y*1.8+sin(i.w.x*85+i.w.z*32));
    c*=.83+.19*grain;
   }
-  float haze=smoothstep(35,210,distance(_WorldSpaceCameraPos,i.w))*.22;
+  // Near blades receive the same world-space animated silhouette as the
+ // native turf below; grass occupies its own depth and is not a flat decal.
+ if(_HanshinGrassShadow>.5&&_WalkerOrigin.w>.5&&kind<.5){
+    float3 local=i.w-_WalkerOrigin.xyz;
+    [branch]if(abs(local.y)<.38&&dot(local.xz,local.xz)<49){
+        float2 p=walkerUV(i.w),t=float2(.0034,.0017);
+        float silhouette=.25*(tex2Dlod(_WalkerMask,float4(p+t,0,0)).r+tex2Dlod(_WalkerMask,float4(p-t,0,0)).r+tex2Dlod(_WalkerMask,float4(p+t.yx*float2(-1,1),0,0)).r+tex2Dlod(_WalkerMask,float4(p-t.yx*float2(-1,1),0,0)).r);
+        float contact=.38*exp2(-9*dot(local,local))*(1-smoothstep(1,1.35,_WalkerOrigin.w));
+        float caster=silhouette*(.56-.38*_SapporoWeather.x)*(1-.7*_SapporoTime.z);
+        c*=1-(1-smoothstep(.17,.38,abs(local.y)))*max(contact,caster);
+    }
+ }
+ float haze=smoothstep(35,210,distance(_WorldSpaceCameraPos,i.w))*.22;
   return float4(lerp(c,float3(.50,.60,.63),haze),1);
  }
  ENDCG
