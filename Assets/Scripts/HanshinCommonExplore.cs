@@ -90,10 +90,16 @@ public sealed partial class CourseScene {
  panel.Show();panel.Click("Back");yield return null;
  if(FaceWeatherCheck)
  {
- panel.Click("Weather2");yield return new WaitForSecondsRealtime(2.2f);
- expect(SharedFacePair(path,"hanshin-rain-face",true),"same-frame Hanshin rain face matches its climate");
+ int originalWeather=weather;
+   // A CPU-accelerated gait check has many motion steps per rendered frame.
+   // Rebase the preview springs and settle at normal frame cadence before an image.
+   walker.Model.ResetDynamicBone();for(int i=0;i<30;i++){MoveWalk(Vector2.zero,1f/60);Place();yield return null;}
+   panel.Click("Weather1");yield return new WaitForSecondsRealtime(2.2f);
+   expect(SharedFacePair(path,"hanshin-overcast-face",true),"same-frame Hanshin overcast face matches its climate");yield return null;
+   panel.Click("Weather2");yield return new WaitForSecondsRealtime(2.2f);
+ expect(SharedFacePair(path,"hanshin-rain-face",true),"same-frame Hanshin rain face matches its climate");yield return null;
  panel.Click("Weather0");yield return new WaitForSecondsRealtime(2.2f);
- expect(SharedFacePair(path,"hanshin-clear-face",false),"Hanshin sunny face is original");
+ expect(SharedFacePair(path,"hanshin-clear-face",false),"Hanshin sunny face is original");yield return null;panel.Click("Weather"+originalWeather);yield return new WaitForSecondsRealtime(2.2f);
  }
  }
  internal IEnumerator VerifySapporoMergedWeather(string path,Action<bool,string> expect){
@@ -104,6 +110,7 @@ public sealed partial class CourseScene {
  var coat=walker.WeatherCoat;expect(coat.PartCount>0,"actual Sapporo runner weather material slots="+coat.PartCount);
  panel.Click("Travel1");yield return null;expect(walkSpot==1&&surface.MudFactorAt(feet)>.95f,"original Sapporo dirt route");
  panel.Click("Back");yield return null;
+ if(FaceWeatherCheck){panel.Click("Weather1");yield return new WaitForSecondsRealtime(2.0f);Place();expect(SharedFacePair(path,"sapporo-overcast-face",true),"same-frame Sapporo overcast face matches its climate");yield return null;}
  panel.Click("Weather2");yield return null;
  for(int i=0;i<66;i++)MoveWalk(Vector2.zero,1f/30);
  yield return new WaitForSecondsRealtime(1.5f);Place();
@@ -112,7 +119,7 @@ public sealed partial class CourseScene {
  // Compare actual same camera and pose under the same weather/light, not
  // a clear-vs-storm exposure comparison. Face exclusion stays untouched.
  expect(SharedCoatPair(path,coat),"real rendered weather coat changes actor region under identical frame");yield return null;
- if(FaceWeatherCheck)expect(SharedFacePair(path,"sapporo-rain-face",true),"same-frame rain face darkens its skin only");
+ if(FaceWeatherCheck){expect(SharedFacePair(path,"sapporo-rain-face",true),"same-frame rain face darkens its skin only");yield return null;}
  V origin=feet;ToggleRace();for(int i=0;i<350&&V.Distance(feet,origin)<17;i++)MoveWalk(Vector2.up,1f/60);
  float moved=V.Distance(feet,origin);var mud=coat.State;Debug.Log($"[SapporoMergedWeather] dirt travel={moved:F2} wet={mud.Wet:F3} mud={mud.Mud:F3}");
  expect(moved>=12&&mud.Mud>.55f,"mud accumulates with actual dirt motion");
@@ -121,13 +128,13 @@ public sealed partial class CourseScene {
  var snow=coat.State;Debug.Log($"[SapporoMergedWeather] snow={snow.Snow:F3} wet={snow.Wet:F3} mud={snow.Mud:F3}");
  expect(snow.Snow>=.99f&&Mathf.Abs(snow.Wet-.44f)<.04f,"actual role snow cover and slush");
  yield return SharedRunnerShot(path,"sapporo-snow-role",true);
- if(FaceWeatherCheck)expect(SharedFacePair(path,"sapporo-snow-face",true),"same-frame snow face darkens its skin");
+ if(FaceWeatherCheck){expect(SharedFacePair(path,"sapporo-snow-face",true),"same-frame snow face darkens its skin");yield return null;}
  panel.Click("Weather0");yield return null;
  for(int i=0;i<160;i++)MoveWalk(Vector2.zero,1f/30);
  var clear=coat.State;Debug.Log($"[SapporoMergedWeather] cleared wet={clear.Wet:F3} mud={clear.Mud:F3} snow={clear.Snow:F3}");
  expect(clear.Wet==0&&clear.Mud==0&&clear.Snow==0,"coat fully clears on sunny day");
  yield return SharedRunnerShot(path,"sapporo-cleared-role",true);
- if(FaceWeatherCheck)expect(SharedFacePair(path,"sapporo-clear-face",false),"sunny face uses original shading and no face pass");
+ if(FaceWeatherCheck){expect(SharedFacePair(path,"sapporo-clear-face",false),"sunny face uses original shading and no face pass");yield return null;}
  panel.Show();panel.Click("Explore");yield return null;panel.Click("Walk");yield return null;expect(!walking&&walker==null,"original Explore exit releases role");panel.Click("Back");yield return null;
  }
 }

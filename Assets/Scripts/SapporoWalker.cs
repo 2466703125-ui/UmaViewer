@@ -33,6 +33,9 @@ internal sealed class SapporoWalker : IDisposable
     float wallBlend,wallHold,wallSeconds,cadence;
     readonly int gaitCount;
     readonly Transform spine;
+    Transform[] authoredJoints;
+    Quaternion[] authoredRotations;
+    bool haveAuthoredPose;
     readonly LimbSide leftSide,rightSide;
     readonly bool adjustStand;
     // Indices are shared by the mixer and the contact calibration below.
@@ -583,6 +586,8 @@ internal sealed class SapporoWalker : IDisposable
                 return;
             }
             var bones=model.GetHumanBones();
+            authoredJoints=bones.FindAll(b=>b).ToArray();
+            authoredRotations=new Quaternion[authoredJoints.Length];
             spine=bones.Find(b=>b && b.name=="Spine");
             adjustStand=home;
             leftSide=new LimbSide(bones,true);
@@ -643,6 +648,34 @@ internal sealed class SapporoWalker : IDisposable
         mixer.SetInputWeight(0,idle);
     }
 
+    // Physical travel is measured in world-space floats. At an exact
+    // locomotion target this introduces a few millimetres/second of rounding
+    // noise, enough to repeatedly activate adjacent clips at zero-ish weight.
+    // Snap the animation blend only in a tiny dead band; never change ground
+    // velocity, stride distance, collision, gear targets or the speedometer.
+    float AnimationSpeed(float speed)
+    {
+        const float epsilon=.025f;
+        if(Mathf.Abs(speed-Walk)<epsilon)return Walk;
+        if(Mathf.Abs(speed-Jog)<epsilon)return Jog;
+        if(Mathf.Abs(speed-Profile.Run)<epsilon)return Profile.Run;
+        if(Mathf.Abs(speed-Profile.Sprint)<epsilon)return Profile.Sprint;
+        return speed;
+    }
+
+    void RestoreAuthoredPose()
+    {
+        if(!haveAuthoredPose)return;
+        for(int i=0;i<authoredJoints.Length;i++)
+            if(authoredJoints[i])authoredJoints[i].localRotation=authoredRotations[i];
+    }
+
+    void RememberAuthoredPose()
+    {
+        for(int i=0;i<authoredJoints.Length;i++)
+            if(authoredJoints[i])authoredRotations[i]=authoredJoints[i].localRotation;
+        haveAuthoredPose=true;
+    }
     internal float GaitAt(float speed)
     {
         if(speed<=Walk) return speed/Walk;
@@ -735,7 +768,7 @@ internal sealed class SapporoWalker : IDisposable
         Model.transform.SetPositionAndRotation(feet,rotation);
         if(Animated)
         {
-            float desired=Mathf.Min(gaitCount-1,GaitAt(speed));
+            float desired=Mathf.Min(gaitCount-1,GaitAt(AnimationSpeed(speed)));
             // Both the clip mix and the standing corrections shorten a slow
             // step. Open the legs progressively before reaching a full walk.
             if(desired<1 && !Jump.Active) desired=Mathf.Sqrt(desired);
@@ -765,7 +798,12 @@ internal sealed class SapporoWalker : IDisposable
                 inputs[i].SetTime(Mathf.Repeat(phase+contact[i],1)*lengths[i]);
                 mixer.SetInputWeight(i,Mathf.Max(0,1-Mathf.Abs(i-gait)));
             }
+            // Remove our previous post-graph gaze/jump/lean corrections. A
+            // newly blended clip need not key every joint; never let an old
+            // procedural correction compound after a vault or mode change.
+            RestoreAuthoredPose();
             graph.Evaluate(0);
+            RememberAuthoredPose();
             float standing=mixer.GetInputWeight(0);
             if(standing>0 && adjustStand)
             {
@@ -798,6 +836,7 @@ internal sealed class SapporoWalker : IDisposable
             leftSide.Plant(Model.transform);
             rightSide.Plant(Model.transform);
         }
+        Model.SolveRunnerGaze();
         if(teleport) Model.ResetDynamicBone();
     }
 

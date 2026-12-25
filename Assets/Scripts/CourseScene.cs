@@ -6,6 +6,8 @@ using System.Linq;
 using UnityEngine;
 
 // Owns only this course's acquired bundle references, material copies and camera state.
+// Evaluate the manually-clocked runner before the character's late spring simulation and face lighting.
+[DefaultExecutionOrder(-100)]
 public sealed partial class CourseScene : MonoBehaviour
 {
     public static readonly IReadOnlyDictionary<string,string> Courses = new Dictionary<string,string>
@@ -461,7 +463,7 @@ public sealed partial class CourseScene : MonoBehaviour
     {
         panel?.UpdateSelectionContext();
         if(details && statsVisible) meter.Tick();
-        if (testing) return;
+        if (testing) { runLiveStep?.Invoke(); return; }
         if (Gallop.Live.Director.instance || !Application.isFocused || EditingText())
         {
             SuspendNavigation();

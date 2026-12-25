@@ -82,7 +82,7 @@ public sealed partial class CourseScene
             pass.Bypass=bypass;
             walker?.Freeze(false);
             frames.Dispose();Time.timeScale=oldTime;
-            foreach(var c in canvas)if(c)c.enabled=true;
+            foreach(var c in canvas)if(c)c.enabled=true;Canvas.ForceUpdateCanvases();
             (focus,yaw,pitch,radius)=savedView;Place();
         }
     }

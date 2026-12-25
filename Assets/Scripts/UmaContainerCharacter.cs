@@ -994,7 +994,8 @@ public partial class UmaContainerCharacter : UmaContainer
             AimForward();
             IK.solvers.lookAt.OnPreUpdate += AimForward;
             IK.solvers.lookAt.OnPostUpdate += AlignEyes;
-            IK.enabled = true;
+            IK.enabled = false;
+            if (!IK.solvers.lookAt.initiated) IK.InitiateBipedIK();
         }
         else
         {
@@ -1011,6 +1012,19 @@ public partial class UmaContainerCharacter : UmaContainer
 
     // Sample the animated head before IK, then compensate for its remaining
     // tilt with the eyes after IK. Only the character root supplies heading.
+    // The locomotion graph is sampled in a manual clock, not Animator.Update.
+    // Its pose is authoritative. The former enabled BipedIK component ran
+    // FixTransforms in Update and could solve before/after that pose, wiping
+    // the last torso/head pose on an interrupted frame. Solve the same
+    // established gaze exactly once from the newly sampled pose instead.
+    internal int RunnerGazeSamples {get;private set;}
+    internal void SolveRunnerGaze()
+    {
+        if (!forwardGaze || !IK) return;
+        if (!IK.solvers.lookAt.initiated) IK.InitiateBipedIK();
+        IK.solvers.lookAt.Update();
+        RunnerGazeSamples++;
+    }
     private void AimForward()
     {
         var head = HeadBone.transform;
