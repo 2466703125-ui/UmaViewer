@@ -76,7 +76,7 @@ internal sealed class HanshinRayLight : ScriptableRenderPass, IDisposable
             {
                 if(!f || !f.gameObject.activeInHierarchy || !f.sharedMesh ||
                    !f.TryGetComponent<Renderer>(out var renderer) ||
-                   ((!renderer.enabled || renderer.forceRenderingOff) && !f.name.StartsWith("Outer planting",StringComparison.Ordinal))) continue;
+                   ((!renderer.enabled || renderer.forceRenderingOff) && !f.name.StartsWith("Outer planting",StringComparison.Ordinal)&&!f.name.StartsWith("Hanshin original seat blocks",StringComparison.Ordinal))) continue;
                 var mat=renderer.sharedMaterial;
                 if(glazing&&mat==glazing)
                 {

@@ -11,11 +11,15 @@ internal sealed partial class SapporoWalkSurface : IDisposable
     const int FloorLayer=0, WallLayer=1, RailLayer=2, PlatformLayer=3;
     const int Floors=1<<FloorLayer, Platforms=1<<PlatformLayer;
     const int Solid=(1<<WallLayer)|Platforms, Walls=Solid|(1<<RailLayer);
-    const float Radius=.32f, Skin=.018f, MaxStep=.24f, MinRailApproach=.42f;
+    const float Skin=.018f, MaxStep=.24f, MinRailApproach=.42f;
+    bool hanshinCollision;
+    float hanshinRadius=.28f,hanshinHeight=1.76f;
+    float Radius=>hanshinCollision?hanshinRadius:.32f;
     // A held jog can take a diagonal step across a rail. A nearly parallel
     // runner, or a walk from rest, should not be pulled sideways into a vault.
     const float MinJogApproach=.17f, MinCrossing=.60f;
-    static readonly V Lower=V.up*(Radius+.085f), Upper=V.up*(1.76f-Radius);
+    V Lower=>V.up*(Radius+.085f);
+    V Upper=>V.up*((hanshinCollision?hanshinHeight:1.76f)-Radius);
     // Relative to the tangent, ignore grazing noise under ~4 degrees.
     const float MinSideAim=.075f, MaxSideApproach=.46f;
     static int serial;
@@ -120,6 +124,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
     bool Floor(V proposed,out V feet)
     {
         feet=proposed;
+        if(hanshinCollision)return HanshinFloor(proposed,out feet,false);
         // Follow the current stair flight up to the stands. A runner in the
         // passage underneath must never be lifted onto the upper landing.
         float origin=Mathf.Max(2,proposed.y+.4f);
@@ -168,6 +173,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
 
     bool Land(V previous,V candidate,out V next)
     {
+        if(hanshinCollision)return HanshinLand(previous,candidate,out next);
         return Snap(candidate,out next) && Mathf.Abs(next.y-previous.y)<=MaxStep;
     }
 
@@ -185,7 +191,10 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         V step=horizontalStep/count;
         for(int i=0;i<count;i++)
         {
-            V candidate=Slide(feet,step,ref hitWall,runningJump);
+            bool collided=false;
+            V candidate=Slide(feet,step,ref collided,runningJump);
+            if(hanshinCollision&&collided&&HanshinStepUp(feet,step,out var stepped)){feet=stepped;continue;}
+            hitWall|=collided;
             if(!Land(feet,candidate,out var next))
             {
                 // Keep the supported component at a ledge. Refine the stop
@@ -217,7 +226,8 @@ internal sealed partial class SapporoWalkSurface : IDisposable
     {
         public V Start,Direction,EntryVelocity,Offset;
         public float Length,Seconds,Elapsed,ExitSpeed;
-        public bool Assisted,Steered;
+        public bool Assisted,Steered,GapBridge;
+        public float BridgeEndY;
         public bool Active=>Elapsed<Seconds;
         public V At(float t)
         {
@@ -243,7 +253,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         // Include the soles and a small margin when checking the lower cap.
         const float sole=.12f;
         V ground=path.Start,body=ground+V.up*jump.Height;
-        if(!Clear(body,Walls,sole)) return false;
+        if(!Clear(body,Walls,sole)){if(hanshinAudit)DescribeHanshinBlock(body,body,Walls,sole,"takeoff");return false;}
         // Assisted crossings still require a free strip behind the rail.
         // Ordinary jumps may clear low scenery, but never skip a running rail.
         int protectedLayer=lowObstacle?1<<RailLayer:Solid;
@@ -253,16 +263,17 @@ internal sealed partial class SapporoWalkSurface : IDisposable
             float t=path.Seconds*i/n;
             V target=path.At(t);
             target.y=ground.y;
-            if(!Floor(target,out var next) || Mathf.Abs(next.y-ground.y)>MaxStep ||
-                !SweepClear(ground,next,protectedLayer)) return false;
+            if(!Floor(target,out var next)){hanshinGapFailure=hanshinCollision;if(hanshinAudit)lastHanshinArc=$"missing support at {target:F3}";return false;}
+            if(Mathf.Abs(next.y-ground.y)>MaxStep){hanshinGapFailure=hanshinCollision;if(hanshinAudit)lastHanshinArc=$"abrupt ground {ground:F3} to {next:F3}";return false;}
+            if(!SweepClear(ground,next,protectedLayer)){if(hanshinAudit)DescribeHanshinBlock(ground,next,protectedLayer,0,"protected ground");return false;}
             V raised=next+V.up*jump.HeightAt(t);
-            if(!SweepClear(body,raised,Walls,sole)) return false;
+            if(!SweepClear(body,raised,Walls,sole)){if(hanshinAudit)DescribeHanshinBlock(body,raised,Walls,sole,"raised sweep");return false;}
             ground=next;
             body=raised;
         }
         // A thin mesh can appear empty on the inside. Sweep all the way
         // down so that the exit cannot sit inside a closed planter or bench.
-        return SweepClear(body,ground,Walls);
+        bool clear=SweepClear(body,ground,Walls);if(!clear&&hanshinAudit)DescribeHanshinBlock(body,ground,Walls,0,"landing");return clear;
     }
 
     bool TryClearLow(V feet,V dir,float distance,ref SapporoWalker.JumpState jump)
@@ -276,7 +287,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
             float seconds=d/speed;
             if(!SweepClear(exit+V.up*jump.HeightAt(seconds),exit,Walls)) continue;
             var path=new RailPass {Start=feet,Direction=dir,Length=d,Seconds=seconds};
-            if(!CheckArc(path,jump,true)) return false;
+            if(!ValidatedHanshinArc(ref path,jump,true)){if(hanshinCollision)continue;return false;}
             jump.Pass=path;
             return true;
         }
@@ -300,8 +311,10 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         float reach=assist?1.35f:speed*dt+Skin;
         if((!assist && speed<.01f) || !world.CapsuleCast(feet+Lower,feet+Upper,Radius,dir,
             out var hit,reach,Walls,QueryTriggerInteraction.Ignore)) return false;
-        if(hit.collider.gameObject.layer!=RailLayer)
+        if(hit.collider.gameObject.layer!=RailLayer){
+            if(hanshinCollision&&assist&&TryHanshinLowAssist(feet,dir,hit.distance,ref jump))return true;
             return speed>.01f && hit.distance<=speed*dt+Skin && TryClearLow(feet,dir,hit.distance,ref jump);
+        }
         V crossing=dir;
         if(jog)
         {
@@ -337,7 +350,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
                 // Shorten the push when we already have speed along the rail.
                 plan.Seconds=Mathf.Min(remaining,1.5f*plan.Length/(plan.ExitSpeed+.5f*speed));
             }
-            if(!CheckArc(plan,jump)) return false;
+            if(!ValidatedHanshinArc(ref plan,jump,false)){if(hanshinCollision)continue;return false;}
             jump.Pass=plan;
             return true;
         }
@@ -380,7 +393,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         V heading=along*Mathf.Sqrt(1-exit*exit)+inward*exit;
         var plan=new RailPass { Start=feet,Direction=heading,Length=length,Seconds=time,
             Offset=chord-heading*length,EntryVelocity=dir*speed,ExitSpeed=speed,Assisted=true,Steered=true };
-        if(!CheckArc(plan,jump)) return false;
+        if(!ValidatedHanshinArc(ref plan,jump,false)) return false;
         jump.Pass=plan;
         return true;
     }
@@ -420,8 +433,14 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         // The exact same terrain queries remain valid throughout this static
         // chord. Never teleport to the exit or add the vertical offset twice.
         V target=pass.At(pass.Elapsed);
-        target.y=feet.y;
-        if(!Floor(target,out var next)) return feet;
+        V next;
+        if(hanshinCollision&&pass.GapBridge){
+            target.y=Mathf.Lerp(pass.Start.y,pass.BridgeEndY,Mathf.Clamp01(pass.Elapsed/pass.Seconds));
+            next=target; // airborne only, endpoints were pre-swept and snapped
+        }else{
+            target.y=feet.y;
+            if(!Floor(target,out next))return feet;
+        }
         if(pass.Active || (pass.Assisted && pass.ExitSpeed==0)) return next;
         float exit=pass.Assisted?pass.ExitSpeed:jump.Speed;
         return Move(next,pass.Direction*(exit*(dt-used)),out hitWall);

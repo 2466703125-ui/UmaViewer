@@ -7,18 +7,32 @@ using V=UnityEngine.Vector3;
 // Use the established isolated PhysX query logic with the actual Hanshin
 // geometry, not any of SapporoWalkStand's surveyed coordinates.
 internal sealed partial class SapporoWalkSurface {
- public SapporoWalkSurface(HanshinDetail detail,GameObject finish,GameObject stalls){
+ public SapporoWalkSurface(HanshinDetail detail,GameObject finish,GameObject stalls,float bodyScale=1){
+ hanshinCollision=true;SetHanshinBodyScale(bodyScale);
  scene=SceneManager.CreateScene("Hanshin walk "+(++serial),new CreateSceneParameters(LocalPhysicsMode.Physics3D));
- try{world=scene.GetPhysicsScene();int ground=0,buildings=0,rails=0;foreach(var f in detail.transform.parent.GetComponentsInChildren<MeshFilter>()){
- if(!f.sharedMesh||f.transform.IsChildOf(detail.transform))continue;
- string n=f.name;
- bool floor=n=="turf_lm00"||n=="turf_lm01"||n=="dirt_lm00"||n=="dirt_lm01"||n=="base_lm00"||n=="base_lm01";
- bool rail=n.StartsWith("fence0")||n.StartsWith("rachi")&&!n.Contains("shadow");
- bool building=n=="base01"||n=="base02"||n=="base03"||n=="base04";
- if(floor){Node(n,f.transform,FloorLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;ground++;}
- else if(rail){Node(n,f.transform,RailLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;rails++;}
- else if(building){if(n=="base04"&&f.sharedMesh.isReadable)HanshinStand(f);else Node(n,f.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;buildings++;}}
+ try{
+ world=scene.GetPhysicsScene();int ground=0,buildings=0,rails=0;
+ var sources=detail.transform.parent.GetComponentsInChildren<MeshFilter>();
+ bool Original(MeshFilter f)=>f&&f.sharedMesh&&!f.transform.IsChildOf(detail.transform);
+ bool Terrain(string n)=>n=="turf_lm00"||n=="turf_lm01"||n=="dirt_lm00"||n=="dirt_lm01"||n=="base_lm00"||n=="base_lm01";
+ foreach(var f in sources)if(Original(f)&&Terrain(f.name)){
+   Node(f.name,f.transform,FloorLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;ground++;
+ }
+ foreach(var f in sources){
+   if(!Original(f)||Terrain(f.name))continue;
+   string n=f.name;
+   bool rail=n.StartsWith("fence0")||n.StartsWith("rachi")&&!n.Contains("shadow");
+   bool building=n=="base01"||n=="base02"||n=="base03"||n=="base04";
+   if(rail){Node(n,f.transform,RailLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;rails++;}
+   else if(building){
+      if(f.sharedMesh.isReadable)HanshinSplitBuilding(f,n=="base04");
+      else Node(n,f.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;
+      buildings++;
+   }
+ }
  if(ground!=6||buildings!=4||rails<8)throw new InvalidOperationException($"incomplete Hanshin collision geometry {ground}/{buildings}/{rails}");
+ if(detail.Architecture)foreach(var item in detail.Architecture.WalkMeshes)
+   Node(item.mesh.name,detail.Architecture.transform,item.floor?FloorLayer:WallLayer).AddComponent<MeshCollider>().sharedMesh=item.mesh;
  // The additional top-edge span comes from the same triangles as the
  // enhanced render rail, so collision and a visible shoe contact agree.
  int topCount=0;foreach(var span in detail.WalkRailTops){V a=detail.transform.TransformPoint(span.a),b=detail.transform.TransformPoint(span.b);V p=(a+b)*.5f;
@@ -27,16 +41,183 @@ internal sealed partial class SapporoWalkSurface {
  for(int x=min.x;x<=max.x;x++)for(int z=min.y;z<=max.y;z++){var cell=new Vector2Int(x,z);if(!tops.TryGetValue(cell,out var list))tops.Add(cell,list=new List<(V,V,bool)>());list.Add((a,b,true));}topCount++;}
  AddGate(finish);AddGate(stalls);Debug.Log($"[HanshinWalk] grounds={ground} buildings={buildings} railParts={rails} railTops={topCount}");
  }catch{Dispose();throw;}}
- void HanshinStand(MeshFilter f){var mesh=f.sharedMesh;var vertices=mesh.vertices;var ts=mesh.triangles;var floor=new List<int>();var wall=new List<int>();var m=f.transform.localToWorldMatrix;
- for(int i=0;i<ts.Length;i+=3){var a=m.MultiplyPoint3x4(vertices[ts[i]]);var b=m.MultiplyPoint3x4(vertices[ts[i+1]]);var c=m.MultiplyPoint3x4(vertices[ts[i+2]]);
- V normal=V.Cross(b-a,c-a).normalized;
- // The actual continuous walk/landing faces; roofs above the occupied
- // decks and steep walls are not made into walkable floors.
- var dst=normal.y>.87f&&Mathf.Max(a.y,Mathf.Max(b.y,c.y))<=25.7f?floor:wall;
- dst.Add(ts[i]);dst.Add(ts[i+1]);dst.Add(ts[i+2]);}
- void Add(string n,List<int> ind,int layer){if(ind.Count==0)return;var part=Own(new Mesh{name=n,indexFormat=mesh.indexFormat});part.vertices=vertices;part.SetTriangles(ind,0);Node(n,f.transform,layer).AddComponent<MeshCollider>().sharedMesh=part;}
- Add("Hanshin building shell",wall,WallLayer);Add("Hanshin actual landings",floor,FloorLayer);
- Debug.Log("[HanshinWalk] standWalkTriangles="+floor.Count/3);}
+ bool hanshinAudit,hanshinGapFailure;string lastHanshinArc="";
+ internal void DescribeHanshinBlock(V a,V b,int mask,float sole,string label){
+    V d=b-a;float len=d.magnitude;
+    if(len>.0001f&&world.CapsuleCast(a+Lower-V.up*sole,a+Upper,Radius,d/len,out var h,len,mask,QueryTriggerInteraction.Ignore)){
+      lastHanshinArc=$"{label} {h.collider.name} at {h.point:F3}";return;
+    }
+    var found=new Collider[12];
+    int n=world.OverlapCapsule(b+Lower-V.up*sole,b+Upper,Radius,found,mask,QueryTriggerInteraction.Ignore);
+    lastHanshinArc=n>0?$"{label} overlap {found[0].name} body {b:F3}":$"{label} {a:F3} to {b:F3}";
+ }
+ internal void SetHanshinBodyScale(float scale){
+   if(!hanshinCollision)return;
+   scale=Mathf.Clamp(scale,.84f,1.13f);
+   hanshinRadius=Mathf.Clamp(.28f*scale,.235f,.318f);
+   hanshinHeight=Mathf.Clamp(1.76f*scale,1.49f,1.99f);
+ }
+ // Treat genuine low paving as support, not a building-wide wall. Only
+ // classify upward triangles with evidence: close to actual ground, the
+ // measured tile atlas, or the old actual stand landing classification.
+ void HanshinSplitBuilding(MeshFilter f,bool stand){
+   var mesh=f.sharedMesh;var vertices=mesh.vertices;var uv=mesh.uv;var ts=mesh.triangles;
+   var floor=new List<int>();var wall=new List<int>();var m=f.transform.localToWorldMatrix;
+   int recovered=0;
+   for(int i=0;i<ts.Length;i+=3){
+     var a=m.MultiplyPoint3x4(vertices[ts[i]]);var b=m.MultiplyPoint3x4(vertices[ts[i+1]]);var c=m.MultiplyPoint3x4(vertices[ts[i+2]]);
+     V normal=V.Cross(b-a,c-a).normalized,mid=(a+b+c)/3;
+     float high=Mathf.Max(a.y,Mathf.Max(b.y,c.y));
+     bool old=stand&&normal.y>.87f&&high<=25.7f;
+     bool near=false,paved=false;
+     if(normal.y>.80f&&!old){
+       if(world.Raycast(mid+V.up*.31f,V.down,out var hit,.66f,Floors,QueryTriggerInteraction.Ignore))
+         near=Mathf.Abs(mid.y-hit.point.y)<=.255f;
+       if(uv.Length==vertices.Length&&high<3.8f){
+         var lo=Vector2.Min(uv[ts[i]],Vector2.Min(uv[ts[i+1]],uv[ts[i+2]]));
+         var hi=Vector2.Max(uv[ts[i]],Vector2.Max(uv[ts[i+1]],uv[ts[i+2]]));
+         // Native gray tile and entrance paving, excluding painted foliage,
+         // decorative elevated roofs and glass/seat wall faces.
+         paved=lo.x>.799f&&hi.x<.931f&&lo.y>.652f&&hi.y<.868f;
+       }
+     }
+     bool support=old||near||paved;if(support&&!old)recovered++;
+     var dst=support?floor:wall;dst.Add(ts[i]);dst.Add(ts[i+1]);dst.Add(ts[i+2]);
+   }
+   void Add(string n,List<int> ind,int layer){
+      if(ind.Count==0)return;var part=Own(new Mesh{name=n,indexFormat=mesh.indexFormat});part.vertices=vertices;part.SetTriangles(ind,0);
+      Node(n,f.transform,layer).AddComponent<MeshCollider>().sharedMesh=part;
+   }
+   Add(stand?"Hanshin building shell":f.name+" actual walls",wall,WallLayer);
+   Add(stand?"Hanshin actual landings":f.name+" actual paving",floor,FloorLayer);
+   Debug.Log($"[HanshinWalk] split {f.name} floor={floor.Count/3} recovered={recovered} solids={wall.Count/3}");
+ }
+ bool HanshinFloor(V proposed,out V feet,bool continuous){
+   feet=proposed;
+   if(disposed)return false;
+   // Use the current support height. A 2-metre ray origin in the old
+   // solver could jump from the passage below to an occupied upper slab.
+   float origin=proposed.y+MaxStep+.050f;
+   if(world.Raycast(new V(proposed.x,origin,proposed.z),V.down,out var hit,Mathf.Max(4,origin+8),Floors,QueryTriggerInteraction.Ignore)&&hit.normal.y>.8f){
+      feet=hit.point;return true;
+   }
+   if(continuous)return false;
+   // Explicit spawn/travel probes may supply y=0 on a native raised course.
+   // Fall back only if there was no support below that requested elevation.
+   origin=Mathf.Max(2.0f,proposed.y+.4f);
+   if(world.Raycast(new V(proposed.x,origin,proposed.z),V.down,out hit,Mathf.Max(4,origin+8),Floors,QueryTriggerInteraction.Ignore)&&hit.normal.y>.8f){
+      feet=hit.point;return true;
+   }
+   return false;
+ }
+ bool HanshinLand(V previous,V candidate,out V next){
+   next=candidate;
+   if(!HanshinFloor(candidate,out var low,true)||Mathf.Abs(low.y-previous.y)>MaxStep)return false;
+   // A supported toe/heel next to a curb may hold its current level until
+   // the body centre moves beyond a visible tread. No snap to another floor.
+   if(low.y<previous.y-.035f){
+      V delta=V.ProjectOnPlane(candidate-previous,V.up).normalized;
+      if(delta==V.zero)delta=V.forward;
+      foreach(var dir in new[]{delta,-delta,V.Cross(V.up,delta),V.Cross(delta,V.up)}){
+         if(!HanshinFloor(candidate+dir*Radius*.69f,out var support,true)||Mathf.Abs(support.y-previous.y)>.045f)continue;
+         V edge=candidate;edge.y=support.y;if(Clear(edge,Walls)){next=edge;return true;}
+      }
+   }
+   next=low;return Clear(next,Walls);
+ }
+ bool HanshinStepUp(V feet,V step,out V next){
+   next=feet;float length=step.magnitude;if(length<.00001f)return false;
+   V dir=step/length;
+   // Probe the leading foot, never more than one capsule footprint beyond
+   // the exact requested movement. A high wall or unsupported obstacle
+   // fails the support, headroom and raised swept-volume tests.
+   if(!HanshinFloor(feet+dir*(length+Radius*.75f),out var top,true))return false;
+   float rise=top.y-feet.y;
+   if(rise<.022f||rise>MaxStep||!Headroom(feet,rise+Skin))return false;
+   V lifted=feet+V.up*(rise+Skin+.006f),target=feet+step+V.up*rise;
+   if(!Clear(lifted,Walls)||!SweepClear(lifted,target+V.up*(Skin+.006f),Walls)||!Clear(target,Walls))return false;
+   next=target;return true;
+ }
+ bool ValidatedHanshinArc(ref RailPass plan,in SapporoWalker.JumpState jump,bool lowObstacle){
+   hanshinGapFailure=false;
+   if(CheckArc(plan,jump,lowObstacle))return true;
+   // Sapporo keeps the original solver. A real missing/steep ground strip
+   // in Hanshin can be crossed only while airborne, with two real supports.
+   return hanshinCollision&&hanshinGapFailure&&TryHanshinGapBridge(ref plan,jump,lowObstacle);
+ }
+ bool TryHanshinGapBridge(ref RailPass path,in SapporoWalker.JumpState jump,bool lowObstacle){
+   V destination=path.At(path.Seconds);destination.y=path.Start.y;
+   if(!Snap(destination,out var exit)||Mathf.Abs(exit.y-path.Start.y)>.52f)return false;
+   int protectedLayer=lowObstacle?1<<RailLayer:Solid;
+   const float sole=.12f;
+   V ground=path.Start,body=ground+V.up*jump.Height;
+   if(!Clear(body,Walls,sole))return false;
+   float unsupported=0,maxUnsupported=0,whole=0;
+   int count=Mathf.CeilToInt(Mathf.Max(path.Seconds*60,path.Length/.06f));
+   for(int i=1;i<=count;i++){
+      float t=path.Seconds*i/count,u=(float)i/count;
+      V target=path.At(t);
+      target.y=Mathf.Lerp(path.Start.y,exit.y,u);
+      float distance=V.ProjectOnPlane(target-ground,V.up).magnitude;
+      V raised=target+V.up*jump.HeightAt(t);
+      // A real short depression/steep bank is not a virtual floor. Verify
+      // any terrain under the airborne sole as well as actual walls/rails,
+      // and never bridge large voids or use this mode for walking.
+      bool supported=HanshinFloor(target,out var actual,true)&&Mathf.Abs(actual.y-target.y)<.25f;
+      if(!supported){unsupported+=distance;whole+=distance;maxUnsupported=Mathf.Max(maxUnsupported,unsupported);}
+      else unsupported=0;
+      if(maxUnsupported>1.27f||whole>1.55f){
+         if(hanshinAudit)lastHanshinArc=$"unsupported gap {maxUnsupported:F2}m at {target:F3}";
+         return false;
+      }
+      float origin=Mathf.Max(target.y+1.6f,raised.y+.13f);
+      if(world.Raycast(new V(target.x,origin,target.z),V.down,out var raw,origin-target.y+2.8f,Floors,QueryTriggerInteraction.Ignore)&&
+         raw.point.y>raised.y+.065f){
+         if(hanshinAudit)lastHanshinArc=$"visible ground {raw.collider.name} at {raw.point:F3} above jumping sole";
+         return false;
+      }
+      if(!SweepClear(ground,target,protectedLayer)){
+         if(hanshinAudit)DescribeHanshinBlock(ground,target,protectedLayer,0,"gap protected");
+         return false;
+      }
+      if(!SweepClear(body,raised,Walls,sole)){
+         if(hanshinAudit)DescribeHanshinBlock(body,raised,Walls,sole,"gap raised sweep");
+         return false;
+      }
+      ground=target;body=raised;
+   }
+   if(whole<.04f||!SweepClear(body,exit,Walls))return false;
+   path.GapBridge=true;path.BridgeEndY=exit.y;return true;
+ }
+ bool TryHanshinLowAssist(V feet,V dir,float distance,ref SapporoWalker.JumpState jump){
+   // A held direction from rest can jump a real low seat/curb/planter.
+   // The original solver only attempted non-rail obstacles with speed>0.
+   // This is a fully sampled capsule trajectory with a valid far-side floor;
+   // it is not a height bypass or collision toggle.
+   float seconds=-jump.After;
+   if(seconds<.23f||jump.Progress>.37f)return false;
+   float limit=Mathf.Min(distance+1.85f,seconds*3.9f);
+   for(float d=distance+2*Radius+.19f;d<=limit;d+=.08f){
+      if(!Snap(feet+dir*d,out var exit)||Mathf.Abs(exit.y-feet.y)>.23f)continue;
+      var plan=new RailPass{Start=feet,Direction=dir,Length=d,Seconds=seconds,Assisted=true};
+      if(!ValidatedHanshinArc(ref plan,jump,true))continue;
+      jump.Pass=plan;return true;
+   }
+   return false;
+ }
+ bool TryHanshinDrop(V feet,V motion,float dt,ref SapporoWalker.JumpState jump,out V next){
+   next=feet;float length=motion.magnitude;if(length<.00001f)return false;
+   V dir=motion/length;
+   // Do not start a fall while pressed against a wall.
+   if(world.CapsuleCast(feet+Lower,feet+Upper,Radius,dir,out var hit,.31f,Walls,QueryTriggerInteraction.Ignore))return false;
+   for(float d=.33f;d<=1.0f;d+=.055f){
+      V q=feet+dir*d;
+      if(!HanshinFloor(q,out var low,true))continue;
+      float drop=feet.y-low.y; if(drop<=MaxStep||drop>1.35f||!Clear(low,Walls))continue;
+      if(PlanLanding(feet,low,ref jump,true,length/Mathf.Max(.001f,dt))){next=jump.Landing.At(dt);return true;}
+   }
+   return false;
+ }
  internal bool HanshinSpawn(V around,out V result){for(int r=0;r<=24;r++){for(int j=0;j<(r==0?1:24);j++){float a=j*Mathf.PI/12;V p=around+new V(Mathf.Cos(a),0,Mathf.Sin(a))*r*.4f;p.y=0;if(Snap(p,out result))return true;}}result=around;return false;}
  // Deterministic physical checks: continuous floor following and a native
  // rail blocking the runner, with the crossing corridor using an actual span.

@@ -147,6 +147,7 @@ public sealed partial class CourseScene
         }
         walker?.Dispose();
         walker=new SapporoWalker(model,cam);
+        if(HanshinNativeActive&&surface!=null)surface.SetHanshinBodyScale(model.BodyScale);
         walker.WeatherCoat?.BindFaceLight(model.FaceRenderer,RunnerFaceGain);
         pace.SetRunner(walker.Profile,walkSpeed);
         modeExpires=Time.unscaledTime+6;
@@ -176,7 +177,7 @@ public sealed partial class CourseScene
         {
             if(!UmaViewerBuilder.Instance.CurrentUMAContainer) LoadFirstLocalModel();
             if(!AttachWalker()) { WalkUnavailable(); return; }
-            surface=HanshinNativeActive?new SapporoWalkSurface(hanshin,gateObject,startObject):new SapporoWalkSurface(details,gateObject,startObject);
+            surface=HanshinNativeActive?new SapporoWalkSurface(hanshin,gateObject,startObject,walker.Model.BodyScale):new SapporoWalkSurface(details,gateObject,startObject);
             Travel(walkSpot);
             // A new keyboard-only session has no recent mouse input to honour.
             if(walkerPlaced) walkMouseIdle=WalkFollowDelay;

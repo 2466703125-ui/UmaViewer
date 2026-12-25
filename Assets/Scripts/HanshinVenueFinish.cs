@@ -109,6 +109,11 @@ internal sealed class HanshinVenueFinish:IDisposable {
             var go=new GameObject("Hanshin contact receiver");go.transform.SetParent(f.transform,false);go.AddComponent<MeshFilter>().sharedMesh=f.sharedMesh;
             var mr=go.AddComponent<MeshRenderer>();mr.sharedMaterial=mat;mr.shadowCastingMode=ShadowCastingMode.Off;mr.receiveShadows=false;mr.enabled=false;receivers.Add(mr);
         }
+        var arch=course.GetComponentInChildren<HanshinArchitecture>();
+        if(arch)foreach(var item in arch.WalkMeshes)if(item.floor){
+            var go=new GameObject("Hanshin architecture contact receiver");go.transform.SetParent(arch.transform,false);go.AddComponent<MeshFilter>().sharedMesh=item.mesh;
+            var mr=go.AddComponent<MeshRenderer>();mr.sharedMaterial=mat;mr.shadowCastingMode=ShadowCastingMode.Off;mr.receiveShadows=false;mr.enabled=false;receivers.Add(mr);
+        }
         Debug.Log("[HanshinFinish] actual terrain contact receivers="+receivers.Count);
     }
     public void ShowShadow(bool on){shadowEnabled=on;foreach(var r in receivers)if(r)r.enabled=active&&on;}

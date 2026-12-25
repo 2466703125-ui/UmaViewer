@@ -12,7 +12,7 @@ public static class HanshinIntegratedBuild {
  var graphics=PlayerSettings.GetGraphicsAPIs(target);
  bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(target);
  string root=Path.GetFullPath(Path.Combine(Application.dataPath,"../.."));
- string output=Path.Combine(root,"CourseViewer-Integrated-HanshinRefine","UmaViewer.exe");
+ string output=Path.Combine(root,"CourseViewer-Integrated-HanshinArchitecture","UmaViewer.exe");
  try{
    PlayerSettings.SetUseDefaultGraphicsAPIs(target,false);
    PlayerSettings.SetGraphicsAPIs(target,new[]{GraphicsDeviceType.Direct3D11,GraphicsDeviceType.Direct3D12});

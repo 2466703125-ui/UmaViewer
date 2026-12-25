@@ -12,6 +12,7 @@ internal sealed class HanshinDetail : MonoBehaviour {
  readonly List<V> verts=new List<V>(); readonly List<Color32> colors=new List<Color32>(); readonly List<int> index=new List<int>();
  readonly List<Renderer> billboards=new List<Renderer>(); readonly List<Renderer> groups=new List<Renderer>();
  readonly List<(Renderer mesh,List<Renderer> sources)> treeCells=new List<(Renderer,List<Renderer>)>();
+ internal HanshinArchitecture Architecture {get;private set;}
  Material metal; public int Spans,Tiers,Flags,Trees,Ground,Boards,Tris; public V RailFocus,StandFocus,BoardFocus,TreeFocus; public int Weather; public float DetailDistance=260; public readonly List<(V a,V b)> WalkRailTops=new List<(V,V)>();
  const int Ivory=0xf3f2df,Slate=0x3b5157,Steel=0xaabbb7,Green=0x26684f;
  T Own<T>(T item) where T:UnityEngine.Object {owned.Add(item);return item;}
@@ -48,7 +49,7 @@ internal sealed class HanshinDetail : MonoBehaviour {
  var p=transform.InverseTransformPoint(f.transform.position);var key=new Vector2Int(Mathf.FloorToInt(p.x/72),Mathf.FloorToInt(p.z/72));if(!cells.TryGetValue(key,out var list))cells[key]=list=new List<(V,float,float,Renderer)>();list.Add((p,h,b,r));}}
  foreach(var s in cells.Values){var sprites=new List<Renderer>();foreach(var tree in s){Tree(tree.p,tree.h,tree.width);sprites.Add(tree.r);billboards.Add(tree.r);Trees++;var view=tree.p+V.up*tree.h*.49f;if(Trees==1||V.Distance(view,BoardFocus)<V.Distance(TreeFocus,BoardFocus))TreeFocus=view;}treeCells.Add((Flush("Outer planting · volumetric crowns"),sprites));}
  foreach(var t in venue.GetComponentsInChildren<Transform>()){if(!t.name.StartsWith("pos_flag"))continue;var top=transform.InverseTransformPoint(t.position);Pennant(top,Flags++);}
- Flush("Infield · wind-folded pennants");UpdateCells();Debug.Log($"[HanshinHD] Weather={w} railSpans={Spans} tierBays={Tiers} volumetricTrees={Trees} surfaceMeshes={Ground} screenFrames={Boards} flagSockets={Flags} triangles={Tris} batches={groups.Count}");}
+ Flush("Infield · wind-folded pennants");Architecture=HanshinArchitecture.Make(this,venue);UpdateCells();Debug.Log($"[HanshinHD] Weather={w} railSpans={Spans} tierBays={Tiers} volumetricTrees={Trees} surfaceMeshes={Ground} screenFrames={Boards} flagSockets={Flags} triangles={Tris} batches={groups.Count}");}
  void Rail(Mesh m,Matrix4x4 matrix,string label){var v=m.vertices;var uv=m.uv;var t=m.triangles;if(uv.Length!=v.Length)return;
  for(int i=0;i<t.Length;i+=3){int a=t[i],b=t[i+1],c=t[i+2];if(uv[a].y<uv[b].y)(a,b)=(b,a);if(uv[a].y<uv[c].y)(a,c)=(c,a);if(uv[b].y<uv[c].y)(b,c)=(c,b);
  float u=uv[a].y;if(Mathf.Abs(u-uv[b].y)>.0009f||Mathf.Abs((u-uv[c].y)-.007f)>.0016f||(Mathf.Abs(u-.187f)>.0012f&&Mathf.Abs(u-.156f)>.0012f))continue;
@@ -77,9 +78,9 @@ internal sealed class HanshinDetail : MonoBehaviour {
  float u=j/9f,s=(j+1)/9f;Quad(P(u,0),P(s,0),P(s,.74f),P(u,.74f),pal[i%3],.94f+.12f*Mathf.Cos(u*5));Quad(P(u,.74f),P(s,.74f),P(s,1),P(u,1),Ivory,.95f);}}
  void Tree(V p,float h,float width){float r=Mathf.Min(width*.46f,h*.49f);int seed=Mathf.RoundToInt(p.x*17+p.z*23);var rnd=new System.Random(seed);float phase=(float)rnd.NextDouble()*6.28f;
  Tube(p,p+V.up*h*.62f,h*.022f,0x695444,7);for(int j=0;j<8;j++){float a=phase+j*2.39996f;V off=new V(Mathf.Cos(a),0,Mathf.Sin(a));float step=(j+.5f)/8f;V ctr=p+V.up*h*(.42f+.45f*step)+off*r*(.50f-.31f*step);Tube(p+V.up*h*(.24f+.39f*step),ctr,h*.015f,0x775e4b,5);
- float cr=r*(.55f-.12f*step);int n=7;for(int ring=0;ring<4;ring++)for(int k=0;k<n;k++){
- V Point(int layer,int side){float lat=(layer/4f-.5f)*Mathf.PI,lon=phase+side*2*Mathf.PI/n+(layer%2)*.22f;return ctr+new V(cr*Mathf.Cos(lat)*Mathf.Cos(lon),h*.16f*Mathf.Sin(lat),cr*.88f*Mathf.Cos(lat)*Mathf.Sin(lon));}
- var face=colors.Count;Quad(Point(ring,k),Point(ring,k+1),Point(ring+1,k+1),Point(ring+1,k),j%3==0?0x678550:0x52734a,.74f+ring*.088f+.07f*Mathf.Cos(k+phase));
+ float cr=r*(.55f-.12f*step);int n=11;for(int ring=0;ring<6;ring++)for(int k=0;k<n;k++){
+ V Point(int layer,int side){float lat=(layer/6f-.5f)*Mathf.PI,lon=phase+side*2*Mathf.PI/n+(layer%2)*.22f;return ctr+new V(cr*Mathf.Cos(lat)*Mathf.Cos(lon),h*.16f*Mathf.Sin(lat),cr*.88f*Mathf.Cos(lat)*Mathf.Sin(lon));}
+ var face=colors.Count;Quad(Point(ring,k),Point(ring,k+1),Point(ring+1,k+1),Point(ring+1,k),j%3==0?0x678550:0x52734a,.74f+ring*.052f+.07f*Mathf.Cos(k+phase));
  for(int ci=face;ci<colors.Count;ci++){var col=colors[ci];col.a=246;colors[ci]=col;}}}}
  public void SetVisible(bool on){gameObject.SetActive(on);foreach(var r in groups)if(r)r.enabled=on;if(on)UpdateCells();else RestoreSprites();}
  void RestoreSprites(){foreach(var b in billboards)if(b)b.enabled=true;}

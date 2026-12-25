@@ -197,7 +197,11 @@ internal sealed partial class SapporoWalkSurface
 
     internal V MoveGround(V feet,V step,float dt,ref SapporoWalker.JumpState jump,out bool hitWall,bool runningJump,bool pivoting)
     {
-        if(!OnTop(feet,out _,out var axis)) return Move(feet,step,out hitWall,runningJump);
+        if(!OnTop(feet,out _,out var axis)){
+            V moved=Move(feet,step,out hitWall,runningJump);
+            if(hanshinCollision&&hitWall&&!jump.Active&&step.sqrMagnitude>.0000001f&&TryHanshinDrop(moved,step,dt,ref jump,out var dropped)){hitWall=false;return dropped;}
+            return moved;
+        }
         hitWall=false;
         float length=step.magnitude;
         // Turn in place before the first lateral stride. Without this the
