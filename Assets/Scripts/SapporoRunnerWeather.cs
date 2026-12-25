@@ -34,6 +34,12 @@ internal sealed class SapporoRunnerWeather : ScriptableRenderPass, IDisposable
     readonly List<(SkinnedMeshRenderer renderer,int slot)> parts=new List<(SkinnedMeshRenderer,int)>();
     internal Coat State;
     internal int PartCount=>parts.Count;
+    internal SapporoRunnerFaceLight FaceLight {get;private set;}
+    internal void BindFaceLight(Renderer face,Func<float> gain)
+    {
+        FaceLight?.Dispose();
+        FaceLight=new SapporoRunnerFaceLight(face,owner,gain);
+    }
     internal int RenderedFrames,DrawnSlots;
     float nextSoil,soil;
     bool disposed;
@@ -94,6 +100,8 @@ internal sealed class SapporoRunnerWeather : ScriptableRenderPass, IDisposable
     public void Dispose()
     {
         if(disposed)return;disposed=true;
+        FaceLight?.Dispose();
+        FaceLight=null;
         RenderPipelineManager.beginCameraRendering-=Before;
         if(coat){if(Application.isPlaying)UnityEngine.Object.Destroy(coat);else UnityEngine.Object.DestroyImmediate(coat);}
     }

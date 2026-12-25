@@ -24,6 +24,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  static readonly V[] rays={new V(.92f,.23f,.32f).normalized,new V(-.28f,.94f,-.18f).normalized,new V(-.96f,.19f,-.24f).normalized,new V(.22f,.65f,-.73f).normalized};
  V sun,sunFrom;
  internal int Weather=>weather; internal int Period=>period; internal Vector3 Climate=>climate;
+ internal Vector4 Daylight=>day;
  internal bool Temporal=>reconstruction?.Temporal==true;internal bool Upscaled=>reconstruction?.Upscaled==true;
  internal bool RayActive=>ray!=null&&!ray.Failed&&ray.Output&&ray.Samples>0;
  internal bool Rendering=>used&&overlay&&overlay.enabled;

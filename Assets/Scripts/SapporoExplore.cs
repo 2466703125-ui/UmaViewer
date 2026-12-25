@@ -147,6 +147,7 @@ public sealed partial class CourseScene
         }
         walker?.Dispose();
         walker=new SapporoWalker(model,cam);
+        walker.WeatherCoat?.BindFaceLight(model.FaceRenderer,RunnerFaceGain);
         pace.SetRunner(walker.Profile,walkSpeed);
         modeExpires=Time.unscaledTime+6;
         panel.Refresh();
