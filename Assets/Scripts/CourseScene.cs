@@ -202,6 +202,8 @@ public sealed partial class CourseScene : MonoBehaviour
     void SwitchTo(string id, int nextWeather)
     {
         if (!Courses.ContainsKey(id)) return;
+        if (HanshinNativeWeather(id,nextWeather)) return;
+        bool hanshinPrepared=HanshinNativePrepare(id,ref nextWeather,out int hanshinRequested);
         // The natural renderer owns precipitation, surface response and sky.
         // Keep the daylight geometry resident when changing only its weather.
         bool forecast=id=="10001" && natural && detailed && studyMode && summerRequested;
@@ -233,6 +235,7 @@ public sealed partial class CourseScene : MonoBehaviour
             (focus, yaw, pitch, radius) = view;
             Place();
         }
+        HanshinNativeLoaded(hanshinPrepared,hanshinRequested);
         panel.Refresh();
     }
 
@@ -566,6 +569,7 @@ public sealed partial class CourseScene : MonoBehaviour
                 }
             }
         }
+        if(HanshinNativeKeys()) return;
         if(walking) NavigateWalk();
         else NavigateCourse();
         Place();
@@ -580,6 +584,7 @@ public sealed partial class CourseScene : MonoBehaviour
     }
     void Close()
     {
+        HanshinNativeClose();
         StopWalk();
         ResetEnvironment();
         EndPhotography();
