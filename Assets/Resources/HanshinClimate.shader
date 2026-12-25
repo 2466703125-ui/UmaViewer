@@ -1,6 +1,8 @@
 Shader "Course/HanshinClimate" {
 Properties {
  _RayLight("Visibility",2D)="white"{} _Indirect("Indirect",2D)="black"{}
+ _Sky("Daylight dome",2D)="white"{} _CloudNoise("Cloud volume",3D)="white"{}
+ _WeatherSky("Use forecast",Float)=0 _PaneFinish("Pane finish",Float)=0
 }
 SubShader {Tags {"Queue"="Transparent-1"} Pass {
  Cull Off ZWrite Off ZTest Always
@@ -9,11 +11,13 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  #pragma vertex vert
  #pragma fragment frag
  #include "UnityCG.cginc"
- sampler2D _CameraOpaqueTexture,_RayLight,_Indirect;
+ #include "SapporoStudy/Wind.hlsl"
+ #include "SapporoStudy/ForecastSky.hlsl"
+ sampler2D _CameraOpaqueTexture,_RayLight,_Indirect,_Sky;
  UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
  float3 _Forward,_Right,_Up;
  float4 _Climate,_Day,_SunDir,_StandCenter,_RayGrid,_RayLight_TexelSize;
- float _Trace,_ExposureLighting,_Reflections;
+ float _Trace,_ExposureLighting,_Reflections,_WeatherSky,_PaneFinish;
  struct Data{float4 pos:SV_POSITION;float4 screen:TEXCOORD0;float3 dir:TEXCOORD1;};
  Data vert(float4 p:POSITION){
  Data o;o.pos=float4(p.xy,0,1);o.screen=ComputeScreenPos(o.pos);
@@ -36,6 +40,12 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float disc=smoothstep(.9996,.99992,dot(ray,normalize(_SunDir.xyz)))*(1-cloud*.86);
  c+=disc*lerp(float3(.85,.71,.46),float3(.45,.57,.74),night);
  return c; }
+ float3 skyColor(float3 base,float3 ray){
+ if(_WeatherSky<.5||ray.y<=-.02)return skyGrade(base,ray);
+ float2 uv=float2(atan2(ray.x,ray.z)*.15915494+.5,asin(max(.001,ray.y))*.63661977);
+ float3 sky=forecastSky(ray,tex2Dlod(_Sky,float4(uv,0,0)).rgb,_WorldSpaceCameraPos);
+ return lerp(skyGrade(base,ray),sky,smoothstep(-.02,.03,ray.y));
+ }
  float3 lighting(float2 uv,float range,out float3 diffuse){
  diffuse=0;if(_Trace<.5||range>1350)return 1;
  float2 pixel=(uv*_RayGrid.xy-_RayGrid.w)/_RayGrid.z,cell=floor(pixel+.5);
@@ -63,8 +73,8 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  #else
  const float clearDepth=1;
  #endif
- if(raw==clearDepth)return float4(skyGrade(c,dir),1);
- float z=LinearEyeDepth(raw),range=z*length(i.dir);if(range>2400)return float4(skyGrade(c,dir),1);
+ if(raw==clearDepth)return float4(skyColor(c,dir),1);
+ float z=LinearEyeDepth(raw),range=z*length(i.dir);if(range>2400)return float4(skyColor(c,dir),1);
  float3 w=_WorldSpaceCameraPos+i.dir*z;
  float3 dx=ddx(w),dy=ddy(w),normal=normalize(cross(dx,dy)+float3(0,.000001,0));normal*=dot(normal,dir)>0?-1:1;
  float flat=smoothstep(.60,.94,normal.y),down=smoothstep(.1,.8,normal.y),ground=flat*(1-smoothstep(2,4,w.y));
@@ -74,8 +84,8 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float earth=1-green;
  float basin=ground*earth*smoothstep(.44,.72,salt);
  c*=1-rain*(.07+.25*flat+.10*basin);
- if(rain>.002){
  float grazing=pow(saturate(1-abs(dir.y)),3);
+ [branch] if(rain*basin*grazing>.004){
  float ripple=sin(38*length(frac(w.xz*1.6)-.5)-_Time.y*10)*.04;
  float3 refl=reflection(w+float3(0,.018,0),dir,skyGrade(float3(.55,.66,.77),reflect(dir,float3(0,1,0))),uv,z);
  float film=rain*basin*grazing*.65;
@@ -93,13 +103,14 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float transport=lerp(1,.60+.40*vis.x,(1-_Climate.x*.68)*_Trace);
  float ambient=.86+.14*vis.y;
  c*=dst*lerp(1,.88+direct,.47)*transport*ambient;
+ if(_WeatherSky>.5 && ground>.25 && range<1600) c*=1-.13*cloudShadow(w,range)*ground;
  c+=bounce*.13*(1-_Climate.x*.65)*dst*max(0,1-_Day.z*.66);
  float3 standDelta=w-_StandCenter.xyz;
  float lateral=abs(dot(standDelta.xz,float2(.95246,-.30465)));
  float facade=abs(dot(standDelta.xz,float2(.30465,.95246)));
  float window=smoothstep(.17,.04,abs(frac(w.y/5.55)-.59))*(1-smoothstep(15,28,facade))*(1-smoothstep(160,190,lateral))*(1-flat)*smoothstep(3,10,w.y);
  float nearStand=(1-smoothstep(3,49,facade))*(1-smoothstep(180,220,lateral))*ground;
- c+=(float3(.42,.30,.09)*window*.72+float3(.12,.082,.03)*nearStand)*(_Day.z+.45*_Day.y);
+ c+=(float3(.42,.30,.09)*window*lerp(.72,.19,_PaneFinish)+float3(.12,.082,.03)*nearStand)*(_Day.z+.45*_Day.y);
  float fog=1-exp2(-range*(.00012+.00062*_Climate.x+.00059*rain+.00042*snow));
  c=lerp(c,skyGrade(float3(.52,.65,.77),normalize(float3(dir.x,.11,dir.z))),fog*.64);
  return float4(saturate(c),1);

@@ -10,7 +10,8 @@ using V=UnityEngine.Vector3;
 [DefaultExecutionOrder(1200)]
 internal sealed class HanshinClimate:MonoBehaviour {
  Camera cam; UniversalAdditionalCameraData data; CameraOverrideOption depth,opaque;
- HanshinDetail detail; Transform venue; GameObject originalRain;
+ HanshinDetail detail; Transform venue; GameObject originalRain,originalSky;
+ HanshinVenueFinish finish; bool showAudience;
  bool rainOriginal,used,menu=false,hideUi,stats,disposed;
  Material air,drops; MeshRenderer overlay,falling;
  readonly List<UnityEngine.Object> owned=new List<UnityEngine.Object>();
@@ -29,15 +30,21 @@ internal sealed class HanshinClimate:MonoBehaviour {
  internal bool RayActive=>ray!=null&&!ray.Failed&&ray.Output&&ray.Samples>0;
  internal bool Rendering=>used&&overlay&&overlay.enabled;
  internal Transform Venue=>venue;
+ internal int GlazingTriangles=>finish?.GlassTriangles??0;
+ internal bool RefinedSky=>finish?.SkyReady==true;
+ internal int AudienceParts=>finish?.AudienceParts??0;
+ internal void ShowAudience(bool on){showAudience=on;finish?.Audience(on);}
+ internal void ShowWalkerShadow(bool on){finish?.ShowShadow(on);}
  T Own<T>(T x)where T:UnityEngine.Object {owned.Add(x);return x;}
- public static HanshinClimate Make(HanshinDetail d,Transform parent,Camera camera,GameObject nativeRain,int weather,bool check){
+ public static HanshinClimate Make(HanshinDetail d,Transform parent,Camera camera,GameObject nativeRain,GameObject nativeSky,int weather,bool check){
  var g=new GameObject("Hanshin • weather and camera lighting");g.transform.SetParent(d.transform,false);
- var c=g.AddComponent<HanshinClimate>();c.detail=d;c.venue=parent;c.cam=camera;c.originalRain=nativeRain;c.hideUi=check;c.weather=weather;c.climate=c.initial=c.target=c.forecast[weather];c.sun=c.sunFrom=rays[1];
+ var c=g.AddComponent<HanshinClimate>();c.detail=d;c.venue=parent;c.cam=camera;c.originalRain=nativeRain;c.originalSky=nativeSky;c.hideUi=check;c.weather=weather;c.climate=c.initial=c.target=c.forecast[weather];c.sun=c.sunFrom=rays[1];
  try{c.Build();c.EnableCamera();return c;}catch{g.SetActive(false);Destroy(g);throw;}}
  void Build(){
  data=cam.GetComponent<UniversalAdditionalCameraData>();if(!data)throw new InvalidOperationException("Hanshin requires the URP course camera");
  var a=Resources.Load<Shader>("HanshinClimate");var b=Resources.Load<Shader>("HanshinPrecipitation");if(!a||!b||!a.isSupported||!b.isSupported)throw new InvalidOperationException("Hanshin climate shader missing");
  air=Own(new Material(a));drops=Own(new Material(b));
+ finish=new HanshinVenueFinish(venue,transform,originalSky,air);
  overlay=Part("Atmosphere",Own(new Mesh{vertices=new[]{new V(-1,-1,0),new V(3,-1,0),new V(-1,3,0)},triangles=new[]{0,1,2},bounds=new Bounds(V.zero,V.one*500000)}),air);
  var m=Own(new Mesh{name="Local weather volume",indexFormat=IndexFormat.UInt32});const int n=24576;var p=new List<V>(n*4);var uv=new List<Vector2>(n*4);var cols=new List<Color32>(n*4);var inds=new List<int>(n*6);var rnd=new System.Random(10009);
  for(int k=0;k<n;k++){var v=new V((float)rnd.NextDouble(),(float)rnd.NextDouble(),(float)rnd.NextDouble());var c=new Color32((byte)rnd.Next(256),(byte)rnd.Next(256),(byte)rnd.Next(256),255);
@@ -50,7 +57,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  MeshRenderer Part(string name,Mesh mesh,Material mat){var g=new GameObject(name);g.transform.SetParent(transform,false);g.AddComponent<MeshFilter>().sharedMesh=mesh;var r=g.AddComponent<MeshRenderer>();r.sharedMaterial=mat;r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;return r;}
  void EnableCamera(){if(used||!data||!overlay)return;used=true;depth=data.requiresDepthOption;opaque=data.requiresColorOption;data.requiresDepthOption=data.requiresColorOption=CameraOverrideOption.On;
  if(originalRain){rainOriginal=originalRain.activeSelf;originalRain.SetActive(false);}
- overlay.enabled=true;SetAA(aa);ApplyFrame();if(wantsRays)SetRays(true);}
+ finish?.Enable(showAudience);overlay.enabled=true;SetAA(aa);ApplyFrame();if(wantsRays)SetRays(true);}
  internal void SetWeather(int w,bool instant=false){weather=Mathf.Clamp(w,0,3);initial=climate;target=forecast[weather];change=Time.unscaledTime;if(instant)initial=climate=target;}
  internal void SetTime(int slot,bool instant=false){period=(slot+4)%4;dayFrom=day;sunFrom=sun;timeChange=Time.unscaledTime;if(instant){day=dayFrom=hours[period];sun=sunFrom=rays[period];}}
  internal void SetQuality(int n){quality=Mathf.Clamp(n,0,3);detail.DetailDistance=new[]{130,195,260,360}[quality];ApplyFrame();}
@@ -79,7 +86,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  climate=V.Lerp(initial,target,wt);float t=Mathf.SmoothStep(0,1,(Time.unscaledTime-timeChange)/1.6f);day=Vector4.Lerp(dayFrom,hours[period],t);sun=V.Slerp(sunFrom,rays[period],t);
  frameMs=Mathf.Lerp(frameMs,Time.unscaledDeltaTime*1000,.08f);ApplyFrame();}
  internal void SyncCamera()=>ApplyFrame();
- void ApplyFrame(){if(!air||!cam)return;float tan=Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f);
+ void ApplyFrame(){if(!used||!air||!cam)return;finish?.Frame(climate,day,sun);float tan=Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f);
  air.SetVector("_Forward",cam.transform.forward);air.SetVector("_Right",cam.transform.right*tan*cam.aspect);air.SetVector("_Up",cam.transform.up*tan);air.SetVector("_SunDir",sun);air.SetFloat("_Reflections",new[]{0,6,10,16}[quality]);
  foreach(var mat in new[]{air,drops}){mat.SetVector("_Climate",climate);mat.SetVector("_Day",day);}
  falling.enabled=(climate.y+climate.z)>.003f;
@@ -89,13 +96,14 @@ internal sealed class HanshinClimate:MonoBehaviour {
  void OnGUI(){if(!used||hideUi)return;
  if(box==null){box=new GUIStyle(GUI.skin.box){font=UiLocale.FontFor(LabelWeight.Medium),fontSize=15,alignment=TextAnchor.MiddleLeft};button=new GUIStyle(GUI.skin.button){font=UiLocale.FontFor(LabelWeight.Medium),fontSize=14};}
  if(!menu)return;
- GUILayout.BeginArea(new Rect(15,110,310,350),box);GUILayout.BeginHorizontal();GUILayout.Label("阪神 · 画质与时间",button);if(GUILayout.Button("–",button,GUILayout.Width(42)))menu=false;GUILayout.EndHorizontal();
+ GUILayout.BeginArea(new Rect(15,110,310,380),box);GUILayout.BeginHorizontal();GUILayout.Label("阪神 · 画质与时间",button);if(GUILayout.Button("–",button,GUILayout.Width(42)))menu=false;GUILayout.EndHorizontal();
  void Row(string title,string[] items,int selected,Action<int> select){GUILayout.Label(title,box);GUILayout.BeginHorizontal();for(int k=0;k<items.Length;k++){var old=GUI.backgroundColor;if(k==selected)GUI.backgroundColor=new Color(.35f,.82f,.63f);if(GUILayout.Button(items[k],button))select(k);GUI.backgroundColor=old;}GUILayout.EndHorizontal();}
  Row("时段",T,period,i=>SetTime(i));Row("近景细节与湿面反射",Q,quality,SetQuality);Row("抗锯齿 / 超分辨率",A,aa,SetAA);
  GUILayout.BeginHorizontal();if(GUILayout.Button("DXR F4",button))SetRays(!wantsRays);if(GUILayout.Button(exposure>0?"结束摄影":"摄影64帧",button))Photo(exposure>0?0:64);GUILayout.EndHorizontal();GUILayout.Label(rayStatus,box);
  GUILayout.Label("V 探索 · R 赛跑 · Shift 换挡 · 空格跳",box);
+ bool audience=GUILayout.Toggle(showAudience,"  显示原版看台观众");if(audience!=showAudience)ShowAudience(audience);
  stats=GUILayout.Toggle(stats,"  帧率及帧间隔");if(stats)GUILayout.Label($"{(1000/Mathf.Max(1,frameMs)):F1} FPS   {frameMs:F1} ms",box);GUILayout.EndArea();}
  internal void Keys(){if(hideUi||!Application.isFocused)return;if(Input.GetKeyDown(KeyCode.F4))SetRays(!wantsRays);if(Input.GetKeyDown(KeyCode.P))Photo(exposure>0?0:64);if(Input.GetKeyDown(KeyCode.F10)||Input.GetKeyDown(KeyCode.F1))menu=!menu;if(Input.GetKeyDown(KeyCode.F2))stats=!stats;if(Input.GetKeyDown(KeyCode.J))SetAA((aa+1)%4);if(Input.GetKeyDown(KeyCode.T))SetTime(period+1);}
- void OnDisable(){if(!used)return;used=false;ray?.Dispose();ray=null;reconstruction?.Dispose();reconstruction=null;if(data){data.requiresDepthOption=depth;data.requiresColorOption=opaque;}if(originalRain)originalRain.SetActive(rainOriginal);if(overlay)overlay.enabled=false;}
- void OnDestroy(){OnDisable();if(disposed)return;disposed=true;foreach(var x in owned)if(x)Destroy(x);}
+ void OnDisable(){if(!used)return;used=false;ray?.Dispose();ray=null;reconstruction?.Dispose();reconstruction=null;if(data){data.requiresDepthOption=depth;data.requiresColorOption=opaque;}if(originalRain)originalRain.SetActive(rainOriginal);finish?.Disable();if(overlay)overlay.enabled=false;}
+ void OnDestroy(){OnDisable();if(disposed)return;disposed=true;finish?.Dispose();finish=null;foreach(var x in owned)if(x)Destroy(x);}
 }

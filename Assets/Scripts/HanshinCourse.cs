@@ -33,7 +33,7 @@ public sealed partial class CourseScene {
    hanshin=HanshinDetail.Make(course.transform,0,Shader.GetGlobalColor(FogId));
    var args=Environment.GetCommandLineArgs();
    bool qa=args.Any(s=>s.StartsWith("-hanshin-")&&s.EndsWith("-check"));
-   hanshinClimate=HanshinClimate.Make(hanshin,course.transform,cam,precipitation,requested<0?weather:requested,qa);
+   hanshinClimate=HanshinClimate.Make(hanshin,course.transform,cam,precipitation,sky,requested<0?weather:requested,qa);
    hanshin.SetVisible(true);
    Debug.Log("[HanshinNative] enhanced after original course selection: "+selected);
    return true;
@@ -218,12 +218,12 @@ internal sealed class HanshinCourseDriver:MonoBehaviour {
  [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
  static void Boot(){
  var args=Environment.GetCommandLineArgs();
- string flag=args.FirstOrDefault(x=>x=="-hanshin-native-check"||x=="-hanshin-merged-check"||x=="-hanshin-studio-check"||x=="-hanshin-dxr-check"||x=="-hanshin-run-check"||x=="-hanshin-run-live-check");
+ string flag=args.FirstOrDefault(x=>x=="-hanshin-native-check"||x=="-hanshin-merged-check"||x=="-hanshin-studio-check"||x=="-hanshin-dxr-check"||x=="-hanshin-run-check"||x=="-hanshin-run-live-check"||x=="-hanshin-refine-survey");
  if(flag==null)return;
  Debug.unityLogger.logEnabled=true;
  var go=new GameObject("Hanshin • proof (not a selector)");DontDestroyOnLoad(go);go.AddComponent<HanshinCourseDriver>().check=flag;}
  void Update(){if(started)return;try{if(!scene)scene=FindObjectOfType<CourseScene>();if(!scene||!scene.HanshinProofReady(check=="-hanshin-native-check"||check=="-hanshin-merged-check"||check=="-hanshin-run-check"||check=="-hanshin-run-live-check"))return;
  started=true;
- StartCoroutine(check=="-hanshin-run-live-check"?scene.HanshinRunLiveChecks():check=="-hanshin-run-check"?scene.HanshinRunChecks():check=="-hanshin-native-check"||check=="-hanshin-merged-check"?scene.HanshinNativeSelectorChecks():check=="-hanshin-dxr-check"?scene.HanshinDXRChecks():scene.HanshinStudioChecks());}
+ StartCoroutine(check=="-hanshin-refine-survey"?scene.HanshinRefinementSurvey():check=="-hanshin-run-live-check"?scene.HanshinRunLiveChecks():check=="-hanshin-run-check"?scene.HanshinRunChecks():check=="-hanshin-native-check"||check=="-hanshin-merged-check"?scene.HanshinNativeSelectorChecks():check=="-hanshin-dxr-check"?scene.HanshinDXRChecks():scene.HanshinStudioChecks());}
  catch(Exception ex){Debug.LogException(ex);Application.Quit(4);}}
 }
