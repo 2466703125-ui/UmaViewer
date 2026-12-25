@@ -11,7 +11,7 @@ public static class SapporoBuild
     public static void Windows()
     {
         var args = Environment.GetCommandLineArgs();
-        var folder = args.Contains("-test-player") ? "Model-Test" : "RaceViewer";
+        var folder = args.Contains("-character-weather-player") ? "Sapporo-CharacterWeather" : args.Contains("-test-player") ? "Model-Test" : "RaceViewer";
         var output = Path.GetFullPath(Path.Combine(Application.dataPath, "../..", folder, "UmaViewer.exe"));
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
         const BuildTarget target=BuildTarget.StandaloneWindows64;

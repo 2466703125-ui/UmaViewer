@@ -740,6 +740,7 @@ public sealed partial class CourseScene
         }
         walker.Pose(feet,heading,distance,poseSpeed,photoActive && walkSpeed<.001f?0:dt,
             turnBank,torsoLean,pace.Coasting,driveGait,obstructed);
+        walker.WeatherCoat?.Travel(DisplayWeather,dt,distance,!walker.Jump.Airborne,feet,surface);
         // Sprint and collision only affect the displayed distance.
         cam.fieldOfView=walkFov+5*sprintView;
         // Pose already includes push-off, flight, the new support height

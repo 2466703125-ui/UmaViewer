@@ -109,6 +109,14 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         return node;
     }
 
+    internal float MudFactorAt(V feet)
+    {
+        if(disposed || !world.Raycast(feet+V.up*.22f,V.down,out var hit,.54f,Floors|Platforms,QueryTriggerInteraction.Ignore)) return 0;
+        string id=hit.collider.gameObject.name;
+        return id.StartsWith("dirt_",StringComparison.Ordinal)?1f:
+            id.StartsWith("turf_",StringComparison.Ordinal)?.38f:0;
+    }
+
     bool Floor(V proposed,out V feet)
     {
         feet=proposed;

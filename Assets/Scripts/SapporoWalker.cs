@@ -13,6 +13,7 @@ internal sealed class SapporoWalker : IDisposable
     readonly Quaternion savedRotation;
     readonly Animator animator;
     readonly SapporoWalkerShadow shadow;
+    internal readonly SapporoRunnerWeather WeatherCoat;
     readonly bool applyMotion;
     readonly AnimatorCullingMode culling;
     readonly RuntimeAnimatorController preview;
@@ -549,6 +550,7 @@ internal sealed class SapporoWalker : IDisposable
         {
             model.SetForwardGaze(true);
             shadow=new SapporoWalkerShadow(model.transform,cam);
+            WeatherCoat=new SapporoRunnerWeather(model.transform,cam,model.BodyScale);
             const string common="3d/motion/event/body/type00/anm_eve_type00_";
             var body=model.PreviewBody??model.CharaEntry;
             int id=body?.Id??0;
@@ -842,6 +844,7 @@ internal sealed class SapporoWalker : IDisposable
     public void Dispose()
     {
         Freeze(false);
+        WeatherCoat?.Dispose();
         shadow?.Dispose();
         if(Animated) graph.Destroy();
         if(Model)
