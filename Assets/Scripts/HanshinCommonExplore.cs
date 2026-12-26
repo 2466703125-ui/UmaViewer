@@ -41,6 +41,12 @@ public sealed partial class CourseScene {
    ("水沟障碍","Water",new V(111.6532f,-1.09894f,79.492f),-73.16f),
    ("斜穿竹栅","Bamboo",new V(144.059f,-.079f,-49.713f),54.78f),
    ("九号岔口","Fork",new V(-145.9523f,-1.115f,84.434f),39.48f),
+   ("内场马道","Inner",SapporoWalkSurface.HanshinCoord(-25,94.3f,-1.447f),107.74f),
+   ("直道马道","Outer",SapporoWalkSurface.HanshinCoord(47,186.69f,-2.034f),-72.26f),
+   ("内场连廊","Crossing",SapporoWalkSurface.HanshinCoord(271,80.68f,-.75f),107.74f),
+   ("看台坡道","Stand ramp",SapporoWalkSurface.HanshinCoord(278,193.25f,-.22f),107.74f),
+   ("后直马道","Back road",SapporoWalkSurface.HanshinCoord(-347,9.4f,-.85f),-72.26f),
+   ("内场岔口","Spur",SapporoWalkSurface.HanshinCoord(-258.6f,6.3f,-1.554f),178f),
    ("地下马道","Horseway",SapporoWalkSurface.HanshinCoord(139,257,-4.19f),-72.26f),
    ("亮相圈马道","Paddock ramp",SapporoWalkSurface.HanshinCoord(157,300.72f,.043f),-72.26f)
  }).ToArray();

@@ -20,6 +20,14 @@ internal sealed partial class HanshinDetail {
         Tokyo=true;
         var binding=JsonUtility.FromJson<Binding>(Resources.Load<TextAsset>("TokyoBinding").text);
         TokyoStops=binding.places.Select(p=>(p.zh,p.en,new V(p.x,p.y,p.z),p.heading)).Concat(new[]{
+            ("砂地西口","Dirt west",FuchuLane(-247,153.56f,-1.295f),88f),
+            ("砂地东口","Dirt east",FuchuLane(-151,154.8f,-.43f),-92f),
+            ("内场西廊","West walk",FuchuLane(-127,58.21f,-2.041f),-92f),
+            ("内场东廊","East walk",FuchuLane(214,94.7f,-1.036f),-92f),
+            ("花园台阶","Rose steps",FuchuLane(-18.56f,52.67f,-3.452f),-149f),
+            ("花园缓坡","Rose ramp",FuchuLane(-42.03f,51.9f,-3.419f),88f),
+            ("内场南口","South",FuchuLane(-56.1f,-64,-1.913f),178f),
+            ("东侧马道","East chute",FuchuLane(327,231,-2.406f),88f),
             ("马道入口","Horse gate",FuchuLane(-111,225.505f,-.906f),-92f),
             ("地下马道","Horseway",FuchuLane(-190,257,-5.27f),-2f),
             ("亮相圈马道","Paddock ramp",FuchuLane(-122.46f,310.25f,1.122f),-92f)
@@ -64,6 +72,7 @@ internal sealed partial class HanshinDetail {
                     throw new InvalidDataException("Fuchu horse gate "+b);
                 remove[770]=remove[771]=true;
             }
+            InfieldOpenings(filter,remove,true);
             var kept=new List<int>(tris.Length);
             for(int k=0;k<cut.count;k++)if(!remove[k]){kept.Add(tris[k*3]);kept.Add(tris[k*3+1]);kept.Add(tris[k*3+2]);}
             var clone=Own(Instantiate(mesh));clone.name=mesh.name+" Fuchu retained";

@@ -27,7 +27,7 @@ internal sealed partial class HanshinArchitecture {
         if(Fuchu)return FuchuCover(head,false)>.5f;
         if(!Nigawa||shelter==null)return false;
         int x=Mathf.FloorToInt((head.x+60)*2048/768),z=Mathf.FloorToInt((head.z+40)*2);
-        return (uint)x<2048&&(uint)z<1024&&shelter[z*2048+x]*.2f-7f>head.y+.34f;
+        return (uint)x<2048&&(uint)z<1024?shelter[z*2048+x]*.2f-7f>head.y+.34f:BeyondAtlas(head);
     }
     // Sample a tent-filtered patch around the head, not the camera. Keep the
     // rain particle test above binary but let the skin cross a soffit smoothly.
@@ -36,7 +36,7 @@ internal sealed partial class HanshinArchitecture {
         if(!Nigawa||shelter==null)return 0;
         float x=(head.x+60)*(2048f/768)-.5f,z=(head.z+40)*2-.5f;
         int ix=Mathf.FloorToInt(x),iz=Mathf.FloorToInt(z);
-        if(ix< -2||ix>2048||iz< -2||iz>1024)return 0;
+        if(ix< -2||ix>2048||iz< -2||iz>1024)return BeyondAtlas(head)?1:0;
         float sum=0,threshold=(head.y+.34f+7f)*5f;
         for(int j=iz-1;j<=iz+2;j++){
             if((uint)j>=1024)continue;

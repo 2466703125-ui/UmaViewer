@@ -40,7 +40,7 @@ internal sealed partial class HanshinDetail : MonoBehaviour {
  var railShader=Resources.Load<Shader>("HanshinRunningRail");
  var rails=railShader&&railShader.isSupported?new HanshinRailwork():null;
  if(rails==null)Debug.LogWarning("[HanshinRail] shader unavailable, using legacy rail cover");
- var surfaces=venue.GetComponentsInChildren<MeshFilter>();var cells=new Dictionary<Vector2Int,List<(V p,float h,float width,Renderer r)>>();
+ var surfaces=venue.GetComponentsInChildren<MeshFilter>();OpenHanshinLinks(surfaces);var cells=new Dictionary<Vector2Int,List<(V p,float h,float width,Renderer r)>>();
  foreach(var f in surfaces){var mesh=f.sharedMesh;if(!mesh)continue;var mat=transform.worldToLocalMatrix*f.transform.localToWorldMatrix;string n=f.name;
  if(n=="dirt_lm00"||n=="dirt_lm01"||n=="turf_lm00"||n=="turf_lm01"){
  var child=new GameObject("Surface · "+n);child.transform.SetParent(f.transform,false);child.AddComponent<MeshFilter>().sharedMesh=mesh;
@@ -97,7 +97,7 @@ internal sealed partial class HanshinDetail : MonoBehaviour {
  for(int ci=face;ci<colors.Count;ci++){var col=colors[ci];col.a=246;colors[ci]=col;}}}}
  public void SetVisible(bool on){gameObject.SetActive(on);foreach(var r in groups)if(r)r.enabled=on;if(on)UpdateCells();else RestoreSprites();}
  void RestoreSprites(){foreach(var b in billboards)if(b)b.enabled=true;}
- void OnDisable(){if(Tokyo)RestoreTokyo();RestoreSprites();foreach(var r in groups)if(r)r.enabled=false;}
+ void OnDisable(){if(Tokyo||fuchuBase.Count!=0)RestoreTokyo();RestoreSprites();foreach(var r in groups)if(r)r.enabled=false;}
  void OnDestroy(){RestoreSprites();foreach(var r in groups)if(r&&!r.transform.IsChildOf(transform))Destroy(r.gameObject);foreach(var o in owned)if(o)Destroy(o);}
  float tick;void LateUpdate(){if(Time.unscaledTime>tick){UpdateCells();tick=Time.unscaledTime+.25f;}}
  void UpdateCells(){var cam=Camera.main;if(!cam)return;foreach(var c in treeCells){if(!c.mesh)continue;bool near=c.mesh.bounds.SqrDistance(cam.transform.position)<DetailDistance*DetailDistance;c.mesh.enabled=near;foreach(var r in c.sources)if(r)r.enabled=!near;}}

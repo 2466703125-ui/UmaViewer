@@ -27,9 +27,17 @@ internal sealed partial class HanshinArchitecture {
             spans=solids?new[]{6156,6191,6204,6227,6240,6251}:new[]{10558,10701,10714,10845,10858,10881};
         }else if(group==Subsoil&&!solids){
             if(raw.Length!=182432*12)throw new InvalidDataException("Hyogo terrain revision");
-            spans=new[]{99397,99397,99996,100001,100594,100605,101196,101205,101800,101800,
-                101802,101803,102406,102407,102409,102409,102412,102415,103010,103019,
-                103021,103021,103614,103614,103616,103619,182360,182361};
+            spans=new[]{
+                89740,89747,90266,90266,90268,90271,90273,90273,90340,90351,90353,90353,90870,90877,
+                90944,90944,90946,90952,90954,90957,91474,91481,92078,92083,92670,92673,93274,93277,
+                93876,93881,93930,93931,93978,93981,94480,94480,94482,94485,94528,94535,94537,94537,
+                94582,94582,94584,94585,95086,95089,95126,95139,95180,95185,95188,95189,95191,95191,
+                95670,95671,95676,95677,95679,95679,95730,95730,95732,95739,95792,95795,96274,96283,
+                96342,96343,96396,96399,96878,96885,96946,96947,96949,96949,97550,97550,97552,97553,
+                98156,98157,98164,98165,98167,98167,98760,98763,98765,98765,98768,98768,98770,98771,
+                99360,99369,99397,99397,99958,99958,99960,99961,99966,99969,99996,100001,100564,100569,
+                100594,100605,101196,101205,101800,101800,101802,101803,102406,102407,102409,102409,102412,102415,
+                103010,103019,103021,103021,103614,103614,103616,103619,182360,182361,182390,182399};
         }else return raw;
         int size=raw.Length;
         for(int i=0;i<spans.Length;i+=2)size-=(spans[i+1]-spans[i]+1)*12;
@@ -47,6 +55,10 @@ internal sealed partial class HanshinArchitecture {
         if(!file)throw new InvalidDataException("Horse passage missing");
         try{ ReadDistrict(file,glass,true); }
         finally{Resources.UnloadAsset(file);}
+        var links=Resources.Load<TextAsset>(Fuchu?"TokyoLinks":"HanshinLinks");
+        if(!links)throw new InvalidDataException("Missing infield links");
+        try{ReadDistrict(links,glass,true);}
+        finally{Resources.UnloadAsset(links);}
     }
     // Only the shelter channel changes. This also fills below-grade gaps
     // where the original atlas had no raised canopy above open ground.
@@ -56,6 +68,7 @@ internal sealed partial class HanshinArchitecture {
         V Pos(float a,float b)=>Fuchu?HanshinDetail.FuchuLane(a,b,0):SapporoWalkSurface.HanshinCoord(a,b);
         V l=Pos(xa,n),r=Pos(xb,n),u=Pos(1,0),v=Pos(0,1);
         float ox=Fuchu?960:60,oz=Fuchu?288:40,dx=.375f,dz=Fuchu?.375f:.5f;
+        InfieldCover(rgba,w,h,ox,oz,dx,dz);
         // The public walkways above the new roof remain exposed to rain:
         // the conservative soffit height is below their walking surface.
         void Cover(float u0,float u1,float n0,float n1,byte floor){

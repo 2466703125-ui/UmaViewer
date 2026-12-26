@@ -114,6 +114,8 @@ def build(tokyo):
         else:
             hi,hj=ground-at(i).z+.276,ground-at(i+1).z+.276
         for sign in (-1,1):
+            # Four bays on the south return open onto the dirt-course spur.
+            if tokyo and i<4 and sign==1:continue
             x,y=sorted([sign*a,sign*(a+.2)])
             u,v=sorted([sign*b,sign*(b+.2)])
             strip(i,x,y,u,v,-.15,hi,-.15,hj,concrete if i>=mouth else white,2)
@@ -245,6 +247,7 @@ def build(tokyo):
         a,b=half(i),half(i+1)
         p=at(i,0,cap(i));q=at(i+1,0,cap(i+1))
         for s in (-1,1):
+            if tokyo and i<4 and s==1:continue
             u,v=s*(a-.36),s*(b-.36)
             member(at(i,u,cap(i)-.094),at(i+1,v,cap(i+1)-.094),.141,.068,joint)
             member(at(i,u,cap(i)-.135),at(i+1,v,cap(i+1)-.135),.068,.021,steel)
