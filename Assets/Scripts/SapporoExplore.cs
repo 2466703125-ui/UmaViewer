@@ -229,7 +229,7 @@ public sealed partial class CourseScene
         if(index<0||index>=spots.Length)index=0;
         var point=spots[index];
         V landing;
-        bool found=TokyoActive?surface.Snap(point.point,out landing)&&Mathf.Abs(point.point.y-landing.y)<.38f:
+        bool found=(TokyoActive||ChukyoActive)?surface.Snap(point.point,out landing)&&Mathf.Abs(point.point.y-landing.y)<.38f:
             HanshinNativeActive?surface.HanshinTravelSpot(point.point,index,out landing):
             surface.Snap(point.point,out landing)||surface.Snap(point.point+V.left*5,out landing);
         if(!found)
@@ -240,7 +240,8 @@ public sealed partial class CourseScene
         }
         if(exportPending) CancelStill();
         ReleaseExposure();
-        if(TokyoActive){ResetTokyoCar();walkPage=index/18;}
+        if(TokyoActive)ResetTokyoCar();
+        if(TokyoActive||ChukyoActive)walkPage=index/18;
         walkSpot=index;
         if(HanshinNativeActive&&hanshin.Architecture)hanshin.Architecture.ResetVision();
         feet=landing;
@@ -254,7 +255,7 @@ public sealed partial class CourseScene
         radius=walkRadius=WalkHomeRadius;
         // Let these viewpoints show their landmarks on arrival.
         // The first forward input uses the normal framing recovery.
-        if(!TokyoActive && HanshinNativeActive && index>=18 && index<=23)
+        if(selected=="10009" && HanshinNativeActive && index>=18 && index<=23)
         {
             pitch=index==18 ? 1.5f : index==19 ? 2f : 4f;
             radius=walkRadius=5.5f;
