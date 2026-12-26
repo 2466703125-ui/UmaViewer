@@ -93,5 +93,27 @@ for index,x,z,y,h in grove:
         if chan:
             for u in np.arange(0,.45,.01):
                 blot(x+a*h*u,z+b*h*u,.51,.46,chan,.54)
+# Optional infield survey. The three directional channels follow the same
+# solar vectors as the perimeter, with a separate near-contact silhouette.
+if (out/'Infield.json').exists():
+    field=json.loads((out/'Infield.json').read_text())
+    suns=[(.28/.94,.18/.94),(-.92/.23,-.32/.23),(.96/.19,.24/.19)]
+    for k,x,z,y,h,form in field['grove']:
+        blot(x,z,1.37,1.21,3,.97)
+        w=h*(.16 if form else .237)
+        for chan,(a,b) in enumerate(suns):
+            for v in np.arange(.28,.98,.048):
+                span=w*(1.02-abs(v-.66)*1.96)
+                blot(x+a*h*v,z+b*h*v,span*1.07,span,chan,.81)
+            for v in np.arange(0,.42,.022):
+                blot(x+a*h*v,z+b*h*v,.38,.38,chan,.67)
+    for number,x,z,dx,dz,du,dv,y,height,depth,pack in field['fences']:
+        for across in np.arange(-8.86,8.9,.28):
+            a=x-across*dz
+            b=z+across*dx
+            r=.48 if number==2 else depth*.356
+            for chan,(sx,sz) in enumerate(suns):
+                for f in np.arange(.2,height+.08,.134):
+                    blot(a+f*sx,b+f*sz,r,r,chan,.89)
 with gzip.GzipFile(str(Path(__file__).resolve().parents[1]/'Assets/Resources/HanshinGroveLight.bytes'),'wb',mtime=0) as file:
     file.write(np.rint(visibility*255).astype('u1').tobytes())

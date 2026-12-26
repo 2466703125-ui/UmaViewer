@@ -36,7 +36,10 @@ public sealed partial class CourseScene {
    ("中央马道","Chute",SapporoWalkSurface.HanshinCoord(168.91f,204,0),17.74f),
    ("计时大屏","Display",new V(156.54f,-.886f,87.14f),-157.4f),
    ("看台后庭","Rear court",SapporoWalkSurface.HanshinCoord(75,303,0),-162.26f),
-   ("外圈弯道","Outer turn",new V(-420.9008f,.367f,-7.724f),8f)
+   ("外圈弯道","Outer turn",new V(-420.9008f,.367f,-7.724f),8f),
+   ("水沟障碍","Water",new V(111.6532f,-1.09894f,79.492f),-73.16f),
+   ("斜穿竹栅","Bamboo",new V(144.059f,-.079f,-49.713f),54.78f),
+   ("九号岔口","Fork",new V(-145.9523f,-1.115f,84.434f),39.48f)
  }).ToArray();
  }}
  void HanshinProofPose(V p,V dir){

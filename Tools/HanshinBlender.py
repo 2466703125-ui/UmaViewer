@@ -52,7 +52,7 @@ def flush():
     for i,m in enumerate(palette):
         me.materials.append(mat(m));palette[m]=i
     me.polygons.foreach_set('material_index',np.asarray([palette[c] for c in paints],dtype='i'))
-    if chunk.startswith("05 Garden"):
+    if chunk.startswith(("05 Garden","06 Infield")):
         me.polygons.foreach_set("use_smooth",np.array([c[1]==18 for c in paints],dtype=bool))
     attr=me.attributes.new('Surface','INT','FACE');attr.data.foreach_set('value',np.array(collision,dtype='i'))
     obj=bpy.data.objects.new(chunk,me);obj['Distance']=distance;obj['Hanshin']=True
@@ -573,7 +573,12 @@ def crown(x,y,h,w,rgb):
         for i in [1,9]:ix.append((i+k,i+l,i+l+8,i+k+8))
     # Smooth the large shade masses, then grow folded leaves from actual
     # faces. Each clump shares its attachment points with its near LOD.
-    mesh(pts,ix,(rgb,18))
+    # Bind the infield leaves to the same diagonal that leafwork samples.
+    # Blender is free to split a warped quad on the opposite diagonal.
+    surface=ix
+    if chunk.startswith('06 Infield'):
+        surface=[tri for f in ix for tri in ([f] if len(f)==3 else [f[:3],(f[0],f[2],f[3])])]
+    mesh(pts,surface,(rgb,18))
     crowns.append((pts,ix,w))
 def leafwork(pts,ix,width):
     colors=[0x5c873e,0x67894a,0x83a358,0x436f33,0x4d7d3c] if width>1 else [0x647f38,0x486830,0x94ae4e,0x8f9e44,0x668038]
@@ -711,6 +716,11 @@ if __name__=='__main__' and '--export' not in args:
     vision=Path(__file__).with_name('HanshinVision.py')
     exec(compile(vision.read_text(encoding='utf-8-sig'),str(vision),'exec'),globals())
     build_vision(json.loads((blendfile.parent/'Grove.json').read_text()))
+    spec=blendfile.parent/'Infield.json'
+    if spec.exists():
+        infield=Path(__file__).with_name('HanshinInfield.py')
+        exec(compile(infield.read_text(encoding='utf-8-sig'),str(infield),'exec'),globals())
+        build_infield(json.loads(spec.read_text()))
     district(json.loads(datafile.read_text()));flush()
     # Directional survey bookmarks for inspection. No external file links.
     for name,eye,target in [('Paddock',(176,324,7.12),(209,299,6.5)),('Gate',(161,380,7.2),(161,354,8.2)),('Gallery',(225,274,7.2),(183,298,6.4)),('Aerial',(406,674,375),(106,156,0)),
@@ -728,6 +738,10 @@ if __name__=='__main__' and '--export' not in args:
                             ('East portal',(30,284,2.22),(18,258,4)),
                             ('Turf Vision',(136,132,4),(118.74,85.93,7.96)),
                             ('Groves',(-335,-115,54),(-418,-135,7)),
+                            ('Water',(70,104,1.6),(61,110,-.5)),
+                            ('Crossing',(96,-56,4),(110,-59,.5)),
+                            ('Bamboo',(155,8,1.9),(165,12,.4)),
+                            ('Infield',(272,53,52),(253,25,0)),
                             ('Group',(143.03,244.2,27.48),(143.03,250.26,27.15))]:
         cam=bpy.data.cameras.new(name);cam.lens=25;cam.clip_end=14000
         o=bpy.data.objects.new(name,cam);scene.collection.objects.link(o);o.location=xy(*eye);o.rotation_euler=(xy(*target)-o.location).to_track_quat('-Z','Y').to_euler()

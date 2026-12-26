@@ -43,7 +43,7 @@ public sealed partial class CourseScene {
                 writer.WriteLine("mode,scene,samples,ms,cpuFrameMs,gpuFrameMs,activeTris,activeCells,renderCount");
                 foreach(int samples in habit?new[]{oldSamples,8,2}.Distinct():new[]{8,2}){
                     asset.msaaSampleCount=samples;QualitySettings.antiAliasing=samples;cam.allowMSAA=true;
-                    foreach(string label in habit?(samples==oldSamples?new[]{"upper-concourse","upper-pan","upper-walk","turf-follow","turf-orbit","gallery","approach","food-walk","sixth-room","east-foyer","west-foyer","east-walk","west-walk","front-field","front-walk","front-podium","front-chute","vision-display","vision-court","vision-bend"}:new[]{"upper-pan","turf-follow"}):new[]{"upper-concourse","paddock","turf-follow","turf-orbit"}){
+                    foreach(string label in habit?(samples==oldSamples?new[]{"upper-concourse","upper-pan","upper-walk","turf-follow","turf-orbit","gallery","approach","food-walk","sixth-room","east-foyer","west-foyer","east-walk","west-walk","front-field","front-walk","front-podium","front-chute","vision-display","vision-court","vision-bend","brush-bank","brush-cane","brush-fork","dirt-follow","brush-grove"}:new[]{"upper-pan","turf-follow"}):new[]{"upper-concourse","paddock","turf-follow","turf-orbit"}){
                         Travel(0);
                         V C(float u,float n,float y=0)=>SapporoWalkSurface.HanshinCoord(u,n,y);
                         V origin=feet,bearing=Quaternion.Euler(0,heading,0)*V.forward;
@@ -90,12 +90,23 @@ public sealed partial class CourseScene {
                             if(walkSpot!=slot)throw new InvalidOperationException("Cannot reach "+label);
                             origin=feet;bearing=Quaternion.Euler(0,heading,0)*V.forward;apron=true;
                         }
+                        if(label=="brush-bank"||label=="brush-cane"||label=="brush-fork"){
+                            int slot=label=="brush-bank"?21:label=="brush-cane"?22:23;
+                            Travel(slot);
+                            if(walkSpot!=slot)throw new InvalidOperationException("Cannot reach "+label);
+                            origin=feet;bearing=Quaternion.Euler(0,heading,0)*V.forward;apron=true;
+                        }
+                        if(label=="brush-grove"||label=="dirt-follow"){
+                            bool dirt=label=="dirt-follow";
+                            if(!surface.Snap(dirt?C(144,140,-.67f):C(270,-13),out origin))throw new InvalidOperationException("Cannot place "+label);
+                            bearing=(dirt?C(1,.011f):C(-.4f,1)).normalized;apron=true;
+                        }
                         if(label=="paddock"){
                             if(surface.Snap(C(212,316,0),out var actual))origin=actual;
                             bearing=(C(260,311)-C(212,316)).normalized;
                         }
                         HanshinProofPose(origin,bearing);walkRadius=radius=3.5f;walkFov=40;cam.fieldOfView=40;pitch=apron?6:23;
-                        bool moving=label=="front-chute"||label=="front-walk"||label=="east-walk"||label=="west-walk"||label=="food-walk"||label=="turf-follow"||label=="upper-walk";
+                        bool moving=label=="dirt-follow"||label=="front-chute"||label=="front-walk"||label=="east-walk"||label=="west-walk"||label=="food-walk"||label=="turf-follow"||label=="upper-walk";
                         if(moving&&!pace.Jogging)pace.Shift(0);
                         // Allow asset loads, first GPU frame and local geometry to settle.
                         float begin=Time.realtimeSinceStartup;

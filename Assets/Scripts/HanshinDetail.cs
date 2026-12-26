@@ -37,28 +37,38 @@ internal sealed class HanshinDetail : MonoBehaviour {
  var map=Resources.Load<Texture2D>("SapporoStudy/"+prefix+"_diff_1k");var bump=Resources.Load<Texture2D>("SapporoStudy/"+prefix+"_nor_gl_1k");if(!map||!bump)throw new InvalidOperationException("Missing Hanshin surface textures");
  m.SetTexture("_Map",map);m.SetTexture("_Normal",bump);return m;}
  var grass=Surface("grass_ground",false);var dirt=Surface("raked_dirt",true);
+ var railShader=Resources.Load<Shader>("HanshinRunningRail");
+ var rails=railShader&&railShader.isSupported?new HanshinRailwork():null;
+ if(rails==null)Debug.LogWarning("[HanshinRail] shader unavailable, using legacy rail cover");
  var surfaces=venue.GetComponentsInChildren<MeshFilter>();var cells=new Dictionary<Vector2Int,List<(V p,float h,float width,Renderer r)>>();
  foreach(var f in surfaces){var mesh=f.sharedMesh;if(!mesh)continue;var mat=transform.worldToLocalMatrix*f.transform.localToWorldMatrix;string n=f.name;
  if(n=="dirt_lm00"||n=="dirt_lm01"||n=="turf_lm00"||n=="turf_lm01"){
  var child=new GameObject("Surface · "+n);child.transform.SetParent(f.transform,false);child.AddComponent<MeshFilter>().sharedMesh=mesh;
  var r=child.AddComponent<MeshRenderer>();r.sharedMaterial=n.StartsWith("turf")?grass:dirt;r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;groups.Add(r);Ground++;continue;}
- if(n.StartsWith("fence0")&&n.EndsWith("_H")&&mesh.isReadable)Rail(mesh,mat,n);
+ if(n.StartsWith("fence0")&&n.EndsWith("_H")&&mesh.isReadable)Rail(mesh,mat,n,rails);
  if(n=="base04"&&mesh.isReadable)Stand(mesh,mat);
  if(n=="monitor_A"&&mesh.isReadable)ScreenFrame(mesh,mat);
  if(n.TrimStart('_').StartsWith("tree_",StringComparison.OrdinalIgnoreCase)&&!n.Contains("thicket")&&(f.GetComponentInParent<Gallop.CourseBillboardBounds>()||f.GetComponentsInParent<Transform>().Any(q=>q.name.StartsWith("pfb_env_race10009_6000")))){
  var r=f.GetComponent<MeshRenderer>();if(!r||!r.enabled||r.forceRenderingOff)continue;var size=V.Scale(mesh.bounds.size,f.transform.lossyScale);float h=Mathf.Abs(size.y),b=Mathf.Max(Mathf.Abs(size.x),Mathf.Abs(size.z));if(h<3||h>50||b<2||b>30)continue;
  var p=transform.InverseTransformPoint(f.transform.position);var key=new Vector2Int(Mathf.FloorToInt(p.x/72),Mathf.FloorToInt(p.z/72));if(!cells.TryGetValue(key,out var list))cells[key]=list=new List<(V,float,float,Renderer)>();list.Add((p,h,b,r));}}
+ if(rails!=null){
+ var railMaterial=Own(new Material(railShader));railMaterial.SetColor("_Haze",haze);
+ rails.Bake(m=>{
+ Own(m);var g=new GameObject(m.name);g.transform.SetParent(transform,false);
+ g.AddComponent<MeshFilter>().sharedMesh=m;var r=g.AddComponent<MeshRenderer>();
+ r.sharedMaterial=railMaterial;r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;groups.Add(r);
+ Tris+=(int)m.GetIndexCount(0)/3;});}
  foreach(var s in cells.Values){var sprites=new List<Renderer>();foreach(var tree in s){Tree(tree.p,tree.h,tree.width);sprites.Add(tree.r);billboards.Add(tree.r);Trees++;var view=tree.p+V.up*tree.h*.49f;if(Trees==1||V.Distance(view,BoardFocus)<V.Distance(TreeFocus,BoardFocus))TreeFocus=view;}treeCells.Add((Flush("Outer planting · volumetric crowns"),sprites));}
  foreach(var t in venue.GetComponentsInChildren<Transform>()){if(!t.name.StartsWith("pos_flag"))continue;var top=transform.InverseTransformPoint(t.position);Pennant(top,Flags++);}
  Flush("Infield · wind-folded pennants");Architecture=HanshinArchitecture.Make(this,venue);if(!Environment.GetCommandLineArgs().Contains("-hanshin-seams-baseline"))Nature=HanshinNature.Make(this,venue);UpdateCells();Debug.Log($"[HanshinHD] Weather={w} railSpans={Spans} tierBays={Tiers} volumetricTrees={Trees} surfaceMeshes={Ground} screenFrames={Boards} flagSockets={Flags} triangles={Tris} batches={groups.Count}");}
- void Rail(Mesh m,Matrix4x4 matrix,string label){var v=m.vertices;var uv=m.uv;var t=m.triangles;if(uv.Length!=v.Length)return;
+ void Rail(Mesh m,Matrix4x4 matrix,string label,HanshinRailwork rails){var v=m.vertices;var uv=m.uv;var t=m.triangles;if(uv.Length!=v.Length)return;
  for(int i=0;i<t.Length;i+=3){int a=t[i],b=t[i+1],c=t[i+2];if(uv[a].y<uv[b].y)(a,b)=(b,a);if(uv[a].y<uv[c].y)(a,c)=(c,a);if(uv[b].y<uv[c].y)(b,c)=(c,b);
  float u=uv[a].y;if(Mathf.Abs(u-uv[b].y)>.0009f||Mathf.Abs((u-uv[c].y)-.007f)>.0016f||(Mathf.Abs(u-.187f)>.0012f&&Mathf.Abs(u-.156f)>.0012f))continue;
  V p=matrix.MultiplyPoint3x4(v[a]),q=matrix.MultiplyPoint3x4(v[b]),l=(q-p).normalized,across=V.ProjectOnPlane(matrix.MultiplyPoint3x4(v[c])-p,l);across.y=0;
  float len=V.Distance(p,q),r=across.magnitude*.5f+.009f;if(len<.4f||len>35||r<.025f||r>.15f)continue;
- p+=across*.5f-V.up*(r*.57f);q+=across*.5f-V.up*(r*.57f);Tube(p,q,r,Ivory,10);Tube(p+.06f*l,p+.23f*l,r+.009f,0xd9e2d6,10);Tube(p+.225f*l,p+.239f*l,r+.012f,Green,10);
+ p+=across*.5f-V.up*(r*.57f);q+=across*.5f-V.up*(r*.57f);if(rails!=null)rails.Add(p,q,r,label);else{Tube(p,q,r,Ivory,10);Tube(p+.06f*l,p+.23f*l,r+.009f,0xd9e2d6,10);Tube(p+.225f*l,p+.239f*l,r+.012f,Green,10);}
  WalkRailTops.Add((p+V.up*r,q+V.up*r));Spans++;if(Spans==1||(Mathf.Abs((p.x+q.x)*.5f-246)<6&&(p.z+q.z)*.5f>68&&(p.z+q.z)*.5f<135))RailFocus=(p+q)*.5f;
- }Flush("Circuit · "+label);}
+ }if(rails==null)Flush("Circuit · "+label);}
  void Stand(Mesh mesh,Matrix4x4 mat){var v=mesh.vertices;var tris=mesh.triangles;var seen=new HashSet<string>();var aim=new V(.95246f,0,-.30465f);
  var outwards=new V(-.30465f,0,-.95246f);float[] heights={8.3f,13.9f,19.4f,24.9f};
  for(int i=0;i<tris.Length;i+=3){V a=mat.MultiplyPoint3x4(v[tris[i]]),b=mat.MultiplyPoint3x4(v[tris[i+1]]),c=mat.MultiplyPoint3x4(v[tris[i+2]]);if(a.y<b.y)(a,b)=(b,a);if(a.y<c.y)(a,c)=(c,a);if(b.y<c.y)(b,c)=(c,b);
@@ -77,8 +87,10 @@ internal sealed class HanshinDetail : MonoBehaviour {
  Tube(p-V.up*.18f,p+V.up*.11f,.052f,Steel,7);int[] pal={0x2a584b,0xb3394f,0xd9b66c};for(int j=0;j<9;j++){
  V P(float t,float h){return p+new V(t*length,-h*height-t*.14f+Mathf.Sin(t*5+i)*.065f*t,Mathf.Sin(t*6.6f+i*.35f)*.24f*t);}
  float u=j/9f,s=(j+1)/9f;Quad(P(u,0),P(s,0),P(s,.74f),P(u,.74f),pal[i%3],.94f+.12f*Mathf.Cos(u*5));Quad(P(u,.74f),P(s,.74f),P(s,1),P(u,1),Ivory,.95f);}}
- void Tree(V p,float h,float width){float r=Mathf.Min(width*.46f,h*.49f);int seed=Mathf.RoundToInt(p.x*17+p.z*23);var rnd=new System.Random(seed);float phase=(float)rnd.NextDouble()*6.28f;
- Tube(p,p+V.up*h*.62f,h*.022f,0x695444,7);for(int j=0;j<8;j++){float a=phase+j*2.39996f;V off=new V(Mathf.Cos(a),0,Mathf.Sin(a));float step=(j+.5f)/8f;V ctr=p+V.up*h*(.42f+.45f*step)+off*r*(.50f-.31f*step);Tube(p+V.up*h*(.24f+.39f*step),ctr,h*.015f,0x775e4b,5);
+ internal readonly List<(V point,float height)> NativeStems=new List<(V,float)>();
+ void Tree(V p,float h,float width){NativeStems.Add((p,h));float r=Mathf.Min(width*.46f,h*.49f);int seed=Mathf.RoundToInt(p.x*17+p.z*23);var rnd=new System.Random(seed);float phase=(float)rnd.NextDouble()*6.28f;
+ float u=.95246f*p.x-.30465f*p.z,north=.30465f*p.x+.95246f*p.z;
+ Tube(p,p+V.up*h*.62f,h*.022f,0x695444,u> -163&&u<350&&north> -160&&north<105?12:7);for(int j=0;j<8;j++){float a=phase+j*2.39996f;V off=new V(Mathf.Cos(a),0,Mathf.Sin(a));float step=(j+.5f)/8f;V ctr=p+V.up*h*(.42f+.45f*step)+off*r*(.50f-.31f*step);Tube(p+V.up*h*(.24f+.39f*step),ctr,h*.015f,0x775e4b,5);
  float cr=r*(.55f-.12f*step);int n=11;for(int ring=0;ring<6;ring++)for(int k=0;k<n;k++){
  V Point(int layer,int side){float lat=(layer/6f-.5f)*Mathf.PI,lon=phase+side*2*Mathf.PI/n+(layer%2)*.22f;return ctr+new V(cr*Mathf.Cos(lat)*Mathf.Cos(lon),h*.16f*Mathf.Sin(lat),cr*.88f*Mathf.Cos(lat)*Mathf.Sin(lon));}
  var face=colors.Count;Quad(Point(ring,k),Point(ring,k+1),Point(ring+1,k+1),Point(ring+1,k),j%3==0?0x678550:0x52734a,.74f+ring*.052f+.07f*Mathf.Cos(k+phase));

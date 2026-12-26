@@ -7,6 +7,7 @@ import shapely as sh
 import sys, struct, gzip, csv
 from pathlib import Path
 asset,report=map(Path,sys.argv[1:3])
+section=int(sys.argv[3]) if len(sys.argv)>3 else None
 stats={}
 with report.open('w',newline='',encoding='utf8') as out,gzip.open(asset) as src:
     def get(n):return struct.unpack('<'+'i'*n,src.read(4*n))
@@ -19,7 +20,7 @@ with report.open('w',newline='',encoding='utf8') as out,gzip.open(asset) as src:
         tri=np.frombuffer(src.read(ni*4),'<i4').reshape(-1,3)
         for j in [1,2]:
             m,t=get(2);src.read(m*12+t*4)
-        if int(label[:2])>4:continue
+        if (int(label[:2])>4 if section is None else int(label[:2])!=section):continue
         p=vs[:,:12].copy().view('<f4')[tri].astype(float)
         color=vs[tri[:,0],24:]
         norm=np.cross(p[:,1]-p[:,0],p[:,2]-p[:,0])

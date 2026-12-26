@@ -53,14 +53,18 @@ internal sealed class HanshinNature:MonoBehaviour {
             ix.Add(k);ix.Add(k+1);ix.Add(k+2);
         }
         internal void Blade(V root,V side,V axis,float h,float width,float lean,Color32 baseColor,Color32 tipColor,float kind=0){
+            // Rotate the blade normals through the bend, without adding
+            // vertices. Back faces are lit by the same two-sided leaf model.
             V n=V.Cross(side,V.up).normalized;int i=p.Count;
+            var bend=(n+V.up*(lean/h)).normalized;
+            var end=(n+V.up*(lean/h*1.85f)).normalized;
             var middle=root+V.up*(h*.59f)+axis*(lean*.24f);
             var tip=root+V.up*h+axis*lean;
             Point(root-side*width*.5f,n,baseColor,root,0,kind);
             Point(root+side*width*.5f,n,baseColor,root,0,kind);
-            Point(middle-side*width*.36f,n,tipColor,root,.44f,kind);
-            Point(middle+side*width*.36f,n,tipColor,root,.44f,kind);
-            Point(tip,n,tipColor,root,1,kind);
+            Point(middle-side*width*.36f,bend,tipColor,root,.44f,kind);
+            Point(middle+side*width*.36f,bend,tipColor,root,.44f,kind);
+            Point(tip,end,tipColor,root,1,kind);
             ix.Add(i);ix.Add(i+1);ix.Add(i+2);ix.Add(i+1);ix.Add(i+3);ix.Add(i+2);ix.Add(i+2);ix.Add(i+3);ix.Add(i+4);
         }
         // Folded four-triangle leaf. The central rib protrudes above both
@@ -146,13 +150,14 @@ internal sealed class HanshinNature:MonoBehaviour {
         }
     }
     sealed class Chunk {internal GameObject go;internal Mesh mesh;internal int triangles,vertices,tufts,blades,leaves;internal bool active=true;internal int use; }
-    sealed class Plant {internal Renderer source;internal V center;internal float width,height;internal bool bush,forced,active;internal GameObject go;internal Mesh mesh;internal int triangles,vertices,use;}
+    sealed class Plant {internal Renderer source;internal V center;internal float width,height;internal bool bush,forced,active;internal V[] roots;internal GameObject go;internal Mesh mesh;internal int triangles,vertices,use;}
     readonly Dictionary<Vector2Int,Patch> patches=new Dictionary<Vector2Int,Patch>();
     readonly Dictionary<Vector2Int,List<(V a,V b)>> rails=new Dictionary<Vector2Int,List<(V a,V b)>>();
     readonly Dictionary<Vector2Int,Chunk> chunks=new Dictionary<Vector2Int,Chunk>();
     readonly Dictionary<Vector2Int,Chunk> fineChunks=new Dictionary<Vector2Int,Chunk>();
     readonly List<Plant> plants=new List<Plant>();
-    Material material;
+    Material material,lawnFinish;
+    Mesh lawnMesh;
     bool pending=true; Camera lastCamera; V lastEye=new V(float.PositiveInfinity,0,0),lastForward;
     readonly Geometry scratchGeometry=new Geometry();
     readonly Plane[] viewPlanes=new Plane[6];
@@ -209,13 +214,75 @@ internal sealed class HanshinNature:MonoBehaviour {
     internal static HanshinNature Make(HanshinDetail owner,Transform venue){
         var g=new GameObject("Hanshin native nature detail");g.transform.SetParent(owner.transform,false);
         var n=g.AddComponent<HanshinNature>();
-        try{n.Build(venue);n.IndexRails(owner);return n;}
+        try{n.Build(venue);n.IndexRails(owner);n.IndexWood(owner);return n;}
         catch(Exception e){Debug.LogWarning("[HanshinNature] retained original vegetation: "+e);g.SetActive(false);Destroy(g);return null;}
+    }
+    // The RGBA layers carry sub-centimetre lateral offsets, tangent and
+    // coverage. Linear uncompressed data, no mipmaps, no sRGB conversion.
+    // Bind only to the existing HanshinDetail overlay materials. The shared
+    // turf/dirt game materials and all original vertex streams stay untouched.
+    Texture2D sward,harrow;
+    System.Collections.BitArray jumpIsland;
+    bool OnJumpTurf(float x,float z){
+        if(jumpIsland==null)return false;
+        int u=Mathf.FloorToInt(x)+512,v=Mathf.FloorToInt(z)+256;
+        return (uint)u<1024u&&(uint)v<512u&&jumpIsland[v*1024+u];
+    }
+    void BindSward(Transform venue){
+        var asset=Resources.Load<TextAsset>("HanshinSward");
+        if(!asset){Debug.LogWarning("[HanshinNature] missing lane survey");return;}
+        try{
+            using(var input=new System.IO.MemoryStream(asset.bytes,false))
+            using(var gz=new System.IO.Compression.GZipStream(input,System.IO.Compression.CompressionMode.Decompress))
+            using(var reader=new System.IO.BinaryReader(gz)){
+                if(reader.ReadUInt32()!=0x31575348u)throw new System.IO.InvalidDataException("HSW1");
+                Texture2D ReadLayer(string label,bool grass){
+                    const int width=1024,height=512;
+                    var data=reader.ReadBytes(width*height*4);
+                    if(data.Length!=width*height*4)throw new System.IO.EndOfStreamException();
+                    // Sentinel (255,255) in the separate jumps island. Keep
+                    // just its 64 KiB bitmask for CPU-side tuft selection.
+                    if(grass){
+                        jumpIsland=new System.Collections.BitArray(width*height);
+                        for(int i=0;i<width*height;i++)
+                            if(data[i*4]==255&&data[i*4+1]==255)jumpIsland[i]=true;
+                    }
+                    var tex=new Texture2D(width,height,TextureFormat.RGBA32,false,true){
+                        name=label,filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp,anisoLevel=0};
+                    tex.LoadRawTextureData(data);tex.Apply(false,true);return tex;
+                }
+                sward=ReadLayer("Hanshin turf lanes",true);
+                harrow=ReadLayer("Hanshin sand lanes",false);
+            }
+            int matched=0;
+            foreach(var r in venue.GetComponentsInChildren<MeshRenderer>()){
+                if(!r.name.StartsWith("Surface · ",StringComparison.Ordinal))continue;
+                var m=r.sharedMaterial;
+                if(!m||!m.shader||m.shader.name!="Course/HanshinGround")continue;
+                bool sand=m.GetFloat("_Soil")>.5f;
+                m.SetTexture("_Rough",Resources.Load<Texture2D>(
+                    "SapporoStudy/"+(sand?"raked_dirt":"grass_ground")+"_rough_1k"));
+                m.SetMatrix("_LaneSpace",transform.worldToLocalMatrix);
+                m.SetTexture("_Lane",sand?harrow:sward);m.SetFloat("_HasLane",1);matched++;
+                if(!sand && !lawnFinish){
+                    lawnFinish=new Material(m){name="Infield meadow"};
+                    lawnFinish.SetFloat("_Meadow",1);
+                    lawnFinish.SetMatrix("_LaneSpace",transform.worldToLocalMatrix);
+                }
+            }
+            material.SetTexture("_Lane",sward);material.SetFloat("_HasLane",1);
+            Debug.Log($"[HanshinNature] HSW1 lanes bound to {matched} surfaces and grass; 4 MiB GPU");
+        }catch(Exception e){Debug.LogWarning("[HanshinNature] using local detail only: "+e);}
     }
     void Build(Transform venue){
         var shader=Resources.Load<Shader>("HanshinNature");
         if(!shader||!shader.isSupported)throw new InvalidOperationException("nature shader absent");
         material=new Material(shader){name="Hanshin world anchored leaves"};
+        BindSward(venue);
+        var lawn=new List<V>();
+        // Only the grass island of base00. At this location all three UVs
+        // must agree. Paths, gravel margins and the horse ring stay bare.
+        bool Grass(Vector2 t)=>t.x>.5f&&t.x<.58f&&t.y>0&&t.y<.08f;
         int salt=0;
         foreach(var f in venue.GetComponentsInChildren<MeshFilter>()){
             var r=f.GetComponent<Renderer>();var m=f.sharedMesh;if(!r||!m||!r.enabled||r.forceRenderingOff||!m.isReadable||f.transform.IsChildOf(transform))continue;
@@ -249,6 +316,13 @@ internal sealed class HanshinNature:MonoBehaviour {
                 if(t.area<.0009f||(kind==HitKind.Leaves?t.n.y<-.32f:Mathf.Abs(t.n.y)<.28f))continue;
                 if(kind==HitKind.Leaves){t.ta=uv[a];t.tb=uv[b];t.tc=uv[c];}
                 V low=V.Min(t.a,V.Min(t.b,t.c)),high=V.Max(t.a,V.Max(t.b,t.c));
+                bool meadow=false;
+                if(kind==HitKind.Paving&&uv.Length==v.Length&&Grass(uv[a])&&Grass(uv[b])&&Grass(uv[c])){
+                    V q=(t.a+t.b+t.c)/3;
+                    float u=.95246f*q.x-.30465f*q.z, north=.30465f*q.x+.95246f*q.z;
+                    meadow=u> -163&&u<350&&north> -160&&north<105;
+                    if(meadow){lawn.Add(t.a);lawn.Add(t.b);lawn.Add(t.c);}
+                }
                 Vector2Int k=Key(low),end=Key(high);
                 // Native terrain triangles can be very long, but are bounded
                 // to the actual race map. Refuse accidental huge triangles.
@@ -256,12 +330,23 @@ internal sealed class HanshinNature:MonoBehaviour {
                 for(int x=k.x;x<=end.x;x++)for(int z=k.y;z<=end.y;z++){
                     var key=new Vector2Int(x,z);if(!patches.TryGetValue(key,out var patch))patches[key]=patch=new Patch();
                     patch.Add(kind,t,low.y,high.y);
+                    if(meadow)patch.Add(HitKind.Turf,t,low.y,high.y);
                 }
                 accepted++;
                 if(kind==HitKind.Turf)TurfTriangles++;
                 if(kind==HitKind.Leaves)OriginalLeafTriangles++;
             }
             Debug.Log($"[HanshinNature] {n} selected native {kind} triangles={accepted}");
+        }
+        if(lawn.Count>0&&lawnFinish){
+            lawnMesh=new Mesh{name="Hanshin meadow detail"};
+            lawnMesh.SetVertices(lawn);lawnMesh.SetTriangles(Enumerable.Range(0,lawn.Count).ToArray(),0);
+            lawnMesh.UploadMeshData(true);
+            var go=new GameObject("Infield turf");go.transform.SetParent(transform,false);
+            go.AddComponent<MeshFilter>().sharedMesh=lawnMesh;
+            var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=lawnFinish;
+            r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;r.receiveShadows=false;
+            Debug.Log("[HanshinNature] Meadow triangles="+lawn.Count/3);
         }
         if(TurfTriangles<100)throw new InvalidOperationException("actual readable turf missing");
         Debug.Log($"[HanshinNature] terrain cells={patches.Count} turfTriangles={TurfTriangles} nativeLeafFaces={OriginalLeafTriangles} nativeShrubThicketSprites={plants.Count}; no collider");
@@ -302,6 +387,15 @@ internal sealed class HanshinNature:MonoBehaviour {
         return y>-9998;
     }
     bool Turf(float x,float z,out float y){
+        y=-9999;
+        // Obstacle No.2, measured in the same venue-local XZ coordinates
+        // as the original triangle samples. Keep 5 cm around the 3 m
+        // water bed. Leave turf on the approach and beyond the lip intact.
+        float dx=x-92.5109f,dz=z-85.28572f;
+        if(Mathf.Abs(dx)<11f&&Mathf.Abs(dz)<11f){
+            float s=-.957116f*dx+.289691f*dz;
+            if(s>=.45f&&s<=3.55f&&Mathf.Abs(.289691f*dx+.957116f*dz)<=8.84f)return false;
+        }
         if(!Top(x,z,HitKind.Turf,out y))return false;
         // The dirt strip wins if the meshes overlap at a seam. Existing
         // terrain above native turf (walkway/berm) also wins. No blades on
@@ -319,14 +413,14 @@ internal sealed class HanshinNature:MonoBehaviour {
             for(int z=0;z<Grid;z++)for(int x=0;x<Grid;x++){
                 float px=k.x*Cell+(x+Range(ran,.12f,.88f))*pitch,pz=k.y*Cell+(z+Range(ran,.12f,.88f))*pitch;
                 if(!Turf(px,pz,out _))continue;
-                // Low-scale random density; directional mowing in color,
-                // never in the physical track. Winter oversown rye is mixed
-                // with the shorter traffic-tolerant noshiba.
-                float stripe=.5f+.5f*Mathf.Sin((px*.95f-pz*.31f)*1.21f);
-                float local=.86f+.14f*Mathf.Sin(px*.19f+pz*.27f);
+                // Irregular local density. Both blade LODs receive the same
+                // surveyed mowing direction and traffic wear in the vertex shader.
+                float local=.73f+.27f*Mathf.PerlinNoise(px*.37f,pz*.31f);
                 float wear=EdgeWear(px,pz);
                 if(ran.NextDouble()>local*(1-.46f*wear))continue;
-                Color32 tip=Shade(ColorOf(ran.NextDouble()<.26?0x789743:0x67883a),Range(ran,.81f,1.09f)*(.91f+.15f*stripe));
+                bool jumps=OnJumpTurf(px,pz);
+                int shade=jumps?(ran.NextDouble()<.26?0x98914d:0x808438):(ran.NextDouble()<.26?0x789743:0x67883a);
+                Color32 tip=Shade(ColorOf(shade),Range(ran,.81f,1.09f));
                 tip=Color32.Lerp(tip,ColorOf(0x9a873d),wear*.54f);
                 Color32 root=Shade(tip,.90f);
                 float phase=Range(ran,0,Mathf.PI*2);int made=0;
@@ -337,9 +431,9 @@ internal sealed class HanshinNature:MonoBehaviour {
                     V axis=new V(Mathf.Cos(a),0,Mathf.Sin(a)),side=new V(-axis.z,0,axis.x);
                     float r=Range(ran,.008f,.048f),xx=px+axis.x*r,zz=pz+axis.z*r;
                     if(!Turf(xx,zz,out float yy))continue;
-                    bool rye=ran.NextDouble()<.32;
+                    bool rye=!jumps&&ran.NextDouble()<.32;
                     float h=rye?Range(ran,.10f,.14f):Range(ran,.060f,.080f);
-                    float w=rye?Range(ran,.004f,.0065f):Range(ran,.0045f,.0075f);
+                    float w=jumps?Range(ran,.006f,.009f):rye?Range(ran,.004f,.0065f):Range(ran,.0045f,.0075f);
                     batch.Blade(new V(xx,yy-.002f,zz),side,axis,h,w,h*Range(ran,.38f,.79f),root,Shade(tip,Range(ran,.94f,1.12f)));
                     made++;blades++;
                 }
@@ -405,8 +499,10 @@ internal sealed class HanshinNature:MonoBehaviour {
                 if(!Turf(px,pz,out _))continue;
                 float wear=EdgeWear(px,pz);
                 if(r.NextDouble()>.95f-.38f*wear)continue;
-                float patchTint=.5f+.5f*Mathf.Sin(px*1.3f+Mathf.Sin(pz*.9f)*1.45f);
-                Color32 tip=Shade(ColorOf(r.NextDouble()<.25?0x92ae53:0x769744),Range(r,.86f,1.10f)*(.92f+.12f*patchTint));
+                float patchTint=Mathf.PerlinNoise(px*.79f,pz*.61f);
+                bool jumps=OnJumpTurf(px,pz);
+                int shade=jumps?(r.NextDouble()<.25?0xa89c51:0x8a903d):(r.NextDouble()<.25?0x92ae53:0x769744);
+                Color32 tip=Shade(ColorOf(shade),Range(r,.86f,1.10f)*(.92f+.12f*patchTint));
                 tip=Color32.Lerp(tip,ColorOf(0xad9750),wear*.57f);
                 Color32 root=Shade(tip,.82f);
                 float turn=phase+x*1.713f+z*2.61f+Range(r,-.3f,.3f);
@@ -415,12 +511,12 @@ internal sealed class HanshinNature:MonoBehaviour {
                     float a=turn+j*2.399963f+Range(r,-.38f,.38f);V axis=new V(Mathf.Cos(a),0,Mathf.Sin(a)),side=new V(-axis.z,0,axis.x);
                     float spread=Range(r,.003f,.039f),xx=px+axis.x*spread,zz=pz+axis.z*spread;
                     if(!Turf(xx,zz,out float yy))continue;
-                    bool rye=r.NextDouble()<.19;
+                    bool rye=!jumps&&r.NextDouble()<.19;
                     // Mown dense layer: shorter leaves and buried bases,
                     // some rye lifts to 10-14cm. The regular outer LOD
                     // retains the more conspicuous taller blades.
                     float h=rye?Range(r,.09f,.138f):Range(r,.042f,.078f);
-                    float width=rye?Range(r,.0045f,.007f):Range(r,.005f,.009f);
+                    float width=jumps?Range(r,.006f,.009f):rye?Range(r,.0045f,.007f):Range(r,.005f,.009f);
                     batch.Blade(new V(xx,yy-.002f,zz),side,axis,h,width,h*Range(r,.35f,.91f),root,Shade(tip,Range(r,.91f,1.13f)),.25f);
                     made++;blades++;
                 }
@@ -537,11 +633,59 @@ internal sealed class HanshinNature:MonoBehaviour {
         }
         return false;
     }
+    // The LOD may unload, the trunk does not. Reuse the generator's own
+    // random stream and 12-sided tapered tubes, never the full sprite bounds.
+    internal readonly List<V> InfieldStems=new List<V>();
+    internal Mesh Wood {get;private set;}
+    void IndexWood(HanshinDetail owner){
+        var g=Scratch();
+        bool Root(V q,out float y){
+            y=0;
+            float u=.95246f*q.x-.30465f*q.z, north=.30465f*q.x+.95246f*q.z;
+            return u> -163&&u<350&&north> -160&&north<105&&
+                Top(q.x,q.z,HitKind.Paving,out y)&&Top(q.x,q.z,HitKind.Turf,out float other)&&Mathf.Abs(y-other)<.01f;
+        }
+        foreach(var item in owner.NativeStems){
+            V q=item.point;float h=item.height;
+            if(!Root(q,out float y)||q.y>y+.075f||q.y+h*.62f<y+.6f)continue;
+            g.Tube(q,q+V.up*h*.62f,h*.022f,h*.022f,12,default);
+            InfieldStems.Add(new V(q.x,y,q.z));
+        }
+        foreach(var p in plants){
+            if(p.bush||p.forced||!p.source||!p.source.enabled||!p.source.gameObject.activeInHierarchy)continue;
+            int count=StemCount(p);
+            var r=BranchStream(p);
+            var roots=new V[count];bool hasStem=false;
+            for(int j=0;j<count;j++){
+                var stem=Stem(p,r,j,count,out float ht,out _);
+                if(Root(stem,out float y)){
+                    stem.y=y-.045f;hasStem=true;
+                    g.Tube(stem,stem+V.up*ht*.64f,ht*.017f,ht*.006f,12,default);
+                    InfieldStems.Add(new V(stem.x,y,stem.z));
+                }
+                roots[j]=stem;
+                // MakePlant draws one height and one tint per side branch.
+                for(int k=0;k<10;k++)r.NextDouble();
+            }
+            if(hasStem)p.roots=roots;
+        }
+        if(g.p.Count==0)return;
+        Wood=new Mesh{name="Hanshin infield trunks"};
+        Wood.SetVertices(g.p);Wood.SetTriangles(g.ix,0);
+        Debug.Log($"[HanshinNature] infield trunks={InfieldStems.Count} solid triangles={g.ix.Count/3}");
+    }
+    static System.Random BranchStream(Plant p)=>new System.Random(Seed(Mathf.RoundToInt(p.center.x*10),Mathf.RoundToInt(p.center.z*10),342));
+    static int StemCount(Plant p)=>Mathf.Clamp(Mathf.RoundToInt(p.width/(p.height*.43f)),2,4);
+    static V Stem(Plant p,System.Random r,int j,int count,out float ht,out float angle){
+        float at=(j+.5f)/count-.5f;angle=Range(r,0,6.283f);
+        ht=p.height*Range(r,.8f,.98f);
+        return p.center-V.up*(p.height*.5f)+new V(at*p.width*.75f,0,Mathf.Sin(angle)*p.width*.13f);
+    }
     void MakePlant(Plant p){
         if(!p.source||!p.source.enabled||p.source.forceRenderingOff)return;
         if(p.go){p.forced=p.source.forceRenderingOff;p.source.forceRenderingOff=true;p.go.SetActive(true);p.active=true;p.use=++accessTick;ReusedPlants++;return;}
         var b=Scratch();int seed=Seed(Mathf.RoundToInt(p.center.x*10),Mathf.RoundToInt(p.center.z*10),342);
-        var r=new System.Random(seed);float w=p.width,h=p.height;V baseP=p.center-V.up*(h*.5f);
+        var r=BranchStream(p);float w=p.width,h=p.height;V baseP=p.center-V.up*(h*.5f);
         Color32 bark=ColorOf(0x645240);
         if(p.bush){
             // Rounded broadleaf bush matching the actual near billboard
@@ -555,11 +699,11 @@ internal sealed class HanshinNature:MonoBehaviour {
         }else{
             // Directionally broad collection of crowns from original thicket
             // envelope; not a flat billboard or a single hard polygon.
-            int count=Mathf.Clamp(Mathf.RoundToInt(w/(h*.43f)),2,4);
+            int count=StemCount(p);
             for(int j=0;j<count;j++){
-                float at=(j+.5f)/count-.5f,angle=Range(r,0,6.283f);
-                V stem=baseP+new V(at*w*.75f,0,Mathf.Sin(angle)*w*.13f);float ht=h*Range(r,.80f,.98f);
-                b.Tube(stem,stem+V.up*ht*.64f,ht*.017f,ht*.006f,7,bark);
+                V stem=Stem(p,r,j,count,out float ht,out float angle);
+                if(p.roots!=null)stem=p.roots[j];
+                b.Tube(stem,stem+V.up*ht*.64f,ht*.017f,ht*.006f,p.roots==null?7:12,bark);
                 V radius=new V(w/count*.56f,ht*.31f,w*.22f);
                 b.Crown(stem+V.up*ht*.66f,radius,seed+31*j,7,10,Shade(ColorOf(0x53733e),Range(r,.84f,1.12f)),85);
                 for(int q=0;q<5;q++){
@@ -656,5 +800,13 @@ internal sealed class HanshinNature:MonoBehaviour {
         wanted.Clear();fineWanted.Clear();plantWanted.Clear();keep.Clear();fineKeep.Clear();plantKeep.Clear();
         lastCamera=null;lastEye=new V(float.PositiveInfinity,0,0);pending=true;
     }
-    void OnDestroy(){OnDisable();if(material)Destroy(material);}
+    void OnDestroy(){
+        OnDisable();
+        if(material)Destroy(material);
+        if(Wood)Destroy(Wood);
+        if(lawnFinish)Destroy(lawnFinish);
+        if(lawnMesh)Destroy(lawnMesh);
+        if(sward)Destroy(sward);
+        if(harrow)Destroy(harrow);
+    }
 }

@@ -31,6 +31,8 @@ internal sealed partial class SapporoWalkSurface {
    }
  }
  if(ground!=6||buildings!=4||rails<8)throw new InvalidOperationException($"incomplete Hanshin collision geometry {ground}/{buildings}/{rails}");
+ if(detail.Nature&&detail.Nature.Wood)
+    Node(detail.Nature.Wood.name,detail.Nature.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=detail.Nature.Wood;
  if(detail.Architecture)foreach(var item in detail.Architecture.WalkMeshes)
    Node(item.mesh.name,detail.Architecture.transform,item.floor?FloorLayer:WallLayer).AddComponent<MeshCollider>().sharedMesh=item.mesh;
  // The additional top-edge span comes from the same triangles as the
@@ -241,6 +243,25 @@ internal sealed partial class SapporoWalkSurface {
  // A runner may clear a clipped shrub on the far side of a running rail.
  // Test the actual airborne capsule, including the shoes. Unrelated walls,
  // tall hedges and the complete ground footprint remain protected.
+ // A run-up and a deliberate jump are both required. Change the impulse
+ // only when an obstacle face lies ahead, and test the whole ballistic
+ // trajectory (including the ground, adjacent rails, wings and landing).
+ // A rejected candidate leaves the ordinary jump untouched.
+ internal void HanshinTakeoff(V start,V dir,ref SapporoWalker.JumpState jump){
+    if(!hanshinCollision||jump.Speed<8 || jump.Landing.Planned||jump.Pass.Active)return;
+    if(!world.CapsuleCast(start+Lower,start+Upper,Radius,dir,out var hit,
+        jump.Speed*.49f,Walls,QueryTriggerInteraction.Ignore))return;
+    string id=hit.collider.name;
+    if(!id.StartsWith("Hanshin District 06 Infield | ",StringComparison.Ordinal)||
+       !(id.EndsWith("brush solids",StringComparison.Ordinal)||id.EndsWith("bamboo solids",StringComparison.Ordinal)))return;
+    var arc=jump;
+    arc.SetSteeplePeak(1.92f);
+    float seconds=-arc.After;
+    var plan=new RailPass{Start=start,Direction=dir,Length=arc.Speed*seconds,Seconds=seconds};
+    if(!CheckArc(plan,arc,true))return;
+    arc.Pass=plan;
+    jump=arc;
+ }
  bool TryPlantingVault(V feet,V dir,ref SapporoWalker.JumpState jump){
     float time=-jump.After;
     if(time<.40f||jump.Speed>6.1f||jump.Pass.Seconds>0)return false;

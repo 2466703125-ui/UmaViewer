@@ -64,6 +64,7 @@ internal sealed partial class SapporoWalkSurface {
                 }
             }
         }
+        Grid("infield",1561,621,.5f,(u,n)=>HanshinCoord(-370+u,-185+n,3.95f));
         Grid("park",441,401,.25f,(u,n)=>HanshinCoord(64+u,37+n,4.05f));
         Grid("rear",761,281,.5f,(u,n)=>HanshinCoord(-12+u,254+n,3.9f));
         Grid("garden",761,331,.5f,(u,n)=>HanshinCoord(-12+u,251+n,8.45f));
@@ -104,6 +105,15 @@ public sealed partial class CourseScene {
             float.Parse(r[1],System.Globalization.CultureInfo.InvariantCulture),
             float.Parse(r[2],System.Globalization.CultureInfo.InvariantCulture),
             float.Parse(r[3],System.Globalization.CultureInfo.InvariantCulture))).ToArray());
+        bool infield=samples.ContainsKey("obstacle1");
+        var views=new List<(string name,V p,V q,float fov)>();
+        if(infield){
+            void View(string name,V p,V q,float fov)=>views.Add((name,p,q,fov));
+            InfieldRouteSamples(samples,paths,blocks,View);
+            RailSamples(View,blocks);
+            Check(CheckNativeStems(dir,blocks),"original thickets");
+            Check(CheckParallelLanes(dir,samples),"parallel lanes");
+        }
         if(args.Contains("-vision-map"))
             using(var ph=new SapporoWalkSurface(hanshin,gateObject,startObject))ph.SurveyLines(dir,samples);
         using(var ph=new SapporoWalkSurface(hanshin,gateObject,startObject))Check(ph.CheckTrees(dir,samples["tree"]),"trunk and root clearance");
@@ -180,6 +190,9 @@ public sealed partial class CourseScene {
         hanshinClimate.SetWeather(0,true);hanshinClimate.SetTime(1,true);hanshinClimate.SetAA(0);
         using(var frames=new CheckFrames(cam,true)){
             void Shot(string name){
+                if(infield&&(name.StartsWith("face-")||name.StartsWith("base-")||name.StartsWith("stop-rail")||name.StartsWith("stop-timber")||
+                    name.StartsWith("stop-brush")||name.StartsWith("visit-")&&!name.StartsWith("visit-runup")
+                    ||name.StartsWith("stop-")&&!name.StartsWith("stop-root-")))return;
                 Place();hanshin.Architecture.UpdateDetail(cam.transform.position);hanshinClimate.SyncCamera();hanshin.Nature?.UpdateForCamera(cam,true);frames.Draw();
                 var t=frames.Capture();File.WriteAllBytes(Path.Combine(dir,name+".png"),t.EncodeToPNG());Destroy(t);
             }
@@ -187,6 +200,18 @@ public sealed partial class CourseScene {
                 focus=q;V d=q-p;radius=d.magnitude;d.Normalize();
                 yaw=Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg;pitch=-Mathf.Asin(d.y)*Mathf.Rad2Deg;
                 cam.fieldOfView=fov;Shot(name);
+            }
+            foreach(var item in views){Eye(item.name,item.p,item.q,item.fov);yield return null;}
+            if(infield){
+                foreach(var item in views.Where(o=>o.name=="pool"||o.name=="dirt-bend"||o.name=="woodland"||o.name=="outer-bend")){
+                    foreach(int w in new[]{1,2,3}){
+                        hanshinClimate.SetWeather(w,true);
+                        Eye(item.name+"-w"+w,item.p,item.q,item.fov);yield return null;
+                    }
+                    hanshinClimate.SetWeather(0,true);
+                    hanshinClimate.SetTime(2,true);Eye(item.name+"-dusk",item.p,item.q,item.fov);yield return null;
+                    hanshinClimate.SetTime(1,true);
+                }
             }
             V b=hanshin.BoardFocus;
             Eye("01-board",b+new V(20,-4,48),b,38);yield return null;
@@ -297,18 +322,21 @@ public sealed partial class CourseScene {
                     Check(max>.95f&&min<.73f&&worst<.015f,$"soffit range {min:F3} to {max:F3} peak step {worst:F4}");
                 }
                 hanshinClimate.SetWeather(0,true);
-                for(int k=18;k<=20;k++){
+                if(infield)yield return SteepleTrials(dir,samples,Check,Shot);
+                for(int k=18;k<=(infield?23:20);k++){
                     Travel(k);yield return null;
                     Check(walkSpot==k&&V.Distance(feet,ActiveWalkSpots[k].point)<.1f,"bookmark "+k);
                     Shot("travel-"+k);yield return null;
                 }
                 var runs=fast?new Dictionary<string,V[]>():new Dictionary<string,V[]>(laps);
+                if(infield&&!fast)foreach(var lap in laps)runs.Add(lap.Key.Replace("lap-","pace-"),lap.Value);
                 foreach(var pair in paths)runs.Add(pair.Key,pair.Value.Concat(pair.Value.Reverse().Skip(1)).ToArray());
                 using(var file=new StreamWriter(Path.Combine(dir,"avatar.csv"))){
                     file.WriteLine("run,frame,leg,u,n,height,clear,supported,distance,speed,headClear,viewClear,follow,headY");
                     foreach(var pair in runs){
                         V[] route=pair.Value;
-                        bool lap=pair.Key.StartsWith("lap-");
+                        bool sprint=pair.Key.StartsWith("pace-");
+                        bool lap=sprint||pair.Key.StartsWith("lap-");
                         hanshin.Architecture.ResetVision();
                         double distance=0;float rise=0;int count=0,bad=0,legs=0,heads=0,cuts=0;
                         if(surface.Snap(route[0],out V first)){
@@ -317,7 +345,7 @@ public sealed partial class CourseScene {
                                 V d=V.ProjectOnPlane(route[i]-feet,V.up);float len=d.magnitude;d.Normalize();
                                 V start=feet;
                                 if(lap && i>1)heading=yaw=Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg;
-                                else{HanshinProofPose(feet,d);pace.Shift(0);}
+                                else{HanshinProofPose(feet,d);if(sprint)pace.ToggleMode(0);else pace.Shift(0);}
                                 int stopped=0;
                                 for(int j=0;j<Mathf.CeilToInt(len*70)+110&&V.Dot(feet-start,d)<len-.041f;j++){
                                     V before=feet;MoveWalk(Vector2.up,1f/60);
@@ -332,7 +360,7 @@ public sealed partial class CourseScene {
                                     file.WriteLine(FormattableString.Invariant($"{pair.Key},{++count},{i},{V.Dot(U,feet):F3},{V.Dot(N,feet):F3},{feet.y:F3},{clear},{supported},{distance:F3},{walkSpeed:F2},{headOK},{viewOK},{radius:F3},{head.y:F3}"));
                                     if(count%240==0){Place();yield return null;}
                                     stopped=move<.0001f?stopped+1:0;if(stopped>25)break;
-                                    if(lap && i%30==2 && j==12){
+                                    if(lap && i%(sprint?60:30)==2 && j==12){
                                         Shot(pair.Key+"-"+i.ToString("000"));yield return null;
                                     }
                                     if(!lap&&i==1&&j==33)Shot("visit-"+pair.Key);
@@ -377,7 +405,7 @@ public sealed partial class CourseScene {
                             }
                             advance=V.Dot(feet-from,block.d);
                             if(!block.name.StartsWith("root-")||block.name=="root-15"||block.name=="root-36"||
-                               block.name=="root-71"||block.name=="root-126"){
+                               block.name=="root-71"||block.name=="root-126"||block.name=="root-161"||block.name=="root-220"){
                                 Shot("stop-"+block.name);
                                 yield return null;
                             }

@@ -133,6 +133,8 @@ internal sealed class SapporoWalker : IDisposable
         internal static float Ease(float x)=>Mathf.SmoothStep(0,1,x);
         // H = g*T*T/8. Keep a small running penalty, with clearance
         // above the ~0.82 m rails even at the fastest runner's top gear.
+        // Invoked only on a verified approach to a fixed Hanshin brush fence.
+        internal void SetSteeplePeak(float peak)=>Duration=Mathf.Sqrt(8*peak/Gravity);
         static float Flight(float v)=>.64f-.034f*Mathf.InverseLerp(Jog,18,v);
 
         // The power curves reach the same vertical speed as the parabola

@@ -249,9 +249,9 @@ public sealed partial class CourseScene
         heading=yaw=point.heading;
         pitch=WalkHomePitch;
         radius=walkRadius=WalkHomeRadius;
-        // Let these three viewpoints show their landmarks on arrival.
+        // Let these viewpoints show their landmarks on arrival.
         // The first forward input uses the normal framing recovery.
-        if(HanshinNativeActive && index>=18 && index<=20)
+        if(HanshinNativeActive && index>=18 && index<=23)
         {
             pitch=index==18 ? 1.5f : index==19 ? 2f : 4f;
             radius=walkRadius=5.5f;
@@ -706,6 +706,8 @@ public sealed partial class CourseScene
             feet=next;
             walkSpeed=travel/step;
             walker.Jump.Step(step,walkSpeed);
+            if(HanshinNativeActive && !inAir && walker.Jump.Airborne && walker.Jump.FastRun)
+                surface.HanshinTakeoff(feet,direction,ref walker.Jump);
             // Rebuild the pace ramp from the landing velocity, never from
             // a nearly stationary step against the rail.
             if(!inAir && walker.Jump.Airborne && walker.Jump.RailJog) pace.Stop();

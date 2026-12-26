@@ -104,7 +104,7 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float3 rayDx=ddx(i.dir),rayDy=ddy(i.dir);
  float2 uvDx=ddx(uv),uvDy=ddy(uv);
  float hall=dot(w.xz,float2(.30465,.95246));
- [branch] if(_FieldActive>.5 && _Reflections>=6 && hall>205 && range<48){
+ [branch] if(_FieldActive>.5 && _Reflections>=6 && (hall>205 || (hall<139 && hall> -186 && w.x> -380 && w.x<373 && w.y<15)) && range<48){
     float footprint=clamp(.26/max(.00001,length(rayDy)*z),2.5,23.0);
     float occ=0;
     const float2 taps[4]={float2(.28,.067),float2(-.083,.39),float2(.65,.62),float2(.76,-.64)};

@@ -159,6 +159,40 @@ Shader "Course/HanshinArchitecture" {
     c+=.05*sin(i.w.x*.76+_Time.y+i.w.z*1.4);
     c=lerp(c,float3(.55,.68,.77),.6*pow(1-abs(dot(n,v)),3));
    }
+   if(kind==26){
+    float2 q=float2(i.w.x+i.w.z*.49,i.w.y+.25*i.w.z);
+    float r=fieldNoise(q*float2(13.,5.2));
+    float weave=fieldNoise(q*float2(118.,28.));
+    c*=.68+.56*r+(.33*weave-.15)*(1.-smoothstep(.012,.035,pixel));
+   }else if(kind==28){
+    // Crosscut bundles between the taller canes, visible in a side jump.
+    float2 p=i.w.xz*16.3;
+    float2 cell=floor(p);
+    float radial=length(frac(p)-.5);
+    float grain=smoothstep(.22,.33,radial)*(1-smoothstep(.38,.49,radial));
+    c*=.68+.32*hash(cell)+.83*grain*(1-smoothstep(.01,.05,pixel));
+   }else if(kind==27){
+    float2 q=i.w.xz-float2(92.510901,85.285719);
+    float2 bed=float2(dot(q,float2(-.957116,.289691)),dot(q,float2(-.289691,-.957116)));
+    float edge=min(min(bed.x-.50,3.5-bed.x),8.79-abs(bed.y));
+    float t=_Time.y;
+    float2 ripples=float2(fieldNoise(bed*float2(3.3,12.1)+float2(t,.36*t)),
+                          fieldNoise(bed*float2(17.2,2.6)+float2(-.64*t,t)));
+    float rain=_SapporoWeather.y;
+    float2 grad=(ripples-.5)*(.088+.09*rain);
+    float2 spot=bed*6.3, l=frac(spot)-.5;
+    float drop=frac(t*1.56+hash(floor(spot)));
+    float ring=length(l)-drop*.48;
+    grad+=rain*.125*l*sin(78*ring)*saturate(1-abs(ring)*9)*(1-drop)*(1-smoothstep(.01,.03,pixel));
+    float3 facing=normalize(float3(grad.x,1,grad.y));
+    float fres=pow(1-saturate(dot(v,facing)),4.3);
+    float shine=pow(saturate(dot(reflect(-v,facing),sun)),132);
+    float murk=fieldNoise(bed*13.6);
+    float3 horizon=lerp(float3(.13,.19,.125),float3(.437,.607,.735),smoothstep(-.11,.24,reflect(-v,facing).y));
+    c=lerp(c*(.67+.31*murk),horizon,.16+.76*fres)+.55*shine*(1-rain);
+    c*=.53+.47*smoothstep(.013,.29,edge);
+    c+=.083*(1-smoothstep(.01,.034,abs(edge-.044)));
+   }
    if(kind==18||kind==19){
     float dist=distance(_WorldSpaceCameraPos,i.w);
     float nearField=1-smoothstep(30,100,dist);
