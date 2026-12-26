@@ -3,6 +3,10 @@ Local u increases east, n north (away from the home straight), h is level.
 The TW survey yields a 2 degree rotation about the Viewer world origin.
 All dimensions are metres. No third-party geometry, shaders or textures here.
 """
+# The shared Blender authoring dictionary supplies the geometry primitives.
+_interior=Path(__file__).with_name('TokyoInterior.py')
+exec(compile(_interior.read_text(encoding='utf-8-sig'),str(_interior),'exec'),globals())
+
 def build_tokyo_stand(qa):
     import csv
     global frame
@@ -313,8 +317,14 @@ def build_tokyo_stand(qa):
             for i,h in enumerate(levels[:6]):
                 part(1,'%s %dF halls'%(label,i+1))
                 front=(243. if not i else 270.15)
-                if not i:
+                if not i and not is_mem:
                     plate(x0,x1,front,rear,h)
+                elif not i:
+                    # Real openings to the two B1 flights, supplied by TokyoBasement.
+                    plate(x0,x1,front,278.,h)
+                    plate(x0,x1,286.55,rear,h)
+                    for a,b in [(mw,137.22),(144.78,194.22),(201.78,me)]:
+                        plate(a,b,278.,286.55,h)
                 else:
                     plate(x0,x1,front,278.,h)
                     holes=[(x-3.78,x+3.78,286.55) for x in wells]
@@ -322,10 +332,21 @@ def build_tokyo_stand(qa):
                         holes.extend((x-11.75,x+11.75,289.6) for x in halls)
                     left=x0
                     for a,b,end in sorted(holes):
-                        plate(left,a,278.,rear,h)
+                        if not is_mem and i==1 and left< -53 and a> -43:
+                            # Single slab under the Keio opening. This avoids
+                            # the T joint on the precise survey line N=296.
+                            plate(left,-53.,278.,rear,h)
+                            plate(-53.,-43.,278.,307.5,h)
+                            plate(-43.,a,278.,rear,h)
+                        else:plate(left,a,278.,rear,h)
                         plate(a,b,end,rear,h)
                         for x in (a-.105,b+.105):
-                            handrail((x,278.,h),(x,end,h),1.09,1.65,fir)
+                            if x>b and end<288:
+                                # Return into the two faces of the lift door
+                                # pocket. No rail passes through the jamb.
+                                handrail((x,278.,h),(x,278.47,h),1.09,1.65,fir)
+                                handrail((x,278.842,h),(x,end,h),1.09,1.65,fir)
+                            else:handrail((x,278.,h),(x,end,h),1.09,1.65,fir)
                         handrail((a,end+.105,h),(b,end+.105,h),1.09,1.65,fir)
                         if end>288.:
                             handrail((a,277.895,h),(b,277.895,h),1.09,1.65,fir)
@@ -360,21 +381,7 @@ def build_tokyo_stand(qa):
                     for dx in [-3.21,3.21]:
                         box(x+dx,277.62,(h+levels[i+1]+3.08)/2,.051,.06,levels[i+1]-h-3.19,satin)
                     box(x-1.89,277.16,h+.012,3.04,.332,.024,amber)
-                    # Elevator hall on the right hand side. Doors stay shut.
-                    lx=x+6.9
-                    ht=levels[i+1]-h-.36
-                    box(lx,281.6,h+ht/2,5.22,5.46,ht-.008,limestone,2)
-                    for d in [-1,1]:
-                        xx=lx+d*1.21
-                        box(xx,278.792,h+1.325,2.22,.17,2.65,graphite,2)
-                        for signum in [-1,1]:
-                            box(xx+signum*.483,278.675,h+1.243,.942,.092,2.478,satin,2)
-                            box(xx+signum*.082,278.62,h+1.21,.061,.038,.352,rim)
-                        box(xx,278.75,h+2.91,.776,.29,.38,ink)
-                        lettering('%d'%(i+1),(xx,278.586,h+2.91),(0,-1),.42,.236,lit)
-                    box(lx,278.809,h+1.28,.174,.138,.46,rim,2)
-                    for dz in [.05,-.05]:
-                        beam((lx,278.71,h+1.28+dz),(lx,278.762,h+1.28+dz),.065,.065,lit,0,8)
+                    # Boarding bays are authored by TokyoInterior on every public level.
                     # Structural shaft around the return and level supports.
                     for side in [-1,1]:
                         column(x+3.94*side,285.9,h,levels[i+1]-.36,.39,cream)
@@ -624,7 +631,7 @@ def build_tokyo_stand(qa):
                     if i==0 and ((not is_mem and x<l+.2) or (is_mem and x>r-.2)):
                         spans=[(front,rear-.376)]
                     if not is_mem and i==1 and x<l+.2:
-                        spans=[(260.2,rear-.376)]
+                        spans=[(260.2,270.55),(278.55,rear-.376)]
                     for p,q in spans:
                         box(x,(p+q)/2,(h+top)/2,.194,q-p,top-h,slate if is_mem else limestone,2)
                         box(x,(p+q)/2,h+.44,.263,q-p-.012,.184,fir,2)
@@ -638,6 +645,7 @@ def build_tokyo_stand(qa):
                     x1=l+(r-l)*(k+1)/cols
                     mid=(x0+x1)/2
                     open_bay=not is_mem and ((i in (0,1) and any(abs(mid-x)<7.28 for x in (-238.,-184.,-145.,-96.,-3.,55.))))
+                    if not is_mem and i==1 and x0< -48.<x1:open_bay=True
                     if open_bay:
                         for x in [x0+.17,x1-.17]:
                             box(x,rear-.18,(h+top)/2,.33,.37,top-h-.035,limestone,2)
@@ -684,6 +692,12 @@ def build_tokyo_stand(qa):
         for center,title,code in [(-238.,'ウエストホール','WEST HALL'),(-3.,'イーストホール','EAST HALL')]:
             part(1,code+' double height foyer')
             x=center
+            # East uses oxidised green panels and pale green timber.
+            # West has stained wood, warm arch returns and bronze fanlights.
+            west_hall=x<-100
+            upright=(0x884527,10) if west_hall else (0x17654c,3)
+            edging=(0x553426,10) if west_hall else (0x358965,3)
+            lintel=(0x6e432c,10) if west_hall else (0x154639,3)
             for d in [-1,1]:
                 for y in [278.52,284.,289.07]:
                     k=x+d*11.08
@@ -692,15 +706,29 @@ def build_tokyo_stand(qa):
                     tube((k,y,ceiling-.64),(k,y,ceiling-.26),1.087,brass,0,12)
                 # Tall arched returns around the information board.
                 xside=x+d*10.47
-                box(xside,283.94,h+2.83,.31,8.42,5.66,oxblood,2)
+                box(xside,283.94,h+2.83,.31,8.42,5.66,upright,2)
                 for y in (280.31,287.57):
-                    box(xside-d*.17,y,h+2.97,.366,.563,5.915,limestone,2)
+                    box(xside-d*.17,y,h+2.97,.366,.563,5.915,edging,2)
+                    for k in [-1,1]:
+                        box(xside-d*.378,y+k*.163,h+2.955,.061,.071,5.067,brass)
+                    box(xside-d*.187,y,h+.385,.485,.731,.758,limestone,2)
                     box(xside-d*.19,y,h+5.74,.435,.846,.35,cream)
                 for u0,h0,span,rise,col,t in [(xside-d*.19,h+5.71,7.27,2.09,cream,.458),
                                              (xside-d*.20,h+5.68,6.41,1.74,brass,.165)]:
                     pts=[(u0,283.94+span*.5*cos(pi*j/16),h0+rise*sin(pi*j/16)) for j in range(17)]
                     for j,(p,q) in enumerate(zip(pts,pts[1:])):
                         beam(p,q,t+.006*(j%2),t,col)
+                # Radial timber/painted mullions split a recessed glazed fan.
+                s0=xside-d*.139
+                for j in range(16):
+                    def arc(theta):
+                        return (s0,283.94+3.197*cos(theta),h+5.68+1.734*sin(theta))
+                    p,q=arc(pi*j/16),arc(pi*(j+1)/16)
+                    slice_x(s0-.018,s0+.018,[(283.94,h+5.68),p[1:],q[1:]],mist if j%2 else glass,0)
+                    if j%2==0 and j>0:
+                        beam((s0-d*.079,283.94,h+5.68),
+                             (s0-d*.079,p[1],p[2]),.088,.072,edging)
+                box(s0-d*.064,283.94,h+5.645,.187,6.471,.125,brass)
                 box(xside-d*.192,283.94,h+3.464,.157,6.68,3.83,graphite,2)
                 box(xside-d*.279,283.94,h+3.46,.071,6.28,3.47,ink)
                 lettering('TOKYO',(xside-d*.324,283.94,h+4.17),(-d,0),4.27,.572,lit)
@@ -710,21 +738,25 @@ def build_tokyo_stand(qa):
                     beam((xside-d*.326,281.21,h+2.22+j*.132),
                          (xside-d*.326,ns,h+2.41+j*.133),.026,.06,cedar if j%2 else satin)
             for n in [278.,289.61]:
-                box(x,n,floor_h[2]-.34,23.46,.35,.712,oxblood,2)
+                box(x,n,floor_h[2]-.34,23.46,.35,.712,lintel,2)
                 box(x,n,floor_h[2]-.695,23.41,.404,.104,brass)
             for d in [-1,1]:
-                box(x+d*11.59,283.77,floor_h[2]-.34,.33,11.19,.711,oxblood,2)
+                box(x+d*11.59,283.77,floor_h[2]-.34,.33,11.19,.711,lintel,2)
                 box(x+d*11.59,283.77,floor_h[2]-.716,.414,11.41,.114,brass)
             for j in range(7):
                 k=x-9.+3*j
-                box(k,283.8,ceiling-.236,.39,11.57,.482,limestone,2)
+                box(k,283.8,ceiling-.236,.39,11.57,.482,edging,2)
+                if j<6:
+                    for m in (279.13,282.23,285.37,288.47):
+                        box(k+1.5,m,ceiling-.237,2.621,.218,.355,upright)
+                        box(k+1.5,m,ceiling-.443,2.519,.141,.074,brass)
                 for y in (280.5,287.1):
                     box(k,y,ceiling-.52,.28,3.39,.098,lit)
             # Clock with suspended bilingual sign between the two stair cores.
             box(x,283.8,h+7.556,.245,.158,4.062,satin,2)
             for side in [-1,1]:
                 clockface(x,283.8+side*.066,h+6.934,1.15,side)
-            box(x,283.8,h+5.07,9.16,.245,1.23,fir,2)
+            box(x,283.8,h+5.07,9.16,.245,1.23,lintel,2)
             for side in [-1,1]:
                 n=283.8+side*.139
                 lettering(title,(x,n,h+5.27),(0,side),7.86,.518,lit)
@@ -742,11 +774,13 @@ def build_tokyo_stand(qa):
         for i,h in enumerate(floor_h[:6]):
             part(2,'Concourse %dF service bays'%(i+1),235)
             ceiling=floor_h[i+1]-.36
-            for j,x in enumerate([-303.,-259.,-215.,-173.,-139.,-92.,-67.,-21.,17.,41.,87.,141.,198.]):
+            for j,x in enumerate(FOYER_GRID):
                 if x>east:
                     h=mem_h[i]
+                if x>east and i==0:continue  # basement stairs
+                if j in INTERIOR_BAYS[i]:continue
                 ht=ceiling-h
-                cafe=(j+i)%3==0
+                cafe=j in INTERIOR_COUNTERS[i]
                 tint=oxblood if cafe else limestone
                 box(x,284.28,h+ht/2,13.38,3.78,ht,tint,2)
                 for side in (-1,1):
@@ -761,12 +795,15 @@ def build_tokyo_stand(qa):
                     for j2 in [-1,0,1]:
                         xx=x+j2*3.645
                         box(xx,282.09,h+1.994,3.338,.214,1.343,ink,2)
-                        for a in range(4):
-                            box(xx-.45,281.955,h+2.34-a*.237,1.76-.079*a,.061,.058,cream)
-                            box(xx+1.126,281.954,h+2.34-a*.237,.573,.063,.065,amber)
+                        box(xx,281.963,h+2.448,3.227,.057,.353,fir)
+                        lettering(('MENU','ORDER','PICK UP')[j2+1],(xx,281.918,h+2.447),
+                                  (0,-1),2.831,.211,lit)
+                        for a in range(3):
+                            box(xx-.289,281.955,h+2.124-a*.248,1.769-.239*a,.061,.047,cream)
+                            box(xx+1.098,281.954,h+2.124-a*.248,.201,.063,.075,amber)
                         box(xx,281.54,h+1.184,.7,.46,.148,graphite,2)
                         box(xx,281.63,h+1.37,.632,.16,.315,ink,2)
-                    label='CAFE   /   TOKYO' if j%2 else 'FOOD    &    DRINK'
+                    label=INTERIOR_COUNTERS[i][j]
                 else:
                     box(x,282.24,h+1.56,11.516,.42,2.34,slate,2)
                     for k in range(7):
@@ -805,14 +842,20 @@ def build_tokyo_stand(qa):
                 for yy in (274.41,291.79):
                     box(x,yy,ceiling-.149,7.735,.521,.308,slate)
                     box(x,yy,ceiling-.353,7.491,.299,.119,lit)
-            for x in [-278.,-230.,-179.,-129.,-78.,-28.,20.,70.,148.,189.]:
+            stripe=HALL_ACCENTS[i]
+            for x in [-269.,-230.,-179.,-129.,-78.,-23.,20.,80.,148.,189.]:
                 fl=mem_h[i] if x>mw else h
                 for d in [-1,1]:
                     box(x,274.57+d*1.83,(fl+ceiling+3.02)/2,.053,.053,ceiling-fl-2.92,satin)
-                box(x,274.57,fl+3.092,.206,4.832,.818,fir,2)
+                box(x,274.57,fl+3.092,.206,4.832,.818,stripe,2)
+                # Keep floor identifiers readable from both directions.
+                box(x,274.57,fl+2.669,.167,4.441,.043,lit)
                 for d in [-1,1]:
-                    lettering('%dF   /   %s'%(i+1,'EAST' if d<0 else 'WEST'),(x+d*.117,274.57,fl+3.147),
-                              (d,0),4.23,.337,lit)
+                    box(x+.108*d,274.57+.006*d,fl+3.153,.021,.063,.434,brass)
+                    lettering('%dF'%(i+1),(x+d*.127,274.57+.958*d,fl+3.133),
+                              (d,0),1.533,.498,lit)
+                    lettering('EAST' if d<0 else 'WEST',(x+d*.127,274.57-1.163*d,fl+3.135),
+                              (d,0),1.713,.345,lit)
                     box(x+.102*d,274.57,fl+2.767,.06,4.64,.063,brass)
 
 
@@ -832,12 +875,13 @@ def build_tokyo_stand(qa):
         ramp(east,110.25,302.71,337.,h,mem_h[0])
         plate(110.25,mw,302.71,337.,mem_h[0])
         # Ring-view balcony spans only a narrow strip next to the stand.
-        plate(-256.,16.,296.,307.5,k,limestone)
+        plate(-256.,-53.,296.,307.5,k,limestone)
+        plate(-43.,16.,296.,307.5,k,limestone)
         plate(-206.,-193.,307.5,355.,k,limestone)
         plate(-88.,-75.,307.5,355.,k,limestone)
         plate(-206.,-75.,355.,365.,k,limestone)
         plate(-149.,-133.,365.,386.,k,limestone)
-        for y,spans in [(307.5,[(-256.,-206.),(-193.,-88.),(-75.,16.)]),
+        for y,spans in [(307.5,[(-256.,-206.),(-193.,-88.),(-75.,-53.),(-43.,16.)]),
                         (355.,[(-193.,-88.)]),(365.,[(-206.,-149.),(-133.,-75.)])]:
             for a,b in spans:handrail((a,y,k),(b,y,k),1.12,2.56)
         for x,n0,n1 in [(-206.,307.5,365.),(-193.,307.5,355.),(-88.,307.5,355.),(-75.,307.5,365.),
@@ -886,13 +930,12 @@ def build_tokyo_stand(qa):
             if j<8:box(x+1.,375.42,k+5.18,1.765,22.38,.14,mist)
         for n in (365.1,375.,385.85):
             box(-141.,n,k+4.791,16.37,.332,.45,graphite,2)
-        sign(-141.,385.72,k+4.05,15.823,1.419,'東京競馬場   正門','TOKYO RACECOURSE     /     MAIN GATE',(0,1),fir,True)
-        sign(-141.,385.542,k+4.05,15.823,1.419,'正門    出口','MAIN GATE   /   EXIT',(0,-1),fir,True)
-        for j in range(8):
-            x=-147.16+1.76*j
-            box(x,382.5,k+.531,.34,1.875,1.062,satin,2)
-            box(x,382.5,k+1.119,.394,1.962,.142,indigo,2)
-            box(x,383.48,k+.899,.213,.064,.115,(0x7ad7b1,9))
+        sign(-141.,385.72,k+4.05,15.823,1.419,'パドック','PADDOCK',(0,1),fir,True)
+        sign(-141.,385.542,k+4.05,15.823,1.419,'パドック','PADDOCK',(0,-1),fir,True)
+        # Paddock weather shelter, outside the Keio station access gates.
+        for x in (-145.3,-136.7):
+            box(x,383.8,k+.44,5.204,.36,.89,limestone,2)
+            box(x,383.8,k+.932,5.353,.41,.102,teak,2)
         # Side rails and retaining walls enclose the modelled court.
         for l,r,y in [(west,east,389.),(mw,me,337.)]:
             z=h if l==west else mem_h[0]
@@ -1017,7 +1060,7 @@ def build_tokyo_stand(qa):
         keep=len(crowns)
         rng.seed(100060713)
         trees=[]
-        for x in [-301.,-283.,-257.,-231.,-45.,-19.,8.,38.,61.,87.,134.,158.,184.,205.]:
+        for x in [-301.,-283.,-257.,-231.,-33.,-19.,8.,38.,61.,87.,134.,158.,184.,205.]:
             ground=mem_h[0] if x>=mw else floor_h[0]
             for j in range(2 if x>=mw else 4):
                 n=314.28+j*14.4 if x>=mw else 319.+j*19.24
@@ -1049,6 +1092,7 @@ def build_tokyo_stand(qa):
     facades()
     feature_halls()
     kiosks()
+    public_interiors(qa,part,unity,windows,stairs,floor_h,mem_h)
     paddock()
     forecourt_details()
     grove()
@@ -1056,7 +1100,7 @@ def build_tokyo_stand(qa):
     part(3,'Glass viewing windows')
     for pane in windows:box(*pane,mist,2)
     spots=walks()+[('遛马场','Parade Ring',(-184.5,305.8,floor_h[1]),46),
-                   ('府中正门','Main Gate',(-141.,375.66,floor_h[1]),178)]
+                   ('亮相圈平台','Paddock deck',(-141.,375.66,floor_h[1]),178)]
     frame=saved_frame
     save('spots.csv','zh,en,x,y,z,heading',([zh,en,*unity(p),angle] for zh,en,p,angle in spots))
     save('seating.csv','stand,floor,block,row,seats,u0,n,h,pitch',seatlog)

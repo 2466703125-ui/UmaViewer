@@ -23,6 +23,7 @@ Shader "Course/HanshinArchitecture" {
    return 1-saturate(min(smoothstep(width,width+blur.x,d.x),smoothstep(width,width+blur.y,d.y)));
   }
   #include "HanshinInterior.hlsl"
+  #include "TokyoConcourse.hlsl"
   float4 frag(Out i):SV_Target{
    float3 n=normalize(i.n),c=i.col.rgb;float kind=round(i.col.a*255.0);
    float3 v=normalize(_WorldSpaceCameraPos-i.w);float3 sun=courseSun();
@@ -279,16 +280,7 @@ Shader "Course/HanshinArchitecture" {
    float3 surface=c*diffuse;
    float2 hall=standPlane(i.w);
    if(_FieldActive>1.5){
-      float2 fuchu=float2(dot(i.w.xz,float2(.999391,.034899)),dot(i.w.xz,float2(-.034899,.999391)));
-      float soffit=fieldRoof(i.w);
-      if(soffit>.1 && fuchu.y>224 && fuchu.y<321 && kind!=9 && kind!=11){
-          float2 plan=abs(frac((fuchu+float2(.32,-1.16))/float2(6.3,6.4))-.5);
-          float zone=exp2(-5.7*dot(plan,plan));
-          float brush=fieldNoise(uv*float2(.78,11.65))-.5;
-          float metal=step(abs(kind-3),.25);
-          surface*=1.+soffit*(.035+.135*zone+.027*brush-.085*saturate(1.-n.y));
-          surface+=soffit*float3(1.,.901,.75)*(.011+.054*zone+.024*metal)*(.63+.37*saturate(n.y));
-      }
+      surface=galleryFinish(surface,i.col.rgb,i.w,n,v,kind,pixel);
     }
     else if(_FieldActive>.5 && hall.y>179 && hall.y<231 && hall.x>0 && hall.x<332 && i.w.y<8.4){
       float exposure=1-smoothstep(40,130,distance(i.w,_WorldSpaceCameraPos));
@@ -305,12 +297,12 @@ Shader "Course/HanshinArchitecture" {
          surface*=1+exposure*(dust*.067+mottling*.071+(.16*aggregate-.099*seams)*(1-smoothstep(.007,.054,pixel)));
       }
    }
-   if(_FieldActive>.5 && (kind<11||kind==20) && hall.x>17 && hall.x<322 &&
+   if(_FieldActive>.5 && _FieldActive<1.5 && (kind<11||kind==20) && hall.x>17 && hall.x<322 &&
       hall.y>229.75 && hall.y<258.4 && i.w.y>-.1 && i.w.y<32.8){
       float dist=distance(_WorldSpaceCameraPos,i.w);
       float nearHall=1.-smoothstep(78.,151.,dist);
       if(nearHall>0)surface=lerp(surface,hallFinish(surface,i.col.rgb,i.w,n,v,kind,hall,pixel),nearHall);
-   } else if(_FieldActive>.5 && kind==1 && hall.x>10 && hall.x<330 && hall.y>=258.4 &&
+   } else if(_FieldActive>.5 && _FieldActive<1.5 && kind==1 && hall.x>10 && hall.x<330 && hall.y>=258.4 &&
              hall.y<279.5 && n.y>.8 && (abs(i.w.y)<.078||abs(i.w.y-5.55)<.078)){
       surface*=1.-tex2Dlod(_StandOcclusion,float4(hallUV(hall,step(3.,i.w.y)),0,0)).r;
    }

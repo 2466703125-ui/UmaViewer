@@ -20,9 +20,14 @@ def build_context(qa):
         flags=(d<1990).astype(int)
         mesh(pts[used].tolist(),f.tolist(),[cols[i] for i in grade],flags.tolist())
     # Actual plan footprints outside a clearance buffer of the public course.
+    any_access=any(o.name.startswith('11 Access |') for o in bpy.context.scene.objects)
     groups={}
     for row in data['buildings']:
         fid,shape,y,h=row
+        # Replaced by the walked gate halls, station masses and bridge roofs.
+        # Suppress the original map proxies only when authoring the connections.
+        if any_access and fid in (172050707,172050708,172050710,172407313,399609659,570024402,1428352607):
+            continue
         sx,sz=shape[0];key=(int(sx//433),int(sz//433))
         groups.setdefault(key,[]).append(row)
     for key,items in groups.items():

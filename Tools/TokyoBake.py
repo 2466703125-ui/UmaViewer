@@ -22,7 +22,9 @@ def rebuild_binding():
     mark('看台地道','Subway',-7.252,-5.495,163.6,181)
     for folder in ['Stand','Park']:
         for a in records(qa/folder/'spots.csv'):mark(**a)
-    assert len(places)<=21
+    for folder in ('Interior','Basement','Access'):
+        for a in records(qa/folder/'spots.csv'):mark(**a)
+    assert len(places)<=48
     trim={'base01':[22,115,0,4900,7350,1,10243,10345,1,15732,15742,1],'base02':[],'base03':[],
           'base04':[151,200,0,5500,6722,1],'base_lm00':[244,249,0,301,301,0,310,312,0,315,318,0,357,365,0,385,387,0,400,402,0],'base_lm01':[3276,3277,0]}
     for a in records(qa/'Park'/'old-beams.csv'):
@@ -49,11 +51,11 @@ def project(out,v,ix):
         p=np.empty_like(v)
         for j in range(len(v)):
             x,h,z=v[j]
-            p[j,0]=(x-h*ax+576)*4096/1152-.5;p[j,1]=(z-h*az+288)*2048/768-.5;p[j,2]=h
+            p[j,0]=(x-h*ax+960)*4096/1536-.5;p[j,1]=(z-h*az+288)*2560/960-.5;p[j,2]=h
         for a,b,c in ix:
             x,y,h=p[a];u,w,h1=p[b];s,t,h2=p[c]
             lo=max(0,int(np.ceil(min(x,u,s))));hi=min(4095,int(np.floor(max(x,u,s))))
-            bot=max(0,int(np.ceil(min(y,w,t))));top=min(2047,int(np.floor(max(y,w,t))))
+            bot=max(0,int(np.ceil(min(y,w,t))));top=min(2559,int(np.floor(max(y,w,t))))
             if top<bot or hi<lo:continue
             d=(u-x)*(t-y)-(s-x)*(w-y)
             if abs(d)<1e-8:continue
@@ -64,7 +66,7 @@ def project(out,v,ix):
                         q=min(255,round((7+h+(h1-h)*r+(h2-h)*z)/.3))
                         if q>out[j,i,k]:out[j,i,k]=q
 def bake():
-    atlas=np.zeros((2048,4096,4),dtype=np.uint8)
+    atlas=np.zeros((2560,4096,4),dtype=np.uint8)
     with gzip.open(dst/'TokyoFuchu.bytes','rb') as file:
         head,n=struct.unpack('<4si',file.read(8))
         assert head==b'HNG2'
@@ -87,4 +89,7 @@ def bake():
     with gzip.GzipFile(str(dst/'TokyoCover.bytes'),'wb',compresslevel=5,mtime=0) as f:f.write(atlas.tobytes())
     print('FUCHU_COVER',atlas.shape,np.count_nonzero(atlas[:,:,0]),flush=True)
 rebuild_binding()
-if '--binding' not in sys.argv:bake()
+if '--binding' not in sys.argv:
+    bake()
+    from TokyoIllumination import bake_lamps
+    bake_lamps(qa,dst)

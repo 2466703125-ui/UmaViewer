@@ -217,11 +217,14 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  c*=dst*lerp(1,.88+direct,.47)*transport*ambient;
  if(_WeatherSky>.5 && ground>.25 && range<1600) c*=1-.13*cloudShadow(w,range)*ground;
  c+=bounce*.13*(1-_Climate.x*.65)*dst*max(0,1-_Day.z*.66);
- [branch] if(tokyo && _Day.w>.001){
+ [branch] if(tokyo && (_Day.w>.001 || w.y<-.12)){
     float inside=cover*step(224,hall)*step(hall,321);
     float passage=step(w.y,-4.6)*step(abs(w.x+5.6),8.)*cover;
-    float local=max(inside,passage)*_Day.w;
-    c=lerp(c,fixtureColor*float3(.91,.878,.816),.79*local);
+    float bridge=cover*step(264,hall)*step(4.,w.y)*step(w.y,20.)*step(321,hall);
+    bridge=max(bridge,cover*step(256,hall)*step(3.,w.y)*step(w.y,21.)*step(w.x,-319.));
+    float basement=cover*step(w.y,-.12)*step(105,w.x)*step(235,hall)*step(hall,310);
+    float local=max(max(inside,passage),.77*bridge)*max(_Day.w,basement);
+    c=lerp(c,fixtureColor*lerp(float3(.965,.937,.894),float3(1.,1.,1.),basement),lerp(.835,.99,basement)*local);
     c+=lightingMask*float3(.42,.393,.311)*local;
     float2 a=w.xz-float2(-90.41872,86.61323),b=w.xz-float2(129.90335,98.096);
     bool west=abs(dot(a,float2(-.104528,.994522))-.115)<.05 && abs(dot(a,float2(.994522,.104528)))<33.205 && abs(w.y-7.6)<5.61;

@@ -199,6 +199,7 @@ public sealed partial class CourseScene
     void StopWalk()
     {
         if(!walking) return;
+        if(TokyoActive)ResetTokyoCar();
         if(HanshinNativeActive&&hanshin.Architecture)hanshin.Architecture.VisionAdvance(0,1,0);
         walking=false;
         ResetWalkLook();
@@ -239,6 +240,7 @@ public sealed partial class CourseScene
         }
         if(exportPending) CancelStill();
         ReleaseExposure();
+        if(TokyoActive){ResetTokyoCar();walkPage=index/18;}
         walkSpot=index;
         if(HanshinNativeActive&&hanshin.Architecture)hanshin.Architecture.ResetVision();
         feet=landing;
@@ -440,6 +442,13 @@ public sealed partial class CourseScene
     void NavigateWalk()
     {
         if(!AttachWalker()) { WalkUnavailable(); return; }
+        if(TokyoActive){
+            LiftKeys();
+            if(requestedCabin!=null){
+                MoveWalk(Vector2.zero,Mathf.Min(Time.deltaTime,.09f),false);
+                return;
+            }
+        }
         bool alt=Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
         bool lost=gesture==Gesture.Look && Cursor.lockState!=CursorLockMode.Locked;
         bool click=walkCursorFree && Input.GetMouseButtonDown(0) && cam.pixelRect.Contains(Input.mousePosition) &&
@@ -558,6 +567,7 @@ public sealed partial class CourseScene
 
     void MoveWalk(Vector2 axes,float dt,bool hasControl=true)
     {
+        if(TokyoActive)TokyoDoorsTick(dt);
         const float FullDriveAngle=25f;
         float amount=Mathf.Clamp01(axes.magnitude);
         float target=amount>0?Mathf.Atan2(axes.x,axes.y)*Mathf.Rad2Deg:0;

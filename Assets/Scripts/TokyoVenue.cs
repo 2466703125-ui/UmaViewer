@@ -99,7 +99,7 @@ internal sealed partial class HanshinArchitecture {
         var a=g.AddComponent<HanshinArchitecture>();a.venue=root;a.Fuchu=true;a.LoadTokyo();
         return a;
     }
-    const int MapWidth=4096,MapHeight=2048;
+    const int MapWidth=4096,MapHeight=2560;
     void LoadTokyo(){
         var shader=Resources.Load<Shader>("HanshinArchitecture");
         var glass=Resources.Load<Shader>("HanshinViewingGlass");
@@ -117,12 +117,14 @@ internal sealed partial class HanshinArchitecture {
             }
             ReadDistrict(file,Own(new Material(glass)));
         }finally{Resources.UnloadAsset(file);Resources.UnloadAsset(atlas);}
+        LoadConcourse();
         FuchuVision();
+        CreateLifts();
         Debug.Log($"[Tokyo] field groups {FieldSections}, tread faces {FieldTreads}, solid faces {FieldWalls}, LOD {fieldDetail.Count}");
     }
     float FuchuCover(V head,bool soften){
         if(shelter==null)return 0;
-        float x=(head.x+576)*(MapWidth/1152f)-.5f,z=(head.z+288)*(MapHeight/768f)-.5f;
+        float x=(head.x+960)*(MapWidth/1536f)-.5f,z=(head.z+288)*(MapHeight/960f)-.5f;
         float threshold=(head.y+7.34f)/.30f;
         bool Blocked(int a,int b)=>(uint)a<MapWidth&&(uint)b<MapHeight&&shelter[b*MapWidth+a]>threshold;
         if(!soften)return Blocked(Mathf.RoundToInt(x),Mathf.RoundToInt(z))?1:0;
@@ -141,9 +143,9 @@ internal sealed partial class HanshinArchitecture {
         var atlas=Own(new Texture2D(2,2,TextureFormat.RGBA32,true,false){name="府中・区間計時",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,anisoLevel=4});
         if(!atlas.LoadImage(sheet.bytes,true))throw new InvalidDataException("Fuchu display");
         Resources.UnloadAsset(sheet);vision=Own(new Material(shader){mainTexture=atlas});
-        void Board(V p,float angle,float width,float left){
+        void Board(V p,float angle,float width,float left,float height=11.2f){
             float a=angle*Mathf.Deg2Rad;
-            V dir=new V(Mathf.Cos(a),0,Mathf.Sin(a)),front=V.Cross(dir,V.up),x=dir*(width*.5f),y=Y*5.6f,c=p+front*.115f;
+            V dir=new V(Mathf.Cos(a),0,Mathf.Sin(a)),front=V.Cross(dir,V.up),x=dir*(width*.5f),y=Y*(height*.5f),c=p+front*.115f;
             var mesh=Own(new Mesh{name="Tokyo LED "+width+"m"});
             mesh.vertices=new[]{c+x-y,c+x+y,c-x+y,c-x-y};
             mesh.uv=new[]{new Vector2(left,0),new Vector2(left,1),Vector2.one,Vector2.right};
@@ -154,6 +156,7 @@ internal sealed partial class HanshinArchitecture {
         }
         Board(new V(-90.41872f,7.6f,86.61323f),6,66.4f,0);
         Board(new V(129.90335f,8,98.096f),2,26.4f,1056f/2048);
+        Board(new V(188.217938f,-2.295f,254.924004f),2,7.2f,.482f,2.32f);
         ResetVision();
     }
 }

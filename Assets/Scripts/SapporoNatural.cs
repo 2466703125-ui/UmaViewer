@@ -247,6 +247,7 @@ public sealed partial class CourseScene
     void OnGUI()
     {
         if(!testing && NaturalPreview) DrawPhotography();
+        if(cabin!=null){DrawTokyoCar();return;}
         if(details && statsVisible) meter.Draw(details);
         if(!details || testing) return;
         bool hint=Time.unscaledTime<modeExpires;

@@ -52,6 +52,18 @@ public sealed partial class CourseScene {
             foreach(var g in Rows(csv).GroupBy(t=>t[0]))routeSets.Add(g.Key,g.Select(a=>Vec(a,1)).ToArray());
         foreach(var p in new[]{"turf","dirt"})routeSets.Add("pace-"+p,routeSets["lap-"+p]);
         foreach(var g in Rows("Track/branches.csv").GroupBy(t=>t[0]))routeSets.Add(g.Key,g.Select(a=>Vec(a,1)).ToArray());
+        bool gallery=args.Contains("-gallery"),all=args.Contains("-all-venues");
+        bool brisk=args.Contains("-jog-aisles");
+        Place();
+        Expect(horizon.Length>0&&horizon.All(r=>!r.enabled||r.forceRenderingOff),"venue backdrop clear of station approaches");
+        string[] layers={"Interior","Basement","Access"};
+        if(gallery)routeSets.Clear();
+        if(gallery||all){
+            foreach(string layer in layers)foreach(var g in Rows(layer+"/routes.csv").GroupBy(t=>t[0]))
+                routeSets.Add(g.Key,g.Select(a=>Vec(a,1)).ToArray());
+            if(File.Exists(Path.Combine(root,"Connections.csv")))
+                foreach(var g in Rows("Connections.csv").GroupBy(t=>t[0]))routeSets.Add(g.Key,g.Select(a=>Vec(a,1)).ToArray());
+        }
         using(var frames=new CheckFrames(cam,true)){
             void Shot(string n){
                 if(!photos)return;
@@ -65,7 +77,28 @@ public sealed partial class CourseScene {
                 yaw=Mathf.Atan2(d.x,d.z)*Mathf.Rad2Deg;pitch=-Mathf.Asin(d.y)*Mathf.Rad2Deg;
                 cam.fieldOfView=f;Shot(n);
             }
-            if(photos){
+            if(photos&&(all||gallery)){
+                foreach(var csv in layers){
+                    foreach(var a in Rows(csv+"/shots.csv")){
+                        if(Arg("-view-filter")!=""&&!a[0].Contains(Arg("-view-filter")))continue;
+                        Eye(a[0],Vec(a,1),Vec(a,4),F(a[7]));yield return null;
+                    }
+                }
+                foreach(string csv in new[]{"Stand","Basement","Interior","Access"}){
+                    var samples=Rows(csv+"/shots.csv").ToList();
+                    int j=0;
+                    foreach(var a in samples){
+                        if(csv!="Stand"&&j++%4!=0)continue;
+                        if(csv=="Stand"&&!new[]{"stand-link","stand-concourse","stand-elevator","stand-east-hall","stand-west","stand-stairs"}.Contains(a[0]))continue;
+                        hanshinClimate.SetWeather(0,true);hanshinClimate.SetTime(1,true);
+                        Eye("day-"+a[0],Vec(a,1),Vec(a,4),F(a[7]));yield return null;
+                        hanshinClimate.SetWeather(2,true);hanshinClimate.SetTime(3,true);
+                        Eye("night-"+a[0],Vec(a,1),Vec(a,4),F(a[7]));yield return null;
+                    }
+                }
+                hanshinClimate.SetWeather(0,true);hanshinClimate.SetTime(1,true);cam.fieldOfView=50;
+            }
+            if(photos&&!gallery){
                 Overview();Shot("overview");Finish();Shot("finish");
                 Eye("aerial",new V(-445,317,539),new V(-20,0,105),56);
                 Eye("grandstand",new V(107,58,120),new V(-136,14,259),52);
@@ -160,6 +193,13 @@ public sealed partial class CourseScene {
                                 for(int j=0;j<Mathf.CeilToInt(len*75)+120 && V.Dot(feet-from,d)<len-(lap?.041f:.052f);j++){
                                     if(!lap){
                                         V toward=route[i]-feet;
+                                        if(brisk&&(name.StartsWith("hall-")||name.StartsWith("shop-")||
+                                            name.StartsWith("access-")||name.StartsWith("visit-"))){
+                                            // Shift to a jog for open runs. Slow down in advance of
+                                            // a turn without changing velocity or snapping the pose.
+                                            float span=V.ProjectOnPlane(toward,V.up).magnitude;
+                                            if(pace.Jogging?span<5.35f:span>8.2f)pace.Shift(walkSpeed);
+                                        }
                                         yaw=Mathf.Atan2(toward.x,toward.z)*Mathf.Rad2Deg;
                                     }
                                     V before=feet; MoveWalk(Vector2.up,1f/60);
@@ -169,6 +209,10 @@ public sealed partial class CourseScene {
                                     stalled=step<.00008f?stalled+1:0;
                                     if(stalled>40)break;
                                     if(count%260==0){Place();yield return null;}
+                                    if(photos&&name=="visit-keio-b1-jr"&&j==0&&
+                                        (i%6==1||i==16||i==26||i==135||i==141||i==156)){
+                                        Shot("walking-"+i);yield return null;
+                                    }
                                     if(photos&&lap&&i%58==4&&j==10){Shot(name+"-"+i);yield return null;}
                                 }
                                 if(V.ProjectOnPlane(feet-route[i],V.up).magnitude>(lap?.65f:.34f)||Mathf.Abs(feet.y-route[i].y)>(lap?.15f:.48f)){
@@ -187,11 +231,17 @@ public sealed partial class CourseScene {
                             yield return null;
                         }
                     }
+                    if(walking&&(gallery||all)&&!args.Contains("-skip-contact"))
+                        yield return TokyoContactChecks(dir,Expect,Shot);
+                    if(walking&&(gallery||all)&&!args.Contains("-skip-cars")){
+                        yield return TokyoCabins(dir,Expect,Shot);
+                        if(photos)yield return TokyoInteriorsWeather(dir,Shot,Expect);
+                    }
                     if(walking&&photos&&(Arg("-only")==""||Arg("-only").Contains("face"))){
                         var pass=walker.WeatherCoat.FaceLight;
                         using(var f=new StreamWriter(Path.Combine(dir,"faces.csv"))){
                             f.WriteLine("location,weather,covered,gain,sky,slots");
-                            foreach(var k in new[]{0,5,9}){
+                            foreach(var k in (gallery||all)?new[]{0,5,9,19,21,23,26}:new[]{0,5,9}){
                                 Travel(k);
                                 yield return null;
                                 walker.Freeze(true);
@@ -210,7 +260,7 @@ public sealed partial class CourseScene {
                         }
                         weather=0;hanshinClimate.SetWeather(0,true);cam.fieldOfView=50;
                     }
-                    if(walking&&(Arg("-only")==""||Arg("-only").Contains("jump"))){
+                    if(walking&&!gallery&&(Arg("-only")==""||Arg("-only").Contains("jump"))){
                         var jumps=Rows("Park/jumps.csv").Select(a=>(p:Vec(a,1),dir:new V(F(a[4]),0,F(a[5])),depth:F(a[7]))).ToArray();
                         float angle=F(Arg("-approach-deg","0"));
                         yield return TokyoJumps(dir,jumps,Expect,Shot,angle);
@@ -370,7 +420,9 @@ public sealed partial class CourseScene {
         if(!walking){Application.Quit(3);yield break;}
         using(var w=new StreamWriter(Path.Combine(path,"milliseconds.csv"))){
             w.WriteLine("leg,frame,ms,X,Y,Z");
-            foreach(int spot in new[]{0,6}){
+            int[] spots=Environment.GetCommandLineArgs().Contains("-gallery")?
+                new[]{0,9,11}.Concat(Enumerable.Range(18,ActiveWalkSpots.Length-18)).Distinct().ToArray():new[]{0,6};
+            foreach(int spot in spots){
                 Travel(spot);yield return null;
                 double last=Time.realtimeSinceStartupAsDouble;
                 for(int i=-120;i<480;i++){

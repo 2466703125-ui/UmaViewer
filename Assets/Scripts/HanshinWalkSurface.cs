@@ -32,7 +32,7 @@ internal sealed partial class SapporoWalkSurface {
    }
  }
  if(ground!=6||buildings!=4||rails<8)throw new InvalidOperationException($"incomplete Hanshin collision geometry {ground}/{buildings}/{rails}");
- if(detail.Tokyo)TokyoPlantings(detail);
+ if(detail.Tokyo){TokyoPlantings(detail);TokyoDoors(detail.Architecture);}
  if(detail.Nature&&detail.Nature.Wood)
     Node(detail.Nature.Wood.name,detail.Nature.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=detail.Nature.Wood;
  if(detail.Architecture)foreach(var item in detail.Architecture.WalkMeshes)

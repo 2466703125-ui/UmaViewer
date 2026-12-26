@@ -440,7 +440,10 @@ public sealed partial class CourseScene : MonoBehaviour
             if(cam.farClipPlane!=clip) cam.farClipPlane=clip;
         }
         if (sky.activeSelf != trackside) sky.SetActive(trackside);
-        bool surveyed=HanshinNativeActive&&hanshin.Architecture&&hanshin.Architecture.Nigawa;
+        // Tokyo's JR access path crosses the old tree and skyline cards.
+        // Keep those in the native F8 view only, as for Nigawa.
+        bool surveyed=HanshinNativeActive&&hanshin.Architecture&&
+            (hanshin.Architecture.Nigawa||hanshin.Architecture.Fuchu);
         if(DetailedVenue(selected) && !details)cam.farClipPlane=surveyed?12500:5000;
         bool flatsVisible=trackside && !surveyed && !(details && details.ClimateActive);
         if (flatsShown!=flatsVisible)

@@ -1,5 +1,6 @@
 public sealed partial class CourseScene
 {
+    int walkPage;
     sealed partial class CoursePanel
     {
         void ExplorePage()
@@ -12,13 +13,23 @@ public sealed partial class CourseScene
             Button("Walk",toggle,14,111,304,45,scene.ToggleWalk,green,21,true);
             Label(zh?"快速到达    B":"Travel    B",17,161,290,31,18,muted,true,true);
             var spots=scene.ActiveWalkSpots;
+            bool tokyo=scene.TokyoActive&&spots.Length>18;
+            int first=0,last=spots.Length;
+            if(tokyo){
+                int pages=(spots.Length+17)/18;
+                if(scene.walkPage>=pages)scene.walkPage=0;
+                first=18*scene.walkPage;last=System.Math.Min(first+18,spots.Length);
+                Button("TravelPage",(scene.walkPage+1)+" / "+pages+"    ›",206,158,110,32,
+                    ()=>{scene.walkPage=(scene.walkPage+1)%pages;Refresh();},chosen,17);
+            }
             int cols=spots.Length>8?3:2;
             int rowHeight=spots.Length>21?24:spots.Length>18?27:spots.Length>15?31:spots.Length>12?37:46;
-            for(int i=0;i<spots.Length;i++)
+            if(tokyo)rowHeight=31;
+            for(int i=first;i<last;i++)
             {
                 int index=i;
                 var spot=spots[i];
-                Button("Travel"+i,zh?spot.zh:spot.en,14+i%cols*(cols==3?104:156),195+i/cols*rowHeight,cols==3?96:148,rowHeight-6,()=>scene.Travel(index),
+                Button("Travel"+i,zh?spot.zh:spot.en,14+i%cols*(cols==3?104:156),195+(i-first)/cols*rowHeight,cols==3?96:148,rowHeight-6,()=>scene.Travel(index),
                     active && i==scene.walkSpot?chosen:pale,cols==3?15:19);
             }
             if(scene.NaturalPreview){

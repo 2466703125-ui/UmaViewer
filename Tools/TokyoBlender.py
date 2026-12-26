@@ -34,6 +34,8 @@ def build(layer,func):
     return d
 if '--link-only' not in args:
     build('TokyoStand.py','build_tokyo_stand')
+    build('TokyoBasement.py','build_basement')
+    build('TokyoAccess.py','build_access')
     build('TokyoPark.py','build_tokyo_park')
 d=build('TokyoVision.py','build_tokyo_vision')
 if (tools/'TokyoContext.py').is_file() and '--no-context' not in args:
