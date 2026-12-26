@@ -53,7 +53,12 @@ internal sealed class HanshinClimate:MonoBehaviour {
  inds.AddRange(new[]{i,i+1,i+2,i,i+2,i+3});}
  m.SetVertices(p);m.SetUVs(0,uv);m.SetColors(cols);m.SetTriangles(inds,0,false);m.bounds=new Bounds(V.zero,V.one*500000);m.UploadMeshData(true);
  falling=Part("Weather volume",m,drops);falling.enabled=false;
- foreach(var mat in new[]{air,drops})mat.SetVector("_StandCenter",detail.StandFocus);
+ foreach(var mat in new[]{air,drops}){
+     mat.SetVector("_StandCenter",detail.StandFocus);
+     if(detail.Architecture&&detail.Architecture.Roof){
+         mat.SetTexture("_FieldDepth",detail.Architecture.Roof);mat.SetFloat("_FieldActive",1);
+     }
+ }
  Debug.Log("[HanshinClimate] initialized camera and 24576 rain/snow particles");}
  MeshRenderer Part(string name,Mesh mesh,Material mat){var g=new GameObject(name);g.transform.SetParent(transform,false);g.AddComponent<MeshFilter>().sharedMesh=mesh;var r=g.AddComponent<MeshRenderer>();r.sharedMaterial=mat;r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;return r;}
  void EnableCamera(){if(used||!data||!overlay)return;used=true;depth=data.requiresDepthOption;opaque=data.requiresColorOption;data.requiresDepthOption=data.requiresColorOption=CameraOverrideOption.On;
@@ -74,7 +79,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  bool Cast(MeshFilter f){if(!f||!f.sharedMesh||f==terrain)return false;string n=f.name;
  if(n=="base_lm01"||n=="turf_lm00"||n=="turf_lm01"||n=="dirt_lm00"||n=="dirt_lm01"||n=="base01"||n=="base02"||n=="base03"||n=="base04"||n=="monitor_A")return true;
  if(n.StartsWith("fence0")&&!n.EndsWith("_H")||n.StartsWith("rachi")&&!n.Contains("shadow")&&!n.EndsWith("_H"))return true;
- return n.StartsWith("Circuit ·")||n.StartsWith("Hanshin · four")||n.StartsWith("Infield · wind")||n.StartsWith("Outer planting")||n.StartsWith("Hanshin original seat blocks")||n.StartsWith("Hanshin surveyed fascia")||n.StartsWith("Hanshin rear elevation")||n.StartsWith("Hanshin paddock oval")||n.StartsWith("Hanshin original Turf Vision")||n.StartsWith("Hanshin surveyed missing concourse")||
+ return n.StartsWith("Hanshin Nigawa ")||n.StartsWith("Circuit ·")||n.StartsWith("Hanshin · four")||n.StartsWith("Infield · wind")||n.StartsWith("Outer planting")||n.StartsWith("Hanshin original seat blocks")||n.StartsWith("Hanshin surveyed fascia")||n.StartsWith("Hanshin rear elevation")||n.StartsWith("Hanshin paddock oval")||n.StartsWith("Hanshin original Turf Vision")||n.StartsWith("Hanshin surveyed missing concourse")||
       n.StartsWith("Hanshin original balcony")||n.StartsWith("Hanshin lower tunnel")||n.StartsWith("Hanshin solid original seat")||
       n.StartsWith("Hanshin connected upper")||n.StartsWith("Hanshin matched low eastern")||n.StartsWith("Hanshin landscaped visible")||
       n.StartsWith("Hanshin central public stairs")||n.StartsWith("Hanshin actual jamb")||n.StartsWith("Hanshin inner structural")||

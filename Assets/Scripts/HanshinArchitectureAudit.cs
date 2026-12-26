@@ -35,7 +35,22 @@ internal sealed partial class SapporoWalkSurface {
                 bool snap=Snap(start,out var from);
                 V end=snap?Move(from,dir*len,out _):from;
                 bool wall=snap&&V.Dot(end-from,dir)<len-.025f;
-                file.WriteLine($"{id},{F(u)},{F(n)},{snap},{P(from)},{P(end)},{F(V.Dot(end-from,dir))},{F(len)},{wall},{(snap?Block(from,dir,len):StartBlock(start))}");
+                string first=snap?Block(from,dir,len):StartBlock(start);
+                // The level cast at the original position can miss a riser after
+                // a slope. For a stop, report the actual final contact and grade.
+                if(wall&&first=="-"){
+                    first=Block(end,dir,.32f);
+                    if(first=="-"){
+                        V q=end+dir*.05f;
+                        bool found=HanshinFloor(q,out V support,true);
+                        first=(found?"support|"+P(support):"no-support|"+P(q)).Replace(',','|');
+                        if(found&&!Clear(support,Walls)){
+                            DescribeHanshinBlock(end,support,Walls,0,"step");
+                            first+="|"+lastHanshinArc.Replace(","," ");
+                        }
+                    }
+                }
+                file.WriteLine($"{id},{F(u)},{F(n)},{snap},{P(from)},{P(end)},{F(V.Dot(end-from,dir))},{F(len)},{wall},{first}");
             }
             V across=HanshinCoord(0,1),along=HanshinCoord(1,0);
             for(float u=10;u<=350;u+=4)for(float n=193;n<=259;n+=3){
@@ -48,6 +63,45 @@ internal sealed partial class SapporoWalkSurface {
                 Route("venue-x",x,z,new V(x,0,z),V.right,3);
                 Route("venue-z",x,z,new V(x,0,z),V.forward,3);
             }
+        }
+        // Repeat short grid queries at walking strides, until the goal or three consecutive blocked frames.
+        using(var w=new StreamWriter(Path.Combine(folder,prefix+"local-steps.csv"))){
+            w.WriteLine("name,stride,scale,valid,travel,target,offaxis,sx,sy,sz,ex,ey,ez,clear,blocked,halt,frontStep,frontName,frontHit,body");
+            void Replay(string label,V sample,V direction,float target,float stride,float body){
+                SetHanshinBodyScale(body);
+                bool ok=Snap(sample,out V p);V start=p;
+                V dir=direction.normalized;
+                bool stopped=false,blocked=false,safe=true;
+                int rest=0;float travel=0;
+                for(int i=0;ok&&i<640&&travel<target-.0002f;i++){
+                    V q=Move(p,dir*Mathf.Min(target-travel,stride),out var hit);
+                    blocked|=hit;
+                    safe&=Clear(q,Walls);
+                    rest=V.Dot(q-p,dir)<.0001f?rest+1:0;
+                    p=q;travel=V.Dot(q-start,dir);
+                    if(rest>=3){stopped=true;break;}
+                }
+                V probe=p+dir*.05f;
+                string name="-";float grade=-99;
+                if(world.Raycast(probe+V.up*(MaxStep+.05f),V.down,out var h,4f,Floors,QueryTriggerInteraction.Ignore)){
+                    grade=h.point.y-p.y; name=h.collider.name.Replace(","," ");
+                }
+                string hitInfo=Block(p,dir,.5f);
+                float offset=V.Dot(p-start,V.Cross(V.up,dir));
+                string physical="-";
+                if(HanshinFloor(probe,out var foot,true)&&!Clear(foot,Walls)){
+                    DescribeHanshinBlock(p,foot,Walls,0,"step");physical=lastHanshinArc.Replace(","," ");
+                }
+                w.WriteLine($"{label},{F(stride)},{F(body)},{ok},{F(travel)},{F(target)},{F(offset)},{P(start)},{P(p)},{safe},{blocked},{stopped},{F(grade)},{name},{hitInfo},{physical}");
+            }
+            foreach(float size in new[]{.84f,1f,1.13f})foreach(float advance in new[]{.0175f,.061f,.135f,.246f,.39f,.78f,3f}){
+                Replay("seat-rake",HanshinCoord(62,217),HanshinCoord(0,1),2.8f,advance,size);
+                Replay("gate-cross",new V(315,0,215),V.forward,3,advance,size);
+                Replay("gate-up",new V(315,0,215),V.right,3,advance,size);
+                Replay("gate-down",new V(318,.58f,215),V.left,3,advance,size);
+                Replay("gate-reverse",new V(315,.06f,218),V.back,3,advance,size);
+            }
+            SetHanshinBodyScale(1);
         }
         int attempted=0,crossed=0,block=0,bridged=0;
         using(var file=new StreamWriter(Path.Combine(folder,prefix+"rails.csv"))){

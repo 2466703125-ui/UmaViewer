@@ -43,7 +43,7 @@ public sealed partial class CourseScene {
                 writer.WriteLine("mode,scene,samples,ms,cpuFrameMs,gpuFrameMs,activeTris,activeCells,renderCount");
                 foreach(int samples in habit?new[]{oldSamples,8,2}.Distinct():new[]{8,2}){
                     asset.msaaSampleCount=samples;QualitySettings.antiAliasing=samples;cam.allowMSAA=true;
-                    foreach(string label in habit?(samples==oldSamples?new[]{"upper-concourse","upper-pan","upper-walk","turf-follow","turf-orbit"}:new[]{"upper-pan","turf-follow"}):new[]{"upper-concourse","paddock","turf-follow","turf-orbit"}){
+                    foreach(string label in habit?(samples==oldSamples?new[]{"upper-concourse","upper-pan","upper-walk","turf-follow","turf-orbit","gallery","approach"}:new[]{"upper-pan","turf-follow"}):new[]{"upper-concourse","paddock","turf-follow","turf-orbit"}){
                         Travel(0);
                         V C(float u,float n,float y=0)=>SapporoWalkSurface.HanshinCoord(u,n,y);
                         V origin=feet,bearing=Quaternion.Euler(0,heading,0)*V.forward;
@@ -58,6 +58,10 @@ public sealed partial class CourseScene {
                                 if(surface.Snap(C(106,237,11.1f),out var actual))origin=actual;else origin=C(169,249,0);
                                 bearing=(C(150,234)-C(106,234)).normalized;
                             }
+                        }
+                        if(label=="gallery"||label=="approach"){
+                            Travel(label=="gallery"?6:5);origin=feet;
+                            bearing=V.ProjectOnPlane((label=="gallery"?C(204,304):C(161,340))-origin,V.up).normalized;
                         }
                         if(label=="paddock"){
                             if(surface.Snap(C(212,316,0),out var actual))origin=actual;

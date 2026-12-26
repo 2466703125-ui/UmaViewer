@@ -432,7 +432,9 @@ public sealed partial class CourseScene : MonoBehaviour
             if(cam.farClipPlane!=clip) cam.farClipPlane=clip;
         }
         if (sky.activeSelf != trackside) sky.SetActive(trackside);
-        bool flatsVisible=trackside && !(details && details.ClimateActive);
+        bool surveyed=HanshinNativeActive&&hanshin.Architecture&&hanshin.Architecture.Nigawa;
+        if(selected=="10009" && !details)cam.farClipPlane=surveyed?12500:5000;
+        bool flatsVisible=trackside && !surveyed && !(details && details.ClimateActive);
         if (flatsShown!=flatsVisible)
         {
             foreach (var flat in horizon) flat.forceRenderingOff = !flatsVisible;

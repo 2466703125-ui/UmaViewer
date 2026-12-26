@@ -195,10 +195,18 @@ internal sealed partial class SapporoWalkSurface
         return PlanLanding(feet,feet,ref jump);
     }
 
-    internal V MoveGround(V feet,V step,float dt,ref SapporoWalker.JumpState jump,out bool hitWall,bool runningJump,bool pivoting)
+    internal V MoveGround(V feet,V step,float dt,ref SapporoWalker.JumpState jump,out bool hitWall,bool runningJump,bool pivoting,float desiredSpeed=0)
     {
         if(!OnTop(feet,out _,out var axis)){
-            V moved=Move(feet,step,out hitWall,runningJump);
+            // Limit compensation to continued input against the same solid face.
+            // No stored momentum across releases, teleports, jumps or rail crossings.
+            bool drive=hanshinCollision&&!jump.Active&&desiredSpeed>0;
+            V along=drive&&(lastSlideEnd-feet).sqrMagnitude<.000004f?lastSlideVelocity:V.zero;
+            V moved=Move(feet,step,out hitWall,runningJump,along,drive?desiredSpeed*dt:0);
+            if(hanshinCollision){
+                lastSlideEnd=moved;
+                lastSlideVelocity=drive&&hitWall?V.ProjectOnPlane(moved-feet,V.up).normalized:V.zero;
+            }
             if(hanshinCollision&&hitWall&&!jump.Active&&step.sqrMagnitude>.0000001f&&TryHanshinDrop(moved,step,dt,ref jump,out var dropped)){hitWall=false;return dropped;}
             return moved;
         }

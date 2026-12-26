@@ -145,10 +145,12 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         return Floor(proposed,out feet) && Clear(feet,Walls);
     }
 
-    V Slide(V feet,V remaining,ref bool hitWall,bool runningJump)
+    V lastSlideEnd,lastSlideVelocity;
+    V Slide(V feet,V remaining,ref bool hitWall,bool runningJump,V along=default,float targetDistance=0)
     {
         // The second cast catches the adjacent wall after rounding a corner.
-        for(int pass=0;pass<2;pass++)
+        int limit=hanshinCollision?4:2;
+        for(int pass=0;pass<limit;pass++)
         {
             float length=remaining.magnitude;
             if(length<.00001f) break;
@@ -156,12 +158,20 @@ internal sealed partial class SapporoWalkSurface : IDisposable
             if(!world.CapsuleCast(feet+Lower,feet+Upper,Radius,direction,out var hit,
                 length+Skin,Walls,QueryTriggerInteraction.Ignore)) return feet+remaining;
             hitWall=true;
+            if(hit.collider.gameObject.layer==RailLayer)limit=2;
             float travel=Mathf.Clamp(hit.distance-Skin,0,length);
             feet+=direction*travel;
             V normal=hit.normal;
             normal.y=0;
             if(normal.sqrMagnitude<.0001f) break;
             remaining=V.ProjectOnPlane(direction*(length-travel),normal);
+            // Last step's measured speed has already lost its wall-normal
+            // component. Project the desired speed once and cap travel by
+            // the accelerated request. Reprojecting the measured speed every
+            // frame used to cause a frame-rate dependent stop against walls.
+            if(pass==0&&targetDistance>length&&travel<=Skin&&hit.collider.gameObject.layer==WallLayer&&
+               V.Dot(along,remaining.normalized)>.98f&&remaining.magnitude>(length-travel)*.12f)
+                remaining=remaining.normalized*Mathf.Min(length-travel,remaining.magnitude*targetDistance/length);
             // The incoming speed already reflects the slide. Reapplying
             // the projection at every substep brakes faster at high fps.
             if(runningJump && pass==0 && travel<=Skin && hit.collider.gameObject.layer==RailLayer &&
@@ -179,20 +189,27 @@ internal sealed partial class SapporoWalkSurface : IDisposable
 
     public V Move(V feet,V horizontalStep)=>Move(feet,horizontalStep,out _);
 
-    public V Move(V feet,V horizontalStep,out bool hitWall,bool runningJump=false)
+    public V Move(V feet,V horizontalStep,out bool hitWall,bool runningJump=false,V along=default,float targetDistance=0)
     {
         hitWall=false;
         if(disposed) return feet;
         horizontalStep.y=0;
         // Short substeps keep the capsule on the local grade, even if a frame
         // stalls. A missing triangle at the outside boundary stops that step.
-        int count=Mathf.CeilToInt(horizontalStep.magnitude/.25f);
+        // Keep at least two samples per normal tread in the multi-level stand.
+        // A stride can cross a lip even when both endpoints are well supported.
+        // Keep the original approach cadence on the racecourse. Smaller
+        // strides are needed under the stand, on the station route and in
+        // multi-level galleries. Also test the end of travel at the boundary.
+        bool stairs=hanshinCollision&&Mathf.Max(V.Dot(feet,HanshinCoord(0,1)),
+            V.Dot(feet+horizontalStep,HanshinCoord(0,1)))>203;
+        int count=Mathf.CeilToInt(horizontalStep.magnitude/(stairs ? .155f : .25f));
         if(count==0) return feet;
         V step=horizontalStep/count;
         for(int i=0;i<count;i++)
         {
             bool collided=false;
-            V candidate=Slide(feet,step,ref collided,runningJump);
+            V candidate=Slide(feet,step,ref collided,runningJump,along,targetDistance/count);
             if(hanshinCollision&&collided&&HanshinStepUp(feet,step,out var stepped)){feet=stepped;continue;}
             hitWall|=collided;
             if(!Land(feet,candidate,out var next))
@@ -202,14 +219,15 @@ internal sealed partial class SapporoWalkSurface : IDisposable
                 hitWall=true;
                 V delta=candidate-feet;
                 next=feet;
-                if(Mathf.Abs(delta.x)>.00001f && Land(feet,feet+V.right*delta.x,out var x)) next=x;
+                if(Mathf.Abs(delta.x)>.00001f && Land(feet,feet+V.right*delta.x,out var x) &&
+                   (!hanshinCollision||SweepClear(feet,x,Walls))) next=x;
                 if(Mathf.Abs(delta.z)>.00001f && Land(feet,feet+V.forward*delta.z,out var z) &&
-                    (z-feet).sqrMagnitude>(next-feet).sqrMagnitude) next=z;
+                    (z-feet).sqrMagnitude>(next-feet).sqrMagnitude && (!hanshinCollision||SweepClear(feet,z,Walls))) next=z;
                 V limit=candidate;
                 for(int k=0;k<7;k++)
                 {
                     V mid=(next+limit)*.5f;
-                    if(Land(feet,mid,out var supported)) next=supported;
+                    if(Land(feet,mid,out var supported)&&(!hanshinCollision||SweepClear(feet,supported,Walls))) next=supported;
                     else limit=mid;
                 }
             }

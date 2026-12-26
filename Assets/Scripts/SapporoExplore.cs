@@ -222,7 +222,10 @@ public sealed partial class CourseScene
     {
         if(!walking) { walkSpot=index; ToggleWalk(); return; }
         if(!AttachWalker()) { WalkUnavailable(); return; }
-        var point=ActiveWalkSpots[index];
+        var spots=ActiveWalkSpots;
+        // A rear-gallery bookmark must not leak into the four-stop Sapporo list.
+        if(index<0||index>=spots.Length)index=0;
+        var point=spots[index];
         V landing;
         bool found=HanshinNativeActive?surface.HanshinTravelSpot(point.point,index,out landing):
             surface.Snap(point.point,out landing)||surface.Snap(point.point+V.left*5,out landing);
@@ -622,7 +625,7 @@ public sealed partial class CourseScene
             if(reversing) limit=Mathf.Min(230,limit);
             float turn=Mathf.Clamp(angle,-limit*step,limit*step);
             bool inAir=walker.Jump.Airborne;
-            float requested;
+            float requested,groundGoal=0;
             // Steering during the run-out never restarts the acceleration ramp.
             if(inAir)
             {
@@ -637,6 +640,7 @@ public sealed partial class CourseScene
             else
             {
                 float goal=pace.Step(before,step)*amount*Mathf.InverseLerp(115,FullDriveAngle,Mathf.Abs(angle-turn));
+                if(HanshinNativeActive&&!walker.Jump.Active)groundGoal=goal;
                 float rate=goal<before?22:(before>=pace.Profile.Run?8:13);
                 requested=Mathf.MoveTowards(before,goal,rate*step);
             }
@@ -651,7 +655,7 @@ public sealed partial class CourseScene
                 Quaternion.Euler(0,heading+angle,0)*V.forward : V.zero;
             V next=inAir?surface.MoveAir(feet,direction,step,driveIntoRail,wish,ref walker.Jump,out hitWall):
                 surface.MoveGround(feet,direction*(requested*step),step,ref walker.Jump,out hitWall,
-                    wish!=V.zero && walker.Jump.UntilTakeoff>0,before<.1f && amount>0 && Mathf.Abs(angle-turn)>12);
+                    wish!=V.zero && walker.Jump.UntilTakeoff>0,before<.1f && amount>0 && Mathf.Abs(angle-turn)>12,groundGoal);
             // A running plant can cover several metres after Space. If it
             // finishes underneath a lintel, keep running on the ground.
             if(walker.Jump.UntilTakeoff>0 && walker.Jump.UntilTakeoff<=step+.000001f &&
@@ -744,7 +748,10 @@ public sealed partial class CourseScene
         }
         walker.Pose(feet,heading,distance,poseSpeed,photoActive && walkSpeed<.001f?0:dt,
             turnBank,torsoLean,pace.Coasting,driveGait,obstructed);
-        walker.WeatherCoat?.Travel(DisplayWeather,dt,distance,!walker.Jump.Airborne,feet,surface);
+        int atBody=DisplayWeather;
+        if(atBody>=2&&HanshinNativeActive&&hanshin.Architecture&&hanshin.Architecture.Sheltered(feet+V.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height)))
+            atBody=1;
+        walker.WeatherCoat?.Travel(atBody,dt,distance,!walker.Jump.Airborne,feet,surface);
         // Sprint and collision only affect the displayed distance.
         cam.fieldOfView=walkFov+5*sprintView;
         // Pose already includes push-off, flight, the new support height

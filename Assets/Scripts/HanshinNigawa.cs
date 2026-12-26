@@ -1,0 +1,98 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+using UnityEngine;
+using UnityEngine.Rendering;
+using V=UnityEngine.Vector3;
+
+// HanshinBlender.py exports metre-space interleaved streams. Surface flags are
+// per face, so the private PhysX world uses precisely the visible deck tops.
+internal sealed partial class HanshinArchitecture {
+    internal bool Nigawa { get; private set; }
+    internal int FieldSections,FieldTreads,FieldWalls;
+    internal Texture2D Roof { get; private set; }
+    readonly List<(MeshRenderer renderer,float range2)> fieldDetail=new List<(MeshRenderer,float)>();
+    static readonly VertexAttributeDescriptor[] Layout={
+        new VertexAttributeDescriptor(VertexAttribute.Position),
+        new VertexAttributeDescriptor(VertexAttribute.Normal),
+        new VertexAttributeDescriptor(VertexAttribute.Color,VertexAttributeFormat.UNorm8,4)
+    };
+    // Red channel of the same height atlas used for shelter in the rain and snow passes.
+    byte[] shelter;
+    internal bool Sheltered(V head){
+        if(!Nigawa||shelter==null)return false;
+        int x=Mathf.FloorToInt((head.x+60)*2048/768),z=Mathf.FloorToInt((head.z+40)*2);
+        return (uint)x<2048&&(uint)z<1024&&shelter[z*2048+x]*.2f-7f>head.y+.34f;
+    }
+    void UpdateField(V eye){
+        foreach(var pair in fieldDetail){
+            var r=pair.renderer;if(!r)continue;
+            float dist=r.bounds.SqrDistance(eye);
+            bool show=dist<pair.range2*(r.enabled?1.08f:1);
+            if(show!=r.enabled)r.enabled=show;
+        }
+    }
+    static byte[] Bytes(BinaryReader r,int size){
+        if(size<0||size>48000000)throw new InvalidDataException("Hanshin chunk length");
+        var data=r.ReadBytes(size);
+        if(data.Length!=size)throw new EndOfStreamException();
+        return data;
+    }
+    void ReadPhysical(BinaryReader r,string label,bool floor){
+        int count=r.ReadInt32(),indices=r.ReadInt32();
+        if(count==0&&indices==0)return;
+        var mesh=Own(new Mesh{name=label+(floor?" floors":" solids"),indexFormat=IndexFormat.UInt32});
+        mesh.SetVertexBufferParams(count,new VertexAttributeDescriptor(VertexAttribute.Position));
+        mesh.SetVertexBufferData(Bytes(r,count*12),0,0,count*12);
+        var ix=new int[indices];Buffer.BlockCopy(Bytes(r,indices*4),0,ix,0,indices*4);
+        mesh.SetTriangles(ix,0,true);
+        WalkMeshes.Add((mesh,floor));
+        if(floor)FieldTreads+=indices/3;else FieldWalls+=indices/3;
+    }
+    static BinaryReader Open(TextAsset file) => new BinaryReader(
+        new GZipStream(new MemoryStream(file.bytes,false),CompressionMode.Decompress),Encoding.UTF8);
+    void LoadNigawa(){
+        if(!SeamsEnabled || Array.IndexOf(Environment.GetCommandLineArgs(),"-hanshin-field-baseline")>=0)return;
+        var file=Resources.Load<TextAsset>("HanshinNigawa");
+        var atlas=Resources.Load<TextAsset>("HanshinCanopy");
+        if(!file||!atlas){Debug.LogWarning("[HanshinNigawa] field files absent, retaining previous stage");return;}
+        using(var r=Open(atlas)){
+            Roof=Own(new Texture2D(2048,1024,TextureFormat.RGBA32,false,true){
+                name="Hanshin covered surfaces and sun depths",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear});
+            var depth=Bytes(r,2048*1024*4);shelter=new byte[2048*1024];
+            for(int i=0;i<shelter.Length;i++)shelter[i]=depth[4*i];
+            Roof.LoadRawTextureData(depth);Roof.Apply(false,true);
+            mat.SetTexture("_FieldDepth",Roof);mat.SetFloat("_FieldActive",1);
+        }
+        using(var r=Open(file)){
+            if(Encoding.ASCII.GetString(Bytes(r,4))!="HNG2")throw new InvalidDataException("Hanshin field revision");
+            int count=r.ReadInt32();
+            if(count<5||count>512)throw new InvalidDataException("Hanshin section count");
+            for(int i=0;i<count;i++){
+                int nameLength=r.ReadInt32(),limit=r.ReadInt32(),nv=r.ReadInt32(),ni=r.ReadInt32();
+                r.ReadInt32(); // authoring vertex count before hard-edge split
+                string group=Encoding.UTF8.GetString(Bytes(r,nameLength));
+                string label=(group[1]<='5'&&limit==0?"Hanshin Nigawa ":"Hanshin District ")+group;
+                var mesh=Own(new Mesh{name=label});
+                mesh.SetVertexBufferParams(nv,Layout);
+                mesh.SetVertexBufferData(Bytes(r,nv*28),0,0,nv*28);
+                mesh.SetIndexBufferParams(ni,IndexFormat.UInt32);
+                mesh.SetIndexBufferData(Bytes(r,ni*4),0,0,ni*4);
+                mesh.subMeshCount=1;mesh.SetSubMesh(0,new SubMeshDescriptor(0,ni));
+                mesh.RecalculateBounds();mesh.UploadMeshData(true);
+                var go=new GameObject(label);go.transform.SetParent(transform,false);
+                go.AddComponent<MeshFilter>().sharedMesh=mesh;
+                var rend=go.AddComponent<MeshRenderer>();rend.sharedMaterial=mat;
+                rend.shadowCastingMode=ShadowCastingMode.Off;rend.receiveShadows=false;
+                if(limit>0)fieldDetail.Add((rend,limit*limit));
+                ReadPhysical(r,label,true);ReadPhysical(r,label,false);
+                Tris+=ni/3;FieldSections++;
+            }
+        }
+        Resources.UnloadAsset(file);Resources.UnloadAsset(atlas);
+        Nigawa=true;
+        Debug.Log($"[HanshinNigawa] loaded {FieldSections} sections, physical floor={FieldTreads}, solid={FieldWalls}, LOD={fieldDetail.Count}");
+    }
+}

@@ -206,7 +206,7 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
         }
         foreach(var pair in sectors)Flush("Hanshin original seat blocks "+pair.Key,pair.Value,true);
         var facade=new Sector();Facade(faces,facade);Flush("Hanshin surveyed fascia and window frames",facade);
-        Scoreboard();Rear();CloseSeams(faces);BuildPublicConnections(source);
+        Scoreboard();LoadNigawa();Rear();CloseSeams(faces);BuildPublicConnections(source);
         Debug.Log($"[HanshinArchitecture] realSeatPatches={SeatBlocks} seats={Seats} treadSteps={Steps} nativeStairFlights={StairFlights} frameBars={Mullions} rearBays={RearBays} paddockRailSpans={PaddockRails} renderTriangles={Tris} solid/floorMeshes={WalkMeshes.Count}");
     }
     // Tread top equals actual visible simple floor; the shader's floor is
@@ -419,8 +419,9 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
                 // open passage. Leave four metres of clear headroom.
                 Box(b,Coord(u,rear-9.3f,5.06f),bay-.60f,18.6f,.28f,0xb8b9b0,0);
                 for(int row=1;row<=4;row++)Box(b,Coord(u,rear-row*3.9f,4.83f),bay-.7f,.17f,.21f,0xa1a6a1,3,false);
-                Box(b,Coord(u-bay*.39f,rear+.03f,2.18f),.60f,.72f,4.35f,0xbcbdb5,1);
-                Box(b,Coord(u+bay*.39f,rear+.03f,2.18f),.60f,.72f,4.35f,0xbcbdb5,1);
+                float pier=Nigawa&&(i==11||i==12)?bay*.476f:bay*.39f;
+                Box(b,Coord(u-pier,rear+.03f,2.18f),.60f,.72f,4.35f,0xbcbdb5,1);
+                Box(b,Coord(u+pier,rear+.03f,2.18f),.60f,.72f,4.35f,0xbcbdb5,1);
                 for(int k=0;k<4;k++)Box(b,Coord(u+(k-1.5f)*2.1f,rear-2.8f,4.77f),.76f,.30f,.075f,0xe1dfca,0,false);
             }
             // Continuous first roof/spandrel closes the strip above the
@@ -428,6 +429,13 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
             Box(b,Coord(u,rear-.02f,5.25f),bay-.50f,.40f,.68f,0xb7bbb3,7);
             for(int f=1;f<=5;f++){
                 float y=f*5.55f;
+                // Rear bay 17 opens onto the measured 8.32 m slab. Retain
+                // opaque spandrels below the sill and at the storey head.
+                if(Nigawa&&i==16&&f==1){
+                    Box(b,Coord(u,rear-.05f,6.92f),bay-.50f,.40f,2.74f,0xbcc0ba,7);
+                    Box(b,Coord(u,rear+.04f,10.94f),bay-.49f,.45f,.66f,0xb2b9b3,7);
+                    continue;
+                }
                 Box(b,Coord(u,rear-.29f,y+2.98f),bay-.52f,.14f,3.96f,0x4b5d65,5,false);
                 Box(b,Coord(u,rear-.05f,y+.51f),bay-.50f,.40f,1.04f,0xbcc0ba,7);
                 // Seven individually glazed panels, recessed where their
@@ -457,7 +465,7 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
         WalkQuad(b,Coord(5,272,.015f),Coord(348,272,.015f),Coord(348,277,.015f),Coord(5,277,.015f),0xb6a392,8);
         for(int i=0;i<12;i++){
             float u=20+i*28;
-            if(u>150&&u<240)continue;
+            if(u>150&&u<(Nigawa?270:240))continue;
             float n=264.7f;
             Box(b,Coord(u,n,.24f),4.2f,1.18f,.48f,0xb1aa98,1);
             for(int j=0;j<9;j++){
@@ -515,6 +523,10 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
                 PaddockRails++;
             }
         }
+        if(Nigawa){
+            Flush("Hanshin paddock oval and physical apron",s);
+            return; // The deep display and membrane replace the old rim only.
+        }
         // Rear scoreboard housing, matching the public paddock photo's
         // gray rectangular enclosure and raised dark information screen.
         Box(s,Coord(cu,cn+outerB+5.5f,5.35f),19.4f,1.8f,6.2f,0xb9bcb6,1);
@@ -569,6 +581,7 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
         // renderer bounds tests from both the stage and its camera climate.
         if((lastDetailEye-eye).sqrMagnitude<.75f*.75f)return;
         lastDetailEye=eye;
+        UpdateField(eye);
         // The first close shot / camera cut must not wait for a delayed
         // LOD tick. A few static sector bounds are much cheaper than a stall.
         // Original painted seating remains the distant LOD. The collider is

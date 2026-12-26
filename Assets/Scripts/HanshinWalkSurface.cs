@@ -113,26 +113,53 @@ internal sealed partial class SapporoWalkSurface {
  bool HanshinLand(V previous,V candidate,out V next){
    next=candidate;
    if(!HanshinFloor(candidate,out var low,true)||Mathf.Abs(low.y-previous.y)>MaxStep)return false;
-   // A supported toe/heel next to a curb may hold its current level until
-   // the body centre moves beyond a visible tread. No snap to another floor.
-   if(low.y<previous.y-.035f){
-      V delta=V.ProjectOnPlane(candidate-previous,V.up).normalized;
-      if(delta==V.zero)delta=V.forward;
-      foreach(var dir in new[]{delta,-delta,V.Cross(V.up,delta),V.Cross(delta,V.up)}){
-         if(!HanshinFloor(candidate+dir*Radius*.69f,out var support,true)||Mathf.Abs(support.y-previous.y)>.045f)continue;
-         V edge=candidate;edge.y=support.y;if(Clear(edge,Walls)){next=edge;return true;}
+   // A clear centre cast wins on the way down. Retaining a heel at the
+   // previous level for ~0.20 m used to skip an entire tread on the next step.
+   // Validate overhead clearance for a true upward transition.
+   if(low.y>previous.y+.02f && !Headroom(candidate,low.y-previous.y))return false;
+   if(Clear(low,Walls)){next=low;return true;}
+   // A real riser can still intersect the rounded heel. Only keep the high
+   // support while the body overlaps it and a matching tread is underfoot.
+   if(low.y<previous.y-.02f){
+      V d=V.ProjectOnPlane(candidate-previous,V.up).normalized;
+      if(d.sqrMagnitude<.5f||!Clear(candidate,Walls))return false;
+      bool KeepsFoot(V point)=>HanshinFloor(point,out var edge,true)&&Mathf.Abs(edge.y-previous.y)<.04f;
+      if(KeepsFoot(candidate-d*Radius)||KeepsFoot(candidate+d*Radius)){next=candidate;return true;}
+      // At a rounded corner the heel can be lateral. On an occupied
+      // descent only, sample the actual support within the capsule disc.
+      // A 30-degree interval covers sharp corners where one down-sweep
+      // lands on the shared edge between a riser and an end cap.
+      V tangent=V.Cross(V.up,d);
+      const float h=.8660254f;
+      bool Across(V ray)=>KeepsFoot(candidate+ray*Radius)||KeepsFoot(candidate-ray*Radius);
+      if(Across(tangent)||Across(h*d+.5f*tangent)||Across(h*d-.5f*tangent)||
+         Across(.5f*d+h*tangent)||Across(.5f*d-h*tangent)){
+         next=candidate;return true;
       }
    }
-   next=low;return Clear(next,Walls);
+   return false;
  }
  bool HanshinStepUp(V feet,V step,out V next){
    next=feet;float length=step.magnitude;if(length<.00001f)return false;
    V dir=step/length;
-   // Probe the leading foot, never more than one capsule footprint beyond
-   // the exact requested movement. A high wall or unsupported obstacle
-   // fails the support, headroom and raised swept-volume tests.
-   if(!HanshinFloor(feet+dir*(length+Radius*.75f),out var top,true))return false;
+   // Probe to the toe of the actual capsule. The old 0.75 radius failed at
+   // the first 17 cm concrete riser for short strides and smaller characters.
+   if(!world.CapsuleCast(feet+Lower,feet+Upper,Radius,dir,out var obstacle,length+Skin,Walls,QueryTriggerInteraction.Ignore)
+      ||obstacle.collider.gameObject.layer==RailLayer||obstacle.point.y>feet.y+MaxStep+Skin)return false;
+   float probe=Mathf.Max(length,V.Dot(obstacle.point-feet,dir)+Skin);
+   if(probe>length+Radius+2*Skin)return false;
+   bool floor=HanshinFloor(feet+dir*probe,out var top,true);
    float rise=top.y-feet.y;
+   if((!floor||rise<.022f||rise>MaxStep)&&obstacle.collider.gameObject.layer==WallLayer){
+      // The closest point on a cylindrical foot is not necessarily on the
+      // centreline. For oblique impacts look across the actual contact.
+      V centre=feet+dir*obstacle.distance;
+      V toe=V.ProjectOnPlane(obstacle.point-centre,V.up);
+      if(toe.sqrMagnitude<1e-6f||toe.magnitude>Radius+Skin||V.Dot(dir,toe.normalized)<.08f)return false;
+      V sample=centre+toe.normalized*Mathf.Min(Radius,toe.magnitude+Skin);
+      if(!HanshinFloor(sample,out top,true)||Mathf.Abs(top.y-obstacle.point.y)>.045f)return false;
+      rise=top.y-feet.y;
+   }else if(!floor)return false;
    if(rise<.022f||rise>MaxStep||!Headroom(feet,rise+Skin))return false;
    V lifted=feet+V.up*(rise+Skin+.006f),target=feet+step+V.up*rise;
    if(!Clear(lifted,Walls)||!SweepClear(lifted,target+V.up*(Skin+.006f),Walls)||!Clear(target,Walls))return false;

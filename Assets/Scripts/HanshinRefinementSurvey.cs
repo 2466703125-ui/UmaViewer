@@ -27,7 +27,7 @@ public sealed partial class CourseScene {
                 file.WriteLine($"{f.name},{family},{mesh.name},{r.enabled&&!r.forceRenderingOff&&r.gameObject.activeInHierarchy},{P(bb.center)},{P(bb.size)},{mesh.vertexCount},{mesh.subMeshCount},{mats}");
             }
         }
-        foreach(var f in original.Where(f=>f.name=="base04"||f.name=="base01"||f.name=="base02"||f.name=="base03"||f.name=="base_lm00"||f.name=="base_lm01")){
+        foreach(var f in original.Where(f=>f.name=="base04"||f.name=="base01"||f.name=="base02"||f.name=="base03"||f.name=="base_lm00"||f.name=="base_lm01"||f.name.StartsWith("turf_lm")||f.name.StartsWith("dirt_lm"))){
             var mesh=f.sharedMesh;if(!mesh.isReadable)continue;
             var r=f.GetComponent<Renderer>();var verts=mesh.vertices;var uv=mesh.uv;var uv2=mesh.uv2;
             using(var file=new StreamWriter(Path.Combine(folder,f.name+"-triangles.csv"))){

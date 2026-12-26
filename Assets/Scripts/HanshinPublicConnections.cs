@@ -112,14 +112,19 @@ internal sealed partial class HanshinArchitecture {
                 s.view.Quad(aa,bb,b,a,Color(0x919d98,7),back);
                 // Only riser below the actual tread; no box enclosing the
                 // entire flight's free headroom.
-                // Treads are physical floor supports, as on native proven stairs.\n                // The short 0.172m riser is visual concrete, NOT a full-body wall mesh.\n                // The floor solver already enforces MaxStep and real tread heights.
+                // Treads are physical floor supports, as on native proven stairs.
+                // The short 0.172m riser is visual concrete, NOT a full-body wall mesh.
+                // The floor solver already enforces MaxStep and real tread heights.
                 V ad=a,dd=d,bd=b,cd=c;
                 ad.y=Mathf.Max(-.05f,oldA-.24f);bd.y=Mathf.Max(-.05f,oldB-.24f);
                 dd.y=Mathf.Max(-.05f,d.y-.24f);cd.y=Mathf.Max(-.05f,c.y-.24f);
                 s.view.Quad(a,d,dd,ad,Color(0x959d98,7),-axis);
                 s.view.Quad(b,c,cd,bd,Color(0x959d98,7),axis);
                 s.view.Quad(ad,dd,cd,bd,Color(0x929991,7),-Y);
-                // Preserve a real collidable underside only where there is\n                // standing headroom below; low treads use their real support\n                // surfaces to avoid catching the capsule on its own nosing.\n                if(Mathf.Min(ad.y,bd.y)>1.90f)s.wall.Quad(ad,dd,cd,bd,Color(0),-Y);
+                // Preserve a real collidable underside only where there is
+                // standing headroom below; low treads use their real support
+                // surfaces to avoid catching the capsule on its own nosing.
+                if(Mathf.Min(ad.y,bd.y)>1.90f)s.wall.Quad(ad,dd,cd,bd,Color(0),-Y);
                 s.wall.Quad(a,d,dd,ad,Color(0),-axis);s.wall.Quad(b,c,cd,bd,Color(0),axis);
                 PublicStairSteps++;
             }

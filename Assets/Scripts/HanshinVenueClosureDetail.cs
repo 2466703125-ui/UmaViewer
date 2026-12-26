@@ -162,6 +162,8 @@ internal sealed partial class HanshinArchitecture {
         float R(float a,float b)=>Mathf.Lerp(a,b,(float)rnd.NextDouble());
         for(int row=0;row<2;row++)for(float u=-9+row*3;u<372;u+=R(5.0f,7.8f)){
             float n=380+row*10+R(-1.7f,1.7f),y=row==0?3.40f:2.88f,h=R(6.9f,11.5f),w=R(2.0f,3.7f);
+            // Preserve RNG progression and clear both sides of the raised public link.
+            if(Nigawa && u>150&&u<172)continue;
             V p=Coord(u,n,y),canopy=p+Y*h*.63f;
             s.view.Tube(p,p+Y*h*.62f,h*.021f,8,Color(0x72604a,3));
             int[] pal={0x4d7046,0x537946,0x5b8050,0x66894e};

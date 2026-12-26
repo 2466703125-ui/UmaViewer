@@ -14,10 +14,17 @@ public sealed partial class CourseScene {
  get{
  if(!HanshinNativeActive)return WalkSpots;
  const float heading=-72f;
- return new[]{("草地直道","Turf",goal+new V(-9,0,3),heading),
+ var original=new[]{("草地直道","Turf",goal+new V(-9,0,3),heading),
  ("砂地跑道","Dirt",goal+new V(-20,0,-12),heading),
  ("内场公园","Infield",new V(hanshin.BoardFocus.x,0,hanshin.BoardFocus.z)+new V(-6,0,10),-20f),
  ("看台入口","Grandstand",new V(hanshin.StandFocus.x,0,hanshin.StandFocus.z)+new V(-3,0,-13),0f)};
+ if(!hanshin.Architecture||!hanshin.Architecture.Nigawa)return original;
+ return original.Concat(new[]{
+   ("仁川地下道","Underpass",new V(639,-5.60f,378),-90f),
+   ("二层正门","Main gate",SapporoWalkSurface.HanshinCoord(161,371,5.55f),-162.26f),
+   ("遛马观景廊","Parade ring",SapporoWalkSurface.HanshinCoord(176,331,5.55f),139f),
+   ("三层看台","Level 3",SapporoWalkSurface.HanshinCoord(228.36f,265,8.308f),-162.26f)
+ }).ToArray();
  }}
  void HanshinProofPose(V p,V dir){
  feet=p;walkerPlaced=true;walkSpeed=turnBank=torsoLean=sprintView=0;
@@ -140,6 +147,10 @@ public sealed partial class CourseScene {
 }
 internal sealed partial class SapporoWalkSurface {
  internal bool HanshinTravelSpot(V anchor,int index,out V destination){
+ if(index>=4){
+     // Explicit layer, no y=0 fallback through roofs or into the station street.
+     return Snap(anchor,out destination)&&Mathf.Abs(anchor.y-destination.y)<.08f;
+ }
  for(int ring=0;ring<=48;ring++)for(int i=0;i<(ring==0?1:24);i++){
  float a=i*Mathf.PI/12;V p=anchor+new V(Mathf.Cos(a),0,Mathf.Sin(a))*ring*1.5f;p.y=0;
  if(!Snap(p,out var hit)||!world.Raycast(hit+V.up*.22f,V.down,out var face,.54f,Floors|Platforms,QueryTriggerInteraction.Ignore))continue;

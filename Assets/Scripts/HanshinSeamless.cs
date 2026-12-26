@@ -198,6 +198,17 @@ internal sealed partial class HanshinArchitecture {
                 float v=Mathf.Min(u+5,326.65f);
                 EdgePoint? aa=Get(u),bb=Get(v);if(!aa.HasValue||!bb.HasValue)continue;
                 EdgePoint a=aa.Value,b=bb.Value;
+                // At the measured 8.32 m lobby the sloping upper rows end at
+                // 9.27 m. Two former 5 m omissions occurred at this switch.
+                // Return the rear edges to lobby elevation on a graded apron.
+                if(Nigawa && y<9 && u>207&&u<267&&Mathf.Abs(a.n-b.n)<6){
+                    float RearY(EdgePoint e)=>Mathf.Lerp(8.308f,e.y-.012f,Mathf.SmoothStep(0,1,Mathf.Clamp01((Mathf.Abs(e.u-237.05f)-20)/10)));
+                    V start=Coord(a.u,a.n-.025f,a.y-.012f),end=Coord(b.u,b.n-.025f,b.y-.012f);
+                    V m0=Coord(a.u,238.5f,RearY(a)),m1=Coord(b.u,238.5f,RearY(b));
+                    Slab(s,start,end,m1,m0,.25f,0xb8b9ae,true,false);
+                    Slab(s,m0,m1,Coord(b.u,rear,m1.y),Coord(a.u,rear,m0.y),.25f,0xb8b9ae,true,false);
+                    continue;
+                }
                 if(Mathf.Abs(a.y-b.y)>.87f||Mathf.Abs(a.n-b.n)>11)continue;
                 V p=Coord(a.u,a.n-.025f,a.y-.012f),q=Coord(b.u,b.n-.025f,b.y-.012f);
                 V r=Coord(b.u,rear,b.y-.012f),t=Coord(a.u,rear,a.y-.012f);

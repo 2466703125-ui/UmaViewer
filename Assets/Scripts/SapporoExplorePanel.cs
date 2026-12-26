@@ -30,6 +30,8 @@ public sealed partial class CourseScene
             Button("Road",zh?"查看环路":"Ring road",14,371,148,39,scene.RoadView,pale,18);
             Button("PauseWorld",scene.pauseWorld?(zh?"恢复环境":"Resume"):(zh?"暂停环境":"Pause world"),170,371,148,39,
                 ()=>{scene.pauseWorld=!scene.pauseWorld;scene.Place();Refresh();},scene.pauseWorld?chosen:pale,18);
+            }else if(spots.Length>4){
+                Label(zh?"B 循环到达    ·    F1 画质 / 时段":"B  Cycle stops    ·    F1  Quality",15,378,304,32,16,muted);
             }else Label(zh?"沿用札幌操控  ·  F1画质 / 时段":"Shared controls · F1 Quality / time",14,303,304,85,18,muted);
             bool race=scene.racing;
             Button("Race",race?(zh?"切回探索模式    R":"Switch to explore    R"):(zh?"开启赛跑模式    R":"Switch to racing    R"),
