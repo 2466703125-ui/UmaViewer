@@ -1,6 +1,7 @@
 Shader "Course/HanshinClimate" {
 Properties {
  _RayLight("Visibility",2D)="white"{} _Indirect("Indirect",2D)="black"{}
+ _GroveLight("Trackside shadows",2D)="black"{}
  _ApronLight("Apron light",2D)="black"{}
  _Sky("Daylight dome",2D)="white"{} _CloudNoise("Cloud volume",3D)="white"{}
  _WeatherSky("Use forecast",Float)=0 _PaneFinish("Pane finish",Float)=0
@@ -18,6 +19,7 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  sampler2D _CameraOpaqueTexture,_RayLight,_Indirect,_Sky;
  UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
  float3 _Forward,_Right,_Up;
+ sampler2D _GroveLight;
  float4 _Climate,_Day,_SunDir,_StandCenter,_RayGrid,_RayLight_TexelSize;
  float _Trace,_ExposureLighting,_Reflections,_WeatherSky,_PaneFinish;
  struct Data{float4 pos:SV_POSITION;float4 screen:TEXCOORD0;float3 dir:TEXCOORD1;};
@@ -29,6 +31,19 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float depth(float2 uv){return LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(uv,0,0)));}
  float hash(float2 p){return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453);}
  float noise(float2 p){float2 b=floor(p),f=frac(p);f=f*f*(3-2*f);return lerp(lerp(hash(b),hash(b+float2(1,0)),f.x),lerp(hash(b+float2(0,1)),hash(b+1),f.x),f.y);}
+ // Keeping both lattice coordinates small before the dot product
+ // prevents diagonal bands at millimetre scale near the far turns.
+ float soilCell(float2 p){
+   float3 u=frac(p.xyx*float3(.1031,.0973,.1099));
+   u+=dot(u,u.yzx+31.32);
+   return frac((u.x+u.z)*u.y);
+ }
+ float soilGrain(float2 p){
+   float2 b=floor(p), f=frac(p);
+   f=f*f*(3-2*f);
+   return lerp(lerp(soilCell(b),soilCell(b+float2(1,0)),f.x),
+               lerp(soilCell(b+float2(0,1)),soilCell(b+1),f.x),f.y);
+ }
  #include "HanshinFront.hlsl"
  float3 skyGrade(float3 c,float3 ray) {
  float cloud=_Climate.x,h=smoothstep(-.04,.65,ray.y),night=_Day.z;
@@ -109,6 +124,63 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float cover=fieldRoof(w);
  [branch] if(_FieldActive>.5 && w.y<5.6 && hall>154 && hall<242)
     c=apronFinish(c,w,hall,flat,max(length(dx),length(dy)),salt,grain);
+ // The original circuit extends far beyond the Nigawa shadow map.
+ [branch] if(_FieldActive>.5 && flat>.22 && w.y<1.36 && hall<229){
+    float2 treeUV=(w.xz+float2(512,256))/float2(1024,512);
+    float4 trees=tex2Dlod(_GroveLight,float4(treeUV,0,0));
+    trees*=1.-smoothstep(.493,.5,max(abs(treeUV.x-.5),abs(treeUV.y-.5)));
+    float shade=dot(trees.rgb,float3(saturate(1-_Day.x-_Day.y-_Day.z),_Day.xy));
+    c*=1-flat*(trees.a*.27+shade*(.356+.119*grain)*(1-.74*_Climate.x));
+    // Restrict the leaf litter to planted ground at the foot of each trunk.
+    [branch] if(trees.a>.017 && range<22.){
+        float d=max(length(dx),length(dy));
+        float detail=1-smoothstep(.004,.021,d);
+        float pocket=flat*smoothstep(.024,.63,trees.a+.23*(grain-.5));
+        float2 uvLeaf=float2(dot(w.xz,float2(.8,-.6)),dot(w.xz,float2(.6,.8)));
+        float2 cell=floor(uvLeaf*8.5),q=frac(uvLeaf*8.5)-.5;
+        float seed=soilCell(cell),spin=6.28*soilCell(cell+8.);
+        q-=float2(soilCell(cell+29.),soilCell(cell-51.))*.42-.21;
+        float2 axis=float2(cos(spin),sin(spin));
+        float along=dot(q,axis),across=dot(q,float2(-axis.y,axis.x));
+        float tip=along*(3.8+2.11*soilCell(cell+62.));
+        float width=.097*max(0.,1.-tip*tip)+.007;
+        float leaf=(1.-smoothstep(width-.016,width+.013,abs(across+.034*tip*tip)))*step(.654,seed)*step(abs(tip),1.);
+        float2 warp=float2(soilGrain(w.xz*12.),soilGrain(uvLeaf*13.));
+        float coarse=soilGrain(uvLeaf*27.+warp*1.45);
+        float grains=soilGrain(w.xz*67.+warp*2.57);
+        float fine=soilCell(floor(uvLeaf*241.))-.5;
+        float fleck=.43*(coarse-.5)+.56*(grains-.5)+.40*fine;
+        float3 soil=float3(.304,.246,.193)*(.61+.54*grain+.25*salt+detail*fleck);
+        float3 litter=lerp(float3(.338,.224,.133),float3(.64,.451,.17),soilCell(cell+13.));
+        soil=lerp(soil,litter*(.76+.43*grains),leaf*detail*.76);
+        c=lerp(c,soil,pocket*.74*(1-smoothstep(9.,22.,range)));
+    }
+    float2 delta=w.xz-float2(139.2428,45.59295);
+    float sx=dot(delta,float2(.92323,-.384252)),sz=dot(delta,float2(.384252,.92323));
+    if(sz< -2.38 && sz> -11.5 && abs(sx+4)<37.1 && w.y<.04){
+        float2 p=float2(sx,sz);
+        float2 lane=abs(frac((p+float2(36.3,2.59))/float2(4.,2.53))-.5);
+        float jointStrength=smoothstep(.489,.497,max(lane.x,lane.y))*(1-smoothstep(12,44,range));
+        float asphalt=.59*soilGrain(p*21.3)+.41*soilGrain(w.xz*77.)-.5;
+        float foot=saturate(1-abs(sz+2.5)/2.3);
+        float paint=1-smoothstep(.038,.075,abs(sz+4.646));
+        c*=1+.12*(salt-.5)+.167*asphalt*(1-smoothstep(8,27,range))-.18*jointStrength-.39*foot;
+        c=lerp(c,float3(.87,.73,.416),paint*.63);
+    }
+    [branch] if(sz>.1 && sz<7.9 && abs(sx+2)<35.5 && w.y<-.18 && range<40.){
+        // Compacted pedestrian strip between the two low hedges, with
+        // finer material in the worn centre. Leave the grass ungraded.
+        float2 p=float2(sx,sz);
+        float close=1-smoothstep(.009,.052,max(length(dx),length(dy)));
+        float band=smoothstep(.34,1.66,abs(sz-4.27)+.52*(salt-.5));
+        float shoulder=soilGrain(p*float2(2.36,6.44));
+        float grit=soilGrain(w.xz*38.+shoulder);
+        float fine=soilCell(floor(p*180.));
+        float contact=(1-smoothstep(.05,1.1,abs(sz-2.45)))+(1-smoothstep(.08,1.,abs(sz-6.1)));
+        float treatment=.12*(shoulder-.5)+close*(.34*(grit-.5)+.16*(fine-.5))-.22*contact-.06*band;
+        c*=1.+treatment*flat*(1-smoothstep(17.,40.,range))*(1.-smoothstep(.008,.073,c.g-c.r))*(1.-smoothstep(32.,35.5,abs(sx+2)));
+    }
+ }
  // Limit the artificial light to public interiors. Compute colour from the
  // local luminaires before global grading clamps it into a moonlit range.
  float3 fixtureColor=c;
@@ -147,6 +219,20 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
         c+=strength*apronPool(float2(u,hall),w.y,flat);
         c=lerp(c,fixtureColor*float3(1,.94,.76),strength*lightingMask*.82);
     }
+    // Isolate the rear gallery fixtures from the inner concourse.
+    if(hall>258.35 && hall<347 && u>10 && u<337 && w.y>=-.09 && w.y<5.22){
+        float bay=(u-12.)/13.1125;
+        float dxBay=abs(frac(bay)-.5)*13.1125;
+        float aisle=exp2(-.24*abs(hall-259.37)*abs(hall-259.37)-.087*(dxBay-2)*(dxBay-2));
+        float lx=min(min(abs(u-39),abs(u-62)),min(abs(u-84),min(abs(u-106),abs(u-128))));
+        lx=min(lx,min(abs(u-282),min(abs(u-303),abs(u-325))));
+        float ln=min(abs(hall-278.95),abs(hall-337.67));
+        float pool=exp2(-.073*(lx*lx+ln*ln));
+        float ledge=(u<145||u>272)?1:0;
+        float energy=(pool*.21+aisle*.28*ledge)*_Day.w;
+        c+=fixtureColor*float3(1,.837,.52)*energy*(.68+.66*flat);
+        c=lerp(c,fixtureColor*float3(1,.945,.767),lightingMask*_Day.w*.78);
+    }
     float tunnel=smoothstep(533,538,w.x)*(1-smoothstep(647,652,w.x))*step(abs(w.z-378),5.23)*step(w.y,-1.61);
     float link=step(abs(w.z-378),5.23)*step(274,w.x)*step(w.x,509)*step(5.4,w.y);
     float gate=step(abs(u-161),6.14)*step(339,hall)*step(hall,434)*step(5.4,w.y);
@@ -157,6 +243,15 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
     float3 bounceColor=fixtureColor*float3(.91,.84,.70)*(.31+.21*pool+.19*tunnel);
     c+=lit*bounceColor;
     c=lerp(c,fixtureColor*float3(1,.973,.85),lit*lightingMask*.89);
+ }
+ // Night radiance belongs to the emissive LED face only. Reuse the
+ // opaque source and test the actual display plane before atmospheric fog.
+ if(_FieldActive>.5 && _Day.w>0 && w.y>2.35 && w.y<13.56){
+    float2 delta=w.xz-float2(139.2428,45.59295);
+    float plane=dot(delta,float2(.384252,.92323));
+    float s=dot(delta,float2(.92323,-.384252));
+    if(abs(s)<23.203 && abs(plane-.098)<.044)
+        c=lerp(c,fixtureColor*float3(.98,.99,1.0),.90*_Day.w);
  }
  float3 standDelta=w-_StandCenter.xyz;
  float lateral=abs(dot(standDelta.xz,float2(.95246,-.30465)));

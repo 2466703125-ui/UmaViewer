@@ -115,6 +115,7 @@ public sealed partial class CourseScene
 
     void ApplyStart()
     {
+        UpdateVisionCourse();
         var route = CurrentRoute;
         bool show = startVisible && route!=null;
         if (!show || !startObject || startEntry.Name!=route.startPath)

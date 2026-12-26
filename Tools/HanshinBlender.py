@@ -708,6 +708,9 @@ if __name__=='__main__' and '--export' not in args:
     front=Path(__file__).with_name('HanshinForecourt.py')
     exec(compile(front.read_text(encoding='utf-8-sig'),str(front),'exec'),globals())
     build_front()
+    vision=Path(__file__).with_name('HanshinVision.py')
+    exec(compile(vision.read_text(encoding='utf-8-sig'),str(vision),'exec'),globals())
+    build_vision(json.loads((blendfile.parent/'Grove.json').read_text()))
     district(json.loads(datafile.read_text()));flush()
     # Directional survey bookmarks for inspection. No external file links.
     for name,eye,target in [('Paddock',(176,324,7.12),(209,299,6.5)),('Gate',(161,380,7.2),(161,354,8.2)),('Gallery',(225,274,7.2),(183,298,6.4)),('Aerial',(406,674,375),(106,156,0)),
@@ -721,6 +724,10 @@ if __name__=='__main__' and '--export' not in args:
                             ('West Landing',(310.9,242.08,16.43),(306.6,248.08,16.31)),
                             ('Smart Seats',(55.4,236.96,10.88),(48.9,233,10.29)),
                             ('East food court',(52.51,241.36,7.23),(58.13,247.83,7.19)),
+                            ('Rear court',(122,308,5),(97,255,12)),
+                            ('East portal',(30,284,2.22),(18,258,4)),
+                            ('Turf Vision',(136,132,4),(118.74,85.93,7.96)),
+                            ('Groves',(-335,-115,54),(-418,-135,7)),
                             ('Group',(143.03,244.2,27.48),(143.03,250.26,27.15))]:
         cam=bpy.data.cameras.new(name);cam.lens=25;cam.clip_end=14000
         o=bpy.data.objects.new(name,cam);scene.collection.objects.link(o);o.location=xy(*eye);o.rotation_euler=(xy(*target)-o.location).to_track_quat('-Z','Y').to_euler()

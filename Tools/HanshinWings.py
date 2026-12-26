@@ -351,8 +351,13 @@ def build_wings(sofa,table,stool,kiosk,screenbank,pendant,service):
                 # Frosted balustrade lining, brass kick rail and wayfinding
                 # panels along the inside of the existing spandrel.
                 if k==1:
-                    box(a,257.574,h+.132,pitch-.01,.112,.268,black,2)
+                    # A west wing kickplate crossed the exterior doorway.
+                    # Terminate it at the jamb, retaining the fixed panel.
+                    end=west and j==3
+                    box(a-(pitch*.25 if end else 0),257.574,h+.132,
+                        pitch*(.5 if end else 1)-.01,.112,.268,black,2)
                 for q in (-1,1):
+                    if west and k==1 and j==3 and q==1:continue
                     b=a+q*pitch*.231
                     box(b,257.59,h+.539,pitch*.451,.141,.803,tan,2)
                     box(b,257.52,h+.973,pitch*.461,.209,.071,edge,2)

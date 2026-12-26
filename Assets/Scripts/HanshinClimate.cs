@@ -56,6 +56,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  foreach(var mat in new[]{air,drops}){
      mat.SetVector("_StandCenter",detail.StandFocus);
      if(detail.Architecture&&detail.Architecture.Roof){
+         if(mat==air&&detail.Architecture.GroveLight)mat.SetTexture("_GroveLight",detail.Architecture.GroveLight);
          if(mat==air&&detail.Architecture.ApronLight)mat.SetTexture("_ApronLight",detail.Architecture.ApronLight);
          mat.SetTexture("_FieldDepth",detail.Architecture.Roof);mat.SetFloat("_FieldActive",1);
      }
@@ -97,7 +98,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  climate=V.Lerp(initial,target,wt);float t=Mathf.SmoothStep(0,1,(Time.unscaledTime-timeChange)/1.6f);day=Vector4.Lerp(dayFrom,hours[period],t);sun=V.Slerp(sunFrom,rays[period],t);
  frameMs=Mathf.Lerp(frameMs,Time.unscaledDeltaTime*1000,.08f);ApplyFrame();}
  internal void SyncCamera()=>ApplyFrame();
- void ApplyFrame(){if(!used||!air||!cam)return;if(detail.Architecture)detail.Architecture.UpdateDetail(cam.transform.position);if(detail.Nature)detail.Nature.UpdateForCamera(cam);finish?.Frame(climate,day,sun);float tan=Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f);
+ void ApplyFrame(){if(!used||!air||!cam)return;if(detail.Architecture){detail.Architecture.UpdateDetail(cam.transform.position);detail.Architecture.VisionWeather(weather);}if(detail.Nature)detail.Nature.UpdateForCamera(cam);finish?.Frame(climate,day,sun);float tan=Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f);
  air.SetVector("_Forward",cam.transform.forward);air.SetVector("_Right",cam.transform.right*tan*cam.aspect);air.SetVector("_Up",cam.transform.up*tan);air.SetVector("_SunDir",sun);air.SetFloat("_Reflections",new[]{0,6,10,16}[quality]);
  foreach(var mat in new[]{air,drops}){mat.SetVector("_Climate",climate);mat.SetVector("_Day",day);}
  falling.enabled=(climate.y+climate.z)>.003f;

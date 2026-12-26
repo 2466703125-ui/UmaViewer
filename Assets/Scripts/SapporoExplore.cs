@@ -199,6 +199,7 @@ public sealed partial class CourseScene
     void StopWalk()
     {
         if(!walking) return;
+        if(HanshinNativeActive&&hanshin.Architecture)hanshin.Architecture.VisionAdvance(0,1,0);
         walking=false;
         ResetWalkLook();
         walkCursorFree=shiftPending=false;
@@ -238,6 +239,7 @@ public sealed partial class CourseScene
         if(exportPending) CancelStill();
         ReleaseExposure();
         walkSpot=index;
+        if(HanshinNativeActive&&hanshin.Architecture)hanshin.Architecture.ResetVision();
         feet=landing;
         walkerPlaced=true;
         walkSpeed=turnBank=torsoLean=sprintView=0;
@@ -247,6 +249,13 @@ public sealed partial class CourseScene
         heading=yaw=point.heading;
         pitch=WalkHomePitch;
         radius=walkRadius=WalkHomeRadius;
+        // Let these three viewpoints show their landmarks on arrival.
+        // The first forward input uses the normal framing recovery.
+        if(HanshinNativeActive && index>=18 && index<=20)
+        {
+            pitch=index==18 ? 1.5f : index==19 ? 2f : 4f;
+            radius=walkRadius=5.5f;
+        }
         MoveWalk(Vector2.zero,0);
         Place();
         modeExpires=Time.unscaledTime+8;
@@ -748,6 +757,7 @@ public sealed partial class CourseScene
         }
         walker.Pose(feet,heading,distance,poseSpeed,photoActive && walkSpeed<.001f?0:dt,
             turnBank,torsoLean,pace.Coasting,driveGait,obstructed);
+        if(HanshinNativeActive&&hanshin.Architecture)hanshin.Architecture.VisionAdvance(distance,dt,walkSpeed);
         int atBody=DisplayWeather;
         if(atBody>=2&&HanshinNativeActive&&hanshin.Architecture&&hanshin.Architecture.Sheltered(feet+V.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height)))
             atBody=1;

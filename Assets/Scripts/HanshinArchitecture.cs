@@ -364,6 +364,7 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
         if(width<25||height<6)return;
         V x=horizontal.normalized,front=V.Cross(x,Y).normalized;if(front.z<0)front=-front;
         V center=(points[0]+points[1]+points[2]+points[3])*.25f;
+        FitVision(center,front);
         var planes=new Dictionary<int,(float area,float depth)>();
         foreach(var filter in filters){
             if(!filter.sharedMesh||!filter.sharedMesh.isReadable||!(filter.name=="base01"||filter.name=="base02"||filter.name=="base03"||filter.name=="base04"))continue;
@@ -395,10 +396,13 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
             V a=rear+Y*(-height*.42f+k*height*.32f)-x*width*.48f,b=rear+Y*(-height*.42f+k*height*.32f)+x*width*.48f;
             s.view.Beam(a,b,.07f,.105f,Color(0x778684,3));
         }
+        // The outdoor build supplies two conforming caged ladders.
+        if(!Nigawa){
         V ladder=rear+x*width*.37f+z*.14f-Y*height*.44f;
         for(int side=-1;side<=1;side+=2)s.view.Tube(ladder+x*.24f*side,ladder+x*.24f*side+Y*(height*.85f),.026f,8,Color(Steel,3));
         for(int row=0;row<Mathf.FloorToInt(height*.85f/.30f);row++){
             V p=ladder+Y*(row*.30f);s.view.Tube(p-x*.24f,p+x*.24f,.021f,7,Color(Steel,3));
+        }
         }
         Flush("Hanshin original Turf Vision rear details",s);
         Debug.Log($"[HanshinArchitecture] native scoreboard width={width:F2} height={height:F2} rearDepth={dep:F2} measuredPanelArea={best.area:F1}");

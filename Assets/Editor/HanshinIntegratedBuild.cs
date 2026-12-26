@@ -13,7 +13,7 @@ public static class HanshinIntegratedBuild {
  bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(target);
  bool timing=PlayerSettings.enableFrameTimingStats;
  string root=Path.GetFullPath(Path.Combine(Application.dataPath,"../.."));
- string output=Path.Combine(root,"CourseViewer-Integrated-HanshinFront","UmaViewer.exe");
+ string output=Path.Combine(root,"CourseViewer-Integrated-HanshinVision","UmaViewer.exe");
  try{
    PlayerSettings.SetUseDefaultGraphicsAPIs(target,false);
    PlayerSettings.enableFrameTimingStats=true;

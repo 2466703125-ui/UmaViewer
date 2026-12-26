@@ -12,6 +12,7 @@ using V=UnityEngine.Vector3;
 internal sealed partial class HanshinArchitecture {
     internal bool Nigawa { get; private set; }
     internal int FieldSections,FieldTreads,FieldWalls;
+    internal Texture2D GroveLight { get; private set; }
     internal Texture2D ApronLight { get; private set; }
     internal Texture2D Roof { get; private set; }
     readonly List<(MeshRenderer renderer,float range2)> fieldDetail=new List<(MeshRenderer,float)>();
@@ -26,6 +27,23 @@ internal sealed partial class HanshinArchitecture {
         if(!Nigawa||shelter==null)return false;
         int x=Mathf.FloorToInt((head.x+60)*2048/768),z=Mathf.FloorToInt((head.z+40)*2);
         return (uint)x<2048&&(uint)z<1024&&shelter[z*2048+x]*.2f-7f>head.y+.34f;
+    }
+    // Sample a tent-filtered patch around the head, not the camera. Keep the
+    // rain particle test above binary but let the skin cross a soffit smoothly.
+    internal float FaceCover(V head){
+        if(!Nigawa||shelter==null)return 0;
+        float x=(head.x+60)*(2048f/768)-.5f,z=(head.z+40)*2-.5f;
+        int ix=Mathf.FloorToInt(x),iz=Mathf.FloorToInt(z);
+        if(ix< -2||ix>2048||iz< -2||iz>1024)return 0;
+        float sum=0,threshold=(head.y+.34f+7f)*5f;
+        for(int j=iz-1;j<=iz+2;j++){
+            if((uint)j>=1024)continue;
+            float w=2-Mathf.Abs(z-j);
+            for(int i=ix-1;i<=ix+2;i++)
+                if((uint)i<2048&&shelter[j*2048+i]>threshold)
+                    sum+=w*(2-Mathf.Abs(x-i));
+        }
+        return Mathf.SmoothStep(0,1,sum/16);
     }
     void UpdateField(V eye){
         foreach(var pair in fieldDetail){
@@ -66,6 +84,16 @@ internal sealed partial class HanshinArchitecture {
             for(int i=0;i<shelter.Length;i++)shelter[i]=depth[4*i];
             Roof.LoadRawTextureData(depth);Roof.Apply(false,true);
             mat.SetTexture("_FieldDepth",Roof);mat.SetFloat("_FieldActive",1);
+        }
+        var grove=Resources.Load<TextAsset>("HanshinGroveLight");
+        if(grove){
+            using(var r=Open(grove)){
+                GroveLight=Own(new Texture2D(2048,1024,TextureFormat.RGBA32,false,true){
+                    name="Hanshin grove shadows",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear});
+                GroveLight.LoadRawTextureData(Bytes(r,2048*1024*4));
+                GroveLight.Apply(false,true);
+            }
+            Resources.UnloadAsset(grove);
         }
         var apron=Resources.Load<TextAsset>("HanshinApronLight");
         if(apron){

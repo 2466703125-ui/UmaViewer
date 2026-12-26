@@ -43,7 +43,7 @@ public sealed partial class CourseScene {
                 writer.WriteLine("mode,scene,samples,ms,cpuFrameMs,gpuFrameMs,activeTris,activeCells,renderCount");
                 foreach(int samples in habit?new[]{oldSamples,8,2}.Distinct():new[]{8,2}){
                     asset.msaaSampleCount=samples;QualitySettings.antiAliasing=samples;cam.allowMSAA=true;
-                    foreach(string label in habit?(samples==oldSamples?new[]{"upper-concourse","upper-pan","upper-walk","turf-follow","turf-orbit","gallery","approach","food-walk","sixth-room","east-foyer","west-foyer","east-walk","west-walk","front-field","front-walk","front-podium","front-chute"}:new[]{"upper-pan","turf-follow"}):new[]{"upper-concourse","paddock","turf-follow","turf-orbit"}){
+                    foreach(string label in habit?(samples==oldSamples?new[]{"upper-concourse","upper-pan","upper-walk","turf-follow","turf-orbit","gallery","approach","food-walk","sixth-room","east-foyer","west-foyer","east-walk","west-walk","front-field","front-walk","front-podium","front-chute","vision-display","vision-court","vision-bend"}:new[]{"upper-pan","turf-follow"}):new[]{"upper-concourse","paddock","turf-follow","turf-orbit"}){
                         Travel(0);
                         V C(float u,float n,float y=0)=>SapporoWalkSurface.HanshinCoord(u,n,y);
                         V origin=feet,bearing=Quaternion.Euler(0,heading,0)*V.forward;
@@ -83,6 +83,12 @@ public sealed partial class CourseScene {
                             var initial=label=="front-field"?C(208,163):label=="front-walk"?C(132,206):label=="front-podium"?C(258,193):C(168.91f,204);
                             if(!surface.Snap(initial,out origin))throw new InvalidOperationException("Unreachable front station "+label);
                             bearing=label=="front-field"?C(-.86f,1).normalized:label=="front-walk"?C(1,0):C(0,1);
+                        }
+                        if(label.StartsWith("vision-")){
+                            int slot=label=="vision-display"?18:label=="vision-court"?19:20;
+                            Travel(slot);
+                            if(walkSpot!=slot)throw new InvalidOperationException("Cannot reach "+label);
+                            origin=feet;bearing=Quaternion.Euler(0,heading,0)*V.forward;apron=true;
                         }
                         if(label=="paddock"){
                             if(surface.Snap(C(212,316,0),out var actual))origin=actual;

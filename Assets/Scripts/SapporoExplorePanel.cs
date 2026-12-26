@@ -13,7 +13,7 @@ public sealed partial class CourseScene
             Label(zh?"快速到达    B":"Travel    B",17,161,290,31,18,muted,true,true);
             var spots=scene.ActiveWalkSpots;
             int cols=spots.Length>8?3:2;
-            int rowHeight=spots.Length>15?31:spots.Length>12?37:46;
+            int rowHeight=spots.Length>18?27:spots.Length>15?31:spots.Length>12?37:46;
             for(int i=0;i<spots.Length;i++)
             {
                 int index=i;

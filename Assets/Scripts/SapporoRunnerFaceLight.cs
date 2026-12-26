@@ -98,7 +98,16 @@ public sealed partial class CourseScene
     float RunnerFaceGain()
     {
         if(!walking || walker==null)return 1;
-        if(HanshinNativeActive)return SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
+        if(HanshinNativeActive){
+            float air=SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
+            var building=hanshin.Architecture;
+            if(air>=.9999f || !building)return air;
+            // The coat already sheds precipitation under a roof. The face
+            // still gets the common sky grade, so keep just a small diffuse
+            // correction there. Same root and jump reference as the coat.
+            Vector3 head=feet+Vector3.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height);
+            return Mathf.Lerp(air,1f,.86f*building.FaceCover(head));
+        }
         if(!NaturalPreview || !details.ClimateActive)return 1;
         var c=Shader.GetGlobalVector(ClimateId);
         return SapporoRunnerFaceLight.WeatherGain(new Vector3(c.x,c.y,c.z),Shader.GetGlobalVector("_SapporoTime"));

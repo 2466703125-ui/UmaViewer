@@ -66,6 +66,26 @@ Shader "Course/HanshinArchitecture" {
     float2 p=uv*float2(1.8,28);
     float grain=sin(p.y+sin(p.x*3.1)*.63+hash(floor(p*.21))*.47);
     c*=.94+.07*grain*(1-smoothstep(.02,.11,pixel));
+   }else if(kind==25){
+    // Bark, independent of sawn timber. Two projections keep the ridges
+    // continuous around the trunk. Resolve fine furrows only at arm's reach.
+    float3 p=i.w;
+    float2 a=float2(p.x+.38*p.z,p.y);
+    float2 b=float2(p.z-.38*p.x,p.y);
+    float mottled=fieldNoise(a*float2(6.7,2.4))+fieldNoise(b*float2(8.1,3.1))-1;
+    float nearBark=1-smoothstep(7.,37.,distance(p,_WorldSpaceCameraPos));
+    c*=.96+.27*mottled;
+    [branch] if(nearBark>.001){
+      a.x+=.041*mottled;
+      b.x-=.031*mottled;
+      float ridge=fieldNoise(a*float2(42.1,3.5))*.53+fieldNoise(b*float2(35.7,4.9))*.47;
+      float fiber=fieldNoise(a*float2(132.,13.7))*.45+fieldNoise(b*float2(104.,15.))*.55;
+      float crack=1-smoothstep(.011,.097,abs(.48-ridge)+.094*(fiber-.45));
+      float flakes=smoothstep(.57,.77,fiber+.15*mottled);
+      float lichen=smoothstep(.36,.62,mottled+.36*(fiber-.5));
+      c=lerp(c,c.g*float3(1.11,1.18,.88),lichen*.68*nearBark);
+      c*=1+nearBark*(.23*(ridge-.5)-.48*crack+.18*flakes+.19*(fiber-.5));
+    }
    }else if(kind==11){
     float fiber=hash(floor(uv*37));
     c*=.99+.035*fiber*(1-smoothstep(.01,.07,pixel));
@@ -76,6 +96,16 @@ Shader "Course/HanshinArchitecture" {
    }else if(kind==12){
     float2 bumps=frac(uv*16)-.5;
     c*=.90+.17*smoothstep(.29,.095,length(bumps))*(1-smoothstep(.018,.061,pixel));
+   }else if(kind==24){
+    float2 tile=float2(dot(i.w.xz,float2(.95246,-.30465)),i.w.y)*float2(4.4,10.8);
+    tile.x+=.5*floor(tile.y);
+    float close=1-smoothstep(.023,.197,pixel);
+    float grain=fieldNoise(i.w.xz*1.31+i.w.y*float2(.026,.055));
+    float joint=groutLine(tile,.045)*close;
+    float drips=fieldNoise(uv*float2(4.25,.176))-.5;
+    c*=.887+.185*grain+.094*drips+.168*close*(hash(floor(tile))-.5);
+    c=lerp(c,c*.68+.055,joint);
+    c*=.78+.22*smoothstep(0,.58,i.w.y);
    }else if(kind>=21 && kind<=23){
     float proximity=1-smoothstep(.007,.048,pixel);
     float2 p=float2(uv.x,uv.y+uv.x*(uv.x>175?.06:-.019));
@@ -130,22 +160,33 @@ Shader "Course/HanshinArchitecture" {
     c=lerp(c,float3(.55,.68,.77),.6*pow(1-abs(dot(n,v)),3));
    }
    if(kind==18||kind==19){
-    float2 twig=i.w.xz+float2(.443,.887)*i.w.y;
-    float2 bud=i.w.xy+float2(.75,-.51)*i.w.z;
-    float edges=.57*fieldNoise(twig*5.7)+.43*fieldNoise(bud*7.9);
-    float leaf=fieldNoise((bud+edges*.117)*17.3);
-    float tips=saturate(1-abs(dot(v,n)));
-    float proximity=1-smoothstep(24,72,distance(_WorldSpaceCameraPos,i.w));
-    if(kind==18)clip(.44*leaf+.56*edges-(.26+.28*tips)*proximity);
     float dist=distance(_WorldSpaceCameraPos,i.w);
-    float canopy=fieldShade(i.w+n*.13,_SapporoTime);
-    float fleck=(leaf-.5)*(1-smoothstep(8,45,dist));
-    c*=.88+.28*fieldNoise(twig*1.43)+.91*(edges-.5)+fleck*.69;
-    float wrap=saturate((dot(n,sun)+.5)*.67);
-    float through=pow(saturate(dot(-v,sun)),3);
-    diffuse=(.55+.66*wrap+.12*through)*(1-canopy*.19);
-    if(kind==19)diffuse+=.26;
-    c+=float3(.027,.035,.023)*through;
+    float nearField=1-smoothstep(30,100,dist);
+    float3 q=i.w;
+    float2 twig=q.xz+float2(.443,.887)*q.y;
+    float2 bud=q.xy+float2(.75,-.51)*q.z;
+    float canopy=fieldShade(q+n*.13,_SapporoTime);
+    bool blossom=i.col.r>i.col.g*1.07;
+    // Mix three independent projections so underside branches do not
+    // show parallel streaks. Near clusters resolve into buds and air.
+    float scale=lerp(2.8,17.,nearField);
+    float coarse=.5*fieldNoise(twig*3.6)+.5*fieldNoise(bud*4.7);
+    float fleck=fieldNoise((q.yz+q.x*float2(-.592,.252))*scale*2.76);
+    float sprig=.38*fieldNoise(twig*scale)+.32*fieldNoise(bud*scale*1.48)+.3*fleck;
+    float edge=1-saturate(abs(dot(v,n)));
+    if(kind==18){
+        float density=.66*sprig+.34*coarse;
+        float cut=blossom?.567:.429;
+        clip(density-(cut+edge*.169)*lerp(.39,1,nearField));
+        float mixTone=saturate((.40*coarse+.60*fleck)*1.53-.23);
+        c*=lerp(.59,1.09,mixTone);
+        if(blossom)c=lerp(c,float3(.57,.332,.369),.22);
+        float sunlight=saturate(.42+.36*n.y+.25*dot(n,sun));
+        diffuse=(.67+.325*sunlight+.054*mixTone)*(1-.216*canopy);
+    }else{
+        diffuse=(.79+.24*abs(dot(n,sun))+.085*fleck)*(1-.155*canopy);
+    }
+    c+=float3(.03,.022,.016)*pow(saturate(dot(-v,sun)),4);
    }
    float2 district=fieldUV(i.w.xz);
    if((kind<13||kind>=21) && _FieldActive>.5 && all(district>0) && all(district<1)){
