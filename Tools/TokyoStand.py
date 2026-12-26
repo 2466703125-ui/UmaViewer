@@ -7,7 +7,7 @@ All dimensions are metres. No third-party geometry, shaders or textures here.
 _interior=Path(__file__).with_name('TokyoInterior.py')
 exec(compile(_interior.read_text(encoding='utf-8-sig'),str(_interior),'exec'),globals())
 
-def build_tokyo_stand(qa):
+def build_tokyo_stand(qa, horseway=False):
     import csv
     global frame
     folder=Path(qa)/'Stand'
@@ -865,7 +865,13 @@ def build_tokyo_stand(qa):
         # around the ring, without opening the horse paddock to pedestrians.
         part(1,'Parade court and two level entry')
         h,k=floor_h[:2]
-        plate(west,east,rear,389.,h,(0xb9b4a8,21),.485)
+        if horseway:
+            # Leave a true opening through the paving and the slab soffit.
+            for a,b,n,m in [(west,east,rear,307.9),(west,east,312.3,389.),
+                            (west,-157.,307.9,312.3),(-126.,east,307.9,312.3)]:
+                plate(a,b,n,m,h,(0xb9b4a8,21),.485)
+        else:
+            plate(west,east,rear,389.,h,(0xb9b4a8,21),.485)
         plate(mw,me,rear,337.,mem_h[0],(0xb1aca1,21),.475)
         # Public ground surface of the 1F gap between the 2 buildings.
         # Continue the descent after the end of the original ground.
@@ -965,10 +971,15 @@ def build_tokyo_stand(qa):
             polygon([(x,y) for x,y,_ in shape],z-.086,z,col,0)
             if layer==1:continue
             for a,b in zip(shape,shape[1:]+shape[:1]):
-                handrail(a,b,1.19 if layer==0 else .703,2.042,cream if layer==0 else fir)
+                if horseway and layer==0 and abs(a[1]-313.05)<.001 and abs(b[1]-a[1])<.001:
+                    handrail(a,(-124.85,a[1],z),1.19,2.042,cream)
+                    handrail((-119.99,a[1],z),b,1.19,2.042,cream)
+                else:
+                    handrail(a,b,1.19 if layer==0 else .703,2.042,cream if layer==0 else fir)
         for j in range(23):
             x=cx-22.+2*j
             for n in [cn+17.86,cn-17.86]:
+                if horseway and n<cn and -125.<x<-119.9:continue
                 box(x,n,h+.345,1.888,.495,.557,(0x517949,4),2)
         box(cx,cn,h+.788,23.,.83,1.42,fir,2)
         lettering('TOKYO    RACECOURSE',(cx,cn-.423,h+.797),(0,-1),19.12,.76,lit)
@@ -1021,6 +1032,7 @@ def build_tokyo_stand(qa):
         # Race-day rail labels and fixed cameras. Keep the track sightline clear.
         for x in [-272.,-214.,-148.,-94.,-54.,-28.,26.,62.,146.,203.]:
             z=h if x<mw else mem_h[0]
+            if horseway and x==-148.:continue
             n=312.5 if x<-200 or x> -75. else 311.45
             tube((x,n,z+.047),(x,n,z+4.82),.157,satin,2)
             tube((x,n,z),(x,n,z+.49),.36,slate,2)
@@ -1047,7 +1059,7 @@ def build_tokyo_stand(qa):
                 box(xx,257.79,h+.009,.14,25.39,.018,amber)
         for j in range(7):
             x=-178.+11.66*j
-            n=309.84
+            n=306.96 if horseway and 2<=j<=5 else 309.84
             box(x,n,h+.58,5.51,.74,1.16,limestone,2)
             box(x,n,h+1.216,5.692,.92,.126,walnut,2)
             box(x,n-.406,h+.695,4.825,.094,.573,indigo)
@@ -1084,6 +1096,12 @@ def build_tokyo_stand(qa):
         rng.setstate(state)
 
 
+    if horseway:
+        # Rebuild only the three replaced HNG2 groups in the overlay.
+        paddock()
+        forecourt_details()
+        frame=saved_frame
+        return
     lower_bowl()
     balconies()
     stairs_and_slabs()

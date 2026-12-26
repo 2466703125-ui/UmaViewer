@@ -77,17 +77,28 @@ internal sealed partial class HanshinArchitecture {
             if(new[]{p,q,r}.All(x=>In(x,177.23f,185.20f,241.76f,242.47f)))return 1;
             return -1;
         }
+        // Work from the original coordinates, before the stair and lobby
+        // cuts renumber triangles. The same clone is restored on F8.
+        int horseFaces=0;
+        bool GateCorner(V p){
+            float u=V.Dot(p,U),n=V.Dot(p,N);
+            return (Mathf.Abs(p.y+2.59723f)<.012f||Mathf.Abs(p.y-3.9547f)<.012f)&&
+                ((Mathf.Abs(u-162.589f)<.012f&&Mathf.Abs(n-235.299f)<.012f)||
+                 (Mathf.Abs(u-175.728f)<.012f&&Mathf.Abs(n-235.004f)<.012f));
+        }
         var remaining=new List<int>[native.subMeshCount];int[] removed={0,0};
         var parts=new List<V>[2]{new List<V>(),new List<V>()};
         for(int j=0;j<native.subMeshCount;j++){
             var tri=native.GetTriangles(j);var dst=remaining[j]=new List<int>(tri.Length);
             for(int i=0;i<tri.Length;i+=3){
                 int a=tri[i],b=tri[i+1],c=tri[i+2],which=Which(a,b,c);
+                if(Nigawa&&GateCorner(v[a])&&GateCorner(v[b])&&GateCorner(v[c])){horseFaces++;continue;}
                 if(fittedPanels&&LobbyPanel(v[a],v[b],v[c])>=0)continue;
                 if(which>=0){removed[which]++;parts[which].Add(v[a]);parts[which].Add(v[b]);parts[which].Add(v[c]);}
                 else{dst.Add(a);dst.Add(b);dst.Add(c);}
             }
         }
+        if(Nigawa&&horseFaces!=2)throw new InvalidOperationException("Hanshin central closure "+horseFaces);
         // Exact native asset identity check. No approximate cut on another
         // venue/revision. If there is any variation, keep the stock railing.
         if(removed[0]!=4||removed[1]!=4){Debug.LogWarning($"[HanshinSeams] public stair openings skipped: expected measured guardrail and upper panel (4 faces per ledge), got {removed[0]}/{removed[1]}");return;}

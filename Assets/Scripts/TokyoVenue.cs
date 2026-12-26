@@ -19,7 +19,11 @@ internal sealed partial class HanshinDetail {
     void BuildTokyo(Transform root){
         Tokyo=true;
         var binding=JsonUtility.FromJson<Binding>(Resources.Load<TextAsset>("TokyoBinding").text);
-        TokyoStops=binding.places.Select(p=>(p.zh,p.en,new V(p.x,p.y,p.z),p.heading)).ToArray();
+        TokyoStops=binding.places.Select(p=>(p.zh,p.en,new V(p.x,p.y,p.z),p.heading)).Concat(new[]{
+            ("马道入口","Horse gate",FuchuLane(-111,225.505f,-.906f),-92f),
+            ("地下马道","Horseway",FuchuLane(-190,257,-5.27f),-2f),
+            ("亮相圈马道","Paddock ramp",FuchuLane(-122.46f,310.25f,1.122f),-92f)
+        }).ToArray();
         var surfaces=root.GetComponentsInChildren<MeshFilter>(true);
         foreach(var f in surfaces){
             if(!f.sharedMesh)continue;
@@ -50,6 +54,15 @@ internal sealed partial class HanshinDetail {
                     }
                     remove[k]=true;
                 }
+            }
+            if(cut.mesh=="base_lm01"){
+                // Check the two measured end faces on the uncropped stock
+                // mesh and retire them with the other reversible cutouts.
+                var b=new Bounds(filter.transform.TransformPoint(verts[tris[770*3]]),V.zero);
+                for(int k=770*3;k<772*3;k++)b.Encapsulate(filter.transform.TransformPoint(verts[tris[k]]));
+                if((b.center-FuchuLane(-179.855f,225.505f,-2.5f)).magnitude>.07f||Mathf.Abs(b.size.y-5)>.06f)
+                    throw new InvalidDataException("Fuchu horse gate "+b);
+                remove[770]=remove[771]=true;
             }
             var kept=new List<int>(tris.Length);
             for(int k=0;k<cut.count;k++)if(!remove[k]){kept.Add(tris[k*3]);kept.Add(tris[k*3+1]);kept.Add(tris[k*3+2]);}
@@ -110,12 +123,15 @@ internal sealed partial class HanshinArchitecture {
         try{
             using(var r=Open(atlas)){
                 var tex=Bytes(r,MapWidth*MapHeight*4);
+                OpenCourtSky(tex);
                 shelter=new byte[MapWidth*MapHeight];for(int i=0;i<shelter.Length;i++)shelter[i]=tex[i*4];
                 Roof=Own(new Texture2D(MapWidth,MapHeight,TextureFormat.RGBA32,false,true){name="Fuchu canopy and shadows",wrapMode=TextureWrapMode.Clamp});
                 Roof.LoadRawTextureData(tex);Roof.Apply(false,true);
                 mat.SetTexture("_FieldDepth",Roof);mat.SetFloat("_FieldActive",2);
             }
-            ReadDistrict(file,Own(new Material(glass)));
+            var glazing=Own(new Material(glass));
+            ReadDistrict(file,glazing);
+            HorseLayer(glazing);
         }finally{Resources.UnloadAsset(file);Resources.UnloadAsset(atlas);}
         LoadConcourse();
         FuchuVision();

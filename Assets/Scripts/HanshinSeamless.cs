@@ -34,6 +34,11 @@ internal sealed partial class HanshinArchitecture {
         }
         for(int j=0,k=0;j<map.edge.Length;j+=12,k++){
             V a=RepairVertex(map.edge,j),b=RepairVertex(map.edge,j+3),c=RepairVertex(map.edge,j+6),d=RepairVertex(map.edge,j+9);
+            // The four deep apron returns across the gate used to abut
+            // the closed leaves. They now end within the solid side pockets.
+            if(Nigawa&&a.y< -2.58f&&b.y< -2.58f&&
+               V.Dot(a,U)>166.5f&&V.Dot(b,U)<171.8f&&
+               Mathf.Abs(V.Dot(a,N)-235.29f)<.08f&&Mathf.Abs(V.Dot(b,N)-235.29f)<.08f)continue;
             V normal=V.Cross(b-a,Y).normalized;int side=map.sideFlags[k];
             // A boundary normal points towards the lower adjacent surface,
             // and there is concrete behind it, down to the supported apron.
@@ -138,10 +143,8 @@ internal sealed partial class HanshinArchitecture {
         SeamSlabs+=fs.Length;
         Flush("Hanshin original balcony and concourse undersides",s);
     }
-    // Three real descending native tunnel portals terminate at a closed
-    // service door (their real y is -2.6 m); their rear wall faces originally
-    // existed only from the track view. Preserve the depressed ramp and
-    // original door, reconstruct its rear-side wall and cap at its exact ends.
+    // The two service gates stay closed. The central horseway runs below
+    // the vestibule. Preserve the rear panel on the pedestrian floor.
     void CloseTunnelBacks(){
         var s=new Sector();
         void Back(float ua,float na,float ub,float nb,float low,float high){
@@ -162,7 +165,7 @@ internal sealed partial class HanshinArchitecture {
             s.view.Box(p+Y*1.10f+n*.055f,x,n,2.96f,.10f,.12f,Color(0xa0aba4,3));
         }
         Back(146.71f,234.99f,153.07f,235.12f,-2.60f,4.19f);
-        Back(162.59f,235.30f,175.73f,235.00f,-2.60f,3.95f);
+        Back(162.59f,235.30f,175.73f,235.00f,Nigawa?-.17f:-2.60f,3.95f);
         Back(185.91f,234.40f,192.14f,234.00f,-2.60f,3.94f);
         Flush("Hanshin lower tunnel rear service walls - actual geometry",s);
     }

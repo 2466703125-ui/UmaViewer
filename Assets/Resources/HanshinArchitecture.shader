@@ -24,9 +24,11 @@ Shader "Course/HanshinArchitecture" {
   }
   #include "HanshinInterior.hlsl"
   #include "TokyoConcourse.hlsl"
+  #include "HorsePassage.hlsl"
   float4 frag(Out i):SV_Target{
    float3 n=normalize(i.n),c=i.col.rgb;float kind=round(i.col.a*255.0);
    float3 v=normalize(_WorldSpaceCameraPos-i.w);float3 sun=courseSun();
+   if(kind>=40 && kind<=47)return float4(horseFinish(i.w,n,v,c,kind),1);
    float diffuse=.78+.22*saturate(dot(n,sun));diffuse*=.90+.10*abs(n.y);
    float2 uv=_FieldActive>1.5?float2(dot(i.w.xz,float2(.999391,.034899)),dot(i.w.xz,float2(-.034899,.999391))):float2(dot(i.w.xz,float2(.95246,-.30465)),dot(i.w.xz,float2(.30465,.95246)));
    if(abs(n.y)<.35) uv=float2(uv.x+uv.y*.19,i.w.y);

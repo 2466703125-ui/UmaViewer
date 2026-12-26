@@ -61,13 +61,16 @@ internal sealed partial class HanshinArchitecture {
         if(data.Length!=size)throw new EndOfStreamException();
         return data;
     }
-    void ReadPhysical(BinaryReader r,string label,bool floor){
+    void ReadPhysical(BinaryReader r,string label,string group,bool floor){
         int count=r.ReadInt32(),indices=r.ReadInt32();
         if(count==0&&indices==0)return;
         var mesh=Own(new Mesh{name=label+(floor?" floors":" solids"),indexFormat=IndexFormat.UInt32});
         mesh.SetVertexBufferParams(count,new VertexAttributeDescriptor(VertexAttribute.Position));
         mesh.SetVertexBufferData(Bytes(r,count*12),0,0,count*12);
-        var ix=new int[indices];Buffer.BlockCopy(Bytes(r,indices*4),0,ix,0,indices*4);
+        var raw=Bytes(r,indices*4);
+        if(!floor&&group==GateSkin)raw=ClearGate(raw,group,true);
+        indices=raw.Length/4;
+        var ix=new int[indices];Buffer.BlockCopy(raw,0,ix,0,indices*4);
         mesh.SetTriangles(ix,0,true);
         WalkMeshes.Add((mesh,floor));
         if(floor)FieldTreads+=indices/3;else FieldWalls+=indices/3;
@@ -82,7 +85,7 @@ internal sealed partial class HanshinArchitecture {
         using(var r=Open(atlas)){
             Roof=Own(new Texture2D(2048,1024,TextureFormat.RGBA32,false,true){
                 name="Hanshin covered surfaces and sun depths",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear});
-            var depth=Bytes(r,2048*1024*4);shelter=new byte[2048*1024];
+            var depth=Bytes(r,2048*1024*4);OpenCourtSky(depth);shelter=new byte[2048*1024];
             for(int i=0;i<shelter.Length;i++)shelter[i]=depth[4*i];
             Roof.LoadRawTextureData(depth);Roof.Apply(false,true);
             mat.SetTexture("_FieldDepth",Roof);mat.SetFloat("_FieldActive",1);
@@ -127,11 +130,12 @@ internal sealed partial class HanshinArchitecture {
             Resources.UnloadAsset(lamps);
         }else mat.SetTexture("_InteriorLight",Texture2D.blackTexture);
         ReadDistrict(file,null);
+        HorseLayer(null);
         Resources.UnloadAsset(file);Resources.UnloadAsset(atlas);
         Nigawa=true;
         Debug.Log($"[HanshinNigawa] loaded {FieldSections} sections, physical floor={FieldTreads}, solid={FieldWalls}, LOD={fieldDetail.Count}");
     }
-    void ReadDistrict(TextAsset file,Material tokyoGlass){
+    void ReadDistrict(TextAsset file,Material tokyoGlass,bool overlay=false){
         using(var r=Open(file)){
             if(Encoding.ASCII.GetString(Bytes(r,4))!="HNG2")throw new InvalidDataException("Hanshin field revision");
             int count=r.ReadInt32();
@@ -140,12 +144,23 @@ internal sealed partial class HanshinArchitecture {
                 int nameLength=r.ReadInt32(),limit=r.ReadInt32(),nv=r.ReadInt32(),ni=r.ReadInt32();
                 r.ReadInt32(); // authoring vertex count before hard-edge split
                 string group=Encoding.UTF8.GetString(Bytes(r,nameLength));
+                // The updated parade court replaces all three streams,
+                // including both the walkable top and solid underside.
+                if(!overlay&&Fuchu&&ParadeLayer(group)){
+                    Bytes(r,nv*28+ni*4);
+                    for(int k=0;k<2;k++){
+                        int v=r.ReadInt32(),n=r.ReadInt32();Bytes(r,v*12+n*4);
+                    }
+                    continue;
+                }
                 string label=tokyoGlass?"Tokyo | "+group:(group[1]<='5'&&limit==0?"Hanshin Nigawa ":"Hanshin District ")+group;
                 var mesh=Own(new Mesh{name=label});
                 mesh.SetVertexBufferParams(nv,Layout);
                 mesh.SetVertexBufferData(Bytes(r,nv*28),0,0,nv*28);
+                var indexData=ClearGate(Bytes(r,ni*4),group,false);
+                ni=indexData.Length/4;
                 mesh.SetIndexBufferParams(ni,IndexFormat.UInt32);
-                mesh.SetIndexBufferData(Bytes(r,ni*4),0,0,ni*4);
+                mesh.SetIndexBufferData(indexData,0,0,ni*4);
                 mesh.subMeshCount=1;mesh.SetSubMesh(0,new SubMeshDescriptor(0,ni));
                 mesh.RecalculateBounds();mesh.UploadMeshData(true);
                 var go=new GameObject(label);go.transform.SetParent(transform,false);
@@ -153,7 +168,7 @@ internal sealed partial class HanshinArchitecture {
                 var rend=go.AddComponent<MeshRenderer>();rend.sharedMaterial=tokyoGlass&&group.StartsWith("03 Tokyo | Glass",StringComparison.Ordinal)?tokyoGlass:mat;
                 rend.shadowCastingMode=ShadowCastingMode.Off;rend.receiveShadows=false;
                 if(limit>0)fieldDetail.Add((rend,limit*limit));
-                ReadPhysical(r,label,true);ReadPhysical(r,label,false);
+                ReadPhysical(r,label,group,true);ReadPhysical(r,label,group,false);
                 Tris+=ni/3;FieldSections++;
             }
         }

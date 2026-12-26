@@ -23,6 +23,9 @@ public sealed partial class CourseScene {
         var args=Environment.GetCommandLineArgs();
         string Arg(string name,string fallback=""){int i=Array.IndexOf(args,name);return i>=0&&i+1<args.Length?args[i+1]:fallback;}
         string root=Arg("-tokyo-qa"),tag=Arg("-tokyo-pass","trial");
+        if(args.Contains("-horseway")&&Directory.Exists(root)&&tag.IndexOfAny(Path.GetInvalidFileNameChars())<0){
+            yield return PassageChecks(root,tag,args);yield break;
+        }
         if(!TokyoActive||!Directory.Exists(root)||tag.IndexOfAny(Path.GetInvalidFileNameChars())>=0){
             Debug.LogError("[TokyoQA] no live track or survey");Application.Quit(3);yield break;
         }

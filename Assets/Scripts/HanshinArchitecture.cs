@@ -417,8 +417,21 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
         // No invisible rectangle across the exterior: actual walk surface is
         // tiled open ground. The low apron frontage overlaps the original
         // terrain below its surface to meet grade without z-fighting.
+        if(Nigawa){
+            // Keep the public hall level over the shallow original sill.
+            // Split the rear slab around the open end of the ramp.
+            void Deck(float l,float r,float a,float z,float depth=.36f){
+                float y=a==236?-.045f:0;
+                Slab(b,Coord(l,a,y),Coord(r,a,y),Coord(r,z,0),Coord(l,z,0),depth,
+                     a==236?0xb4ada0:0xb5aa9b,true,true,1);
+            }
+            Deck(-2,166.7f,236,243);Deck(166.7f,171.62f,236,243,.142f);Deck(171.62f,360,236,243);
+            Deck(-2,360,243,298.3f);Deck(-2,118,298.3f,303.1f);
+            Deck(154,360,298.3f,303.1f);Deck(-2,360,303.1f,345);
+        }else{
         if(SeamsEnabled)Slab(b,Coord(-2,236,-.045f),Coord(360,236,-.045f),Coord(360,243,0),Coord(-2,243,0),.36f,0xb4ada0,true,true,1);else WalkQuad(b,Coord(-2,236,-.045f),Coord(360,236,-.045f),Coord(360,243,0),Coord(-2,243,0),0xb4ada0,1);
         if(SeamsEnabled)Slab(b,Coord(-2,243,0),Coord(360,243,0),Coord(360,345,0),Coord(-2,345,0),.36f,0xb5aa9b,true,true,1);else WalkQuad(b,Coord(-2,243,0),Coord(360,243,0),Coord(360,345,0),Coord(-2,345,0),0xb5aa9b,1);
+        }
         // Garden strips indicate the actual site boundary instead of an
         // abrupt, invisible perimeter. Only visible curbs have solid faces.
         if(SeamsEnabled)Slab(b,Coord(-2,345,.012f),Coord(360,345,.012f),Coord(360,353,.012f),Coord(-2,353,.012f),.36f,0x73895a,true,true,4);else WalkQuad(b,Coord(-2,345,.012f),Coord(360,345,.012f),Coord(360,353,.012f),Coord(-2,353,.012f),0x73895a,4);

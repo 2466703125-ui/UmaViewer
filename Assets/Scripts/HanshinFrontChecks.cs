@@ -57,7 +57,7 @@ public sealed partial class CourseScene {
         Route("post-centre",C(168.91f,204),C(169.11f,233.79f,-2.41f));
         Route("post-west",C(187.33f,204),C(188.91f,232.76f,-2.26f));
         StopAt("east-gate",149.93f,230,-1.91f,N,4.39f,.17f);
-        StopAt("centre-gate",169.1f,230,-1.90f,N,4.49f,.17f);
+        Route("centre-open",C(169.1f,230,-1.90f),C(169.16f,244,-3.47f));
         StopAt("west-gate",188.83f,229,-1.81f,N,4.50f,.18f);
         foreach(var r in new[]{("east",63.46f,222.57f),("middle",116.9f,223.60f),("west",222.05f,221.29f),("far",275.15f,218.35f)}){
             Route("entry-"+r.Item1,C(r.Item2,207),C(r.Item2,r.Item3-.92f,-.36f));
