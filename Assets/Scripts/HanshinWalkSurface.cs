@@ -62,7 +62,7 @@ internal sealed partial class SapporoWalkSurface {
  // measured tile atlas, or the old actual stand landing classification.
  void HanshinSplitBuilding(MeshFilter f,bool stand){
    var mesh=f.sharedMesh;var vertices=mesh.vertices;var uv=mesh.uv;var ts=mesh.triangles;
-   var floor=new List<int>();var wall=new List<int>();var m=f.transform.localToWorldMatrix;
+   var floor=new List<int>();var wall=new List<int>();var bush=new List<int>();var m=f.transform.localToWorldMatrix;
    int recovered=0;
    for(int i=0;i<ts.Length;i+=3){
      var a=m.MultiplyPoint3x4(vertices[ts[i]]);var b=m.MultiplyPoint3x4(vertices[ts[i+1]]);var c=m.MultiplyPoint3x4(vertices[ts[i+2]]);
@@ -82,12 +82,17 @@ internal sealed partial class SapporoWalkSurface {
        }
      }
      bool support=old||near||paved;if(support&&!old)recovered++;
-     var dst=support?floor:wall;dst.Add(ts[i]);dst.Add(ts[i+1]);dst.Add(ts[i+2]);
+     // Small clipped bush island on the native base atlas. A different
+     // island is used by the full-height hedges and must remain solid.
+     bool Green(int j)=>uv[j].x>.696f&&uv[j].x<.80f&&uv[j].y>.874f&&uv[j].y<.937f;
+     bool shrub=uv.Length==vertices.Length&&Green(ts[i])&&Green(ts[i+1])&&Green(ts[i+2]);
+     var dst=support?floor:shrub?bush:wall;dst.Add(ts[i]);dst.Add(ts[i+1]);dst.Add(ts[i+2]);
    }
    void Add(string n,List<int> ind,int layer){
       if(ind.Count==0)return;var part=Own(new Mesh{name=n,indexFormat=mesh.indexFormat});part.vertices=vertices;part.SetTriangles(ind,0);
       Node(n,f.transform,layer).AddComponent<MeshCollider>().sharedMesh=part;
    }
+   Add(f.name+" clipped shrubs",bush,BushLayer);
    Add(stand?"Hanshin building shell":f.name+" actual walls",wall,WallLayer);
    Add(stand?"Hanshin actual landings":f.name+" actual paving",floor,FloorLayer);
    Debug.Log($"[HanshinWalk] split {f.name} floor={floor.Count/3} recovered={recovered} solids={wall.Count/3}");
@@ -215,6 +220,47 @@ internal sealed partial class SapporoWalkSurface {
    }
    if(whole<.04f||!SweepClear(body,exit,Walls))return false;
    path.GapBridge=true;path.BridgeEndY=exit.y;return true;
+ }
+ // A runner may clear a clipped shrub on the far side of a running rail.
+ // Test the actual airborne capsule, including the shoes. Unrelated walls,
+ // tall hedges and the complete ground footprint remain protected.
+ bool TryPlantingVault(V feet,V dir,ref SapporoWalker.JumpState jump){
+    float time=-jump.After;
+    if(time<.40f||jump.Speed>6.1f||jump.Pass.Seconds>0)return false;
+    if(!world.CapsuleCast(feet+Lower,feet+Upper,Radius,dir,out var rail,1.16f,1<<RailLayer,QueryTriggerInteraction.Ignore)||
+       V.Dot(rail.normal,dir)>-.40f||!world.CapsuleCast(feet+Lower,feet+Upper,Radius,dir,out _,2.2f,1<<BushLayer,QueryTriggerInteraction.Ignore))return false;
+    V side=V.Cross(V.up,dir);
+    for(int lateral=0;lateral<=6;lateral++){
+       float offset=lateral==0?0:((lateral+1)/2)*.22f*(lateral%2==0?-1:1);
+       for(float span=1.38f;span<=2.98f;span+=.16f){
+          V delta=dir*span+side*offset;
+          if(span<rail.distance+2*Radius+.35f||delta.magnitude>6.7f*time)continue;
+          V dest=feet+delta;
+          if(!HanshinFloor(dest,out V end,true)||Mathf.Abs(end.y-feet.y)>.28f||!Clear(end,Walls,.055f))continue;
+          if(!HanshinFloor(end+dir*.32f,out V beyond,true)||Mathf.Abs(beyond.y-end.y)>.16f||!SweepClear(end,beyond,Walls))continue;
+          var path=new RailPass{Start=feet,Direction=dir,Length=span,Seconds=time,Assisted=true,
+                               Offset=side*offset,OverBrush=true,BridgeEndY=end.y};
+          if(!BrushArc(path,jump))continue;
+          jump.Pass=path;return true;
+       }
+    }
+    return false;
+ }
+ bool BrushArc(RailPass path,in SapporoWalker.JumpState jump){
+    V ground=path.Start,body=ground+V.up*jump.Height;
+    const float sole=.095f;
+    if(!Clear(body,Walls,sole))return false;
+    int samples=Mathf.CeilToInt(Mathf.Max(path.Seconds*90,path.Length/.043f));
+    for(int k=1;k<=samples;k++){
+        float t=path.Seconds*k/samples;
+        V q=path.At(t);q.y=Mathf.Lerp(path.Start.y,path.BridgeEndY,t/path.Seconds);
+        V air=q+V.up*jump.HeightAt(t);
+        if(!world.Raycast(q+V.up*1.55f,V.down,out var h,2.1f,Floors,QueryTriggerInteraction.Ignore)||
+           h.point.y>air.y+.023f||h.point.y<q.y-.35f)return false;
+        if(!SweepClear(ground,q,Solid&~(1<<BushLayer))||!SweepClear(body,air,Walls,sole))return false;
+        ground=q;body=air;
+    }
+    return true;
  }
  bool TryHanshinLowAssist(V feet,V dir,float distance,ref SapporoWalker.JumpState jump){
    // A held direction from rest can jump a real low seat/curb/planter.

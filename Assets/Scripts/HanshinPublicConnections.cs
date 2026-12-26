@@ -8,7 +8,7 @@ using System.Linq;
 // pedestrian floors. The native race-facing asset's two adjacent UP ramps
 // end at a glass guardrail because their rear public approach is omitted.
 // Reconstruct two stair connections exactly at the two measured ledges;
-// clone ONLY the exact original guardrail and header panel triangles, and restore
+// clone the surveyed guardrail, header and lobby panel triangles, and restore
 // the original mesh on disabling the enhancement. Never remove a tunnel
 // retaining wall or a track boundary.
 internal sealed partial class HanshinArchitecture {
@@ -23,6 +23,38 @@ internal sealed partial class HanshinArchitecture {
         bool header=f.Low>=4.18f&&f.Low<=4.35f&&f.High>=8.22f&&f.High<=8.42f;
         bool In(V p,float lo,float hi,float n0,float n1){float u=V.Dot(p,U),n=V.Dot(p,N);return u>=lo&&u<=hi&&n>=n0&&n<=n1;}
         return (guard||header)&&(f.p.All(p=>In(p,153.53f,161.99f,242.40f,242.80f))||f.p.All(p=>In(p,177.23f,185.20f,241.76f,242.47f)));
+    }
+    // base04's lobby drawing is an inaccessible solid box. Match its exact
+    // three paired faces in the gate and four in the return walls. Require
+    // all 14 triangles before replacing ANY on the runtime-only clone.
+    bool fittedPanels;
+    static int LobbyPanel(V a,V b,V c){
+        if(a.y<4.20f||a.y>13.91f)return -1;
+        float n=V.Dot(a,N);if(n<235||n>255.69f)return -1;
+        float u=V.Dot(a,U);if(u<161.2f||u>178.2f)return -1;
+        V Local(V x)=>new V(V.Dot(x,U),V.Dot(x,N),x.y);
+        var p=Local(a);var q=Local(b);var r=Local(c);
+        V lo=V.Min(p,V.Min(q,r)),hi=V.Max(p,V.Max(q,r));
+        bool Pair(float x,float z,float y,float X,float Z,float Y)=>
+            (lo-new V(x,z,y)).sqrMagnitude<.004f&&(hi-new V(X,Z,Y)).sqrMagnitude<.004f;
+        if(Pair(161.29f,235.18f,11.11f,178.11f,255.27f,11.11f)||
+           Pair(161.29f,235.61f,11.11f,178.11f,255.62f,11.11f))return 0;
+        if(Pair(169.87f,255.27f,4.26f,178.11f,255.47f,8.32f))return 1;
+        if(Pair(177.33f,242.35f,4.28f,178.11f,255.27f,8.32f))return 2;
+        if(Pair(176.91f,235.57f,8.32f,177.32f,242.35f,10.51f))return 3;
+        if(Pair(176.91f,235.57f,10.51f,177.32f,242.35f,13.86f))return 4;
+        if(Pair(161.87f,235.89f,8.32f,162f,242.68f,10.51f))return 5;
+        if(Pair(161.87f,235.89f,10.51f,162f,242.68f,13.86f))return 6;
+        return -1;
+    }
+    void FitLobby(List<Face> faces){
+        if(!Nigawa)return;
+        int Identify(Face f)=>LobbyPanel(f.p[0],f.p[1],f.p[2]);
+        var counts=new int[7];
+        foreach(var f in faces){int k=Identify(f);if(k>=0)counts[k]++;}
+        if(counts.Any(k=>k!=2)){Debug.LogWarning("[Hanshin] unexpected central panels "+string.Join("/",counts));return;}
+        fittedPanels=true;
+        Debug.Log("[Hanshin] fitted interior faces="+faces.RemoveAll(f=>Identify(f)>=0));
     }
     void BuildPublicConnections(MeshFilter source) {
         if(!SeamsEnabled||!source||!source.sharedMesh||!source.sharedMesh.isReadable)return;
@@ -49,6 +81,7 @@ internal sealed partial class HanshinArchitecture {
             var tri=native.GetTriangles(j);var dst=remaining[j]=new List<int>(tri.Length);
             for(int i=0;i<tri.Length;i+=3){
                 int a=tri[i],b=tri[i+1],c=tri[i+2],which=Which(a,b,c);
+                if(fittedPanels&&LobbyPanel(v[a],v[b],v[c])>=0)continue;
                 if(which>=0){removed[which]++;parts[which].Add(v[a]);parts[which].Add(v[b]);parts[which].Add(v[c]);}
                 else{dst.Add(a);dst.Add(b);dst.Add(c);}
             }

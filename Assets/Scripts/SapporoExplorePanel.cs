@@ -12,12 +12,13 @@ public sealed partial class CourseScene
             Button("Walk",toggle,14,111,304,45,scene.ToggleWalk,green,21,true);
             Label(zh?"快速到达    B":"Travel    B",17,161,290,31,18,muted,true,true);
             var spots=scene.ActiveWalkSpots;
+            int cols=spots.Length>8?3:2;
             for(int i=0;i<spots.Length;i++)
             {
                 int index=i;
                 var spot=spots[i];
-                Button("Travel"+i,zh?spot.zh:spot.en,14+i%2*156,195+i/2*46,148,40,()=>scene.Travel(index),
-                    active && i==scene.walkSpot?chosen:pale,19);
+                Button("Travel"+i,zh?spot.zh:spot.en,14+i%cols*(cols==3?104:156),195+i/cols*46,cols==3?96:148,40,()=>scene.Travel(index),
+                    active && i==scene.walkSpot?chosen:pale,cols==3?15:19);
             }
             if(scene.NaturalPreview){
             Label(zh?"环境风力    G":"Wind    G",17,288,290,32,18,muted,true,true);

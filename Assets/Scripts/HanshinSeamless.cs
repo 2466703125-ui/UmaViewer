@@ -212,7 +212,18 @@ internal sealed partial class HanshinArchitecture {
                 if(Mathf.Abs(a.y-b.y)>.87f||Mathf.Abs(a.n-b.n)>11)continue;
                 V p=Coord(a.u,a.n-.025f,a.y-.012f),q=Coord(b.u,b.n-.025f,b.y-.012f);
                 V r=Coord(b.u,rear,b.y-.012f),t=Coord(a.u,rear,a.y-.012f);
-                Slab(s,p,q,r,t,.25f,0xb8b9ae,true,false);
+                // Stair cores occupy a full five-metre structural bay.
+                // Leave both apron strips and expose the cut fascia.
+                if(Nigawa&&y>13&&y<26&&(Mathf.Abs(u-122.05f)<.08f||Mathf.Abs(u-232.05f)<.08f)){
+                    V j0=Coord(u,244,p.y),j1=Coord(v,244,q.y),k0=Coord(u,253,p.y),k1=Coord(v,253,q.y);
+                    Slab(s,p,q,j1,j0,.25f,0xb8b9ae,true,false);
+                    Slab(s,k0,k1,r,t,.25f,0xb8b9ae,true,false);
+                    foreach(var pair in new[]{(j0,j1),(j1,k1),(k1,k0),(k0,j0)}){
+                        var n=V.Cross(Y,pair.Item2-pair.Item1).normalized;
+                        s.view.Quad(pair.Item1,pair.Item2,pair.Item2-Y*.25f,pair.Item1-Y*.25f,Color(0x827f72,7),n);
+                        s.wall.Quad(pair.Item1,pair.Item2,pair.Item2-Y*.25f,pair.Item1-Y*.25f,Color(0),n);
+                    }
+                }else Slab(s,p,q,r,t,.25f,0xb8b9ae,true,false);
                 // The rear wall/spandrel joins the slab rear edge. End at
                 // genuine discontinuities with a visible concrete fascia,
                 // not an invisible collision slab across atrium openings.

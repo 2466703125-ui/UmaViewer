@@ -39,7 +39,10 @@ internal sealed partial class HanshinArchitecture {
         for(int i=1;i<24;i++){
             float u=lo+i*bay;
             if(u>144&&u<195)continue;
-            float n=247.6f;
+            // Transfer columns under the rear spine clear the return
+            // landings and the seat blocks. Trim beams to their new bearing.
+            bool fitted=Nigawa&&u>=99&&u<=257;
+            float n=fitted?255.98f:247.6f;
             Box(s,Coord(u,n,16.50f),.61f,.65f,33.0f,0xb4b7ae,7);
             Box(s,Coord(u,n,.14f),.81f,.85f,.27f,0x9da69d,7);
             InteriorSupports++;
@@ -49,7 +52,7 @@ internal sealed partial class HanshinArchitecture {
                 // not independently blazing magical lights. The shader
                 // follows the existing day/night environment balance.
                 for(int k=0;k<2;k++){
-                    V p=Coord(u-bay*.39f+k*bay*.68f,247.0f,y-.37f);
+                    V p=Coord(u-bay*.39f+k*bay*.68f,fitted?256.76f:247.0f,y-.37f);
                     s.view.Box(p,U,N,1.20f,.26f,.095f,Color(0xc6c8b7,3));
                     s.view.Box(p-Y*.052f,U,N,1.04f,.18f,.025f,Color(0xe2e2d4,9));
                 }
@@ -187,16 +190,43 @@ internal sealed partial class HanshinArchitecture {
         bool Glass(Face f)=>Mathf.Abs(f.normal.y)<.15f&&Mathf.Abs(V.Dot(f.normal,N))>.9f&&V.Dot(f.Centre,N)>213&&V.Dot(f.Centre,N)<260&&f.Low>2.7f&&
             f.lo.x>.5001f&&f.hi.x<.664f&&((f.lo.y>.947f&&f.hi.y<.9998f)||(f.lo.y>.814f&&f.hi.y<.867f)||(f.lo.y>.746f&&f.hi.y<.800f));
         int count=0;
+        var clear=new Sector();
+        var pane=Resources.Load<Shader>("HanshinViewingGlass");
+        bool trackWindow=Nigawa&&pane&&pane.isSupported;
         foreach(var f in faces.Where(f=>Glass(f)&&!IsPublicStairPanel(f))){
             V outward=V.Dot(f.normal,N)>0?-f.normal:f.normal,inside=-outward*.098f;
             V a=f.p[0],b=f.p[1],c=f.p[2];
-            s.view.Tri(a+inside,b+inside,c+inside,Color(0x607d88,5),-outward);
+            bool facing=trackWindow&&V.Dot(f.Centre,N)<235.3f&&f.Low>10&&f.High<25.15f;
+            (facing?clear:s).view.Tri(a+inside,b+inside,c+inside,Color(0x607d88,5),-outward);
             s.wall.Tri(a+inside,b+inside,c+inside,Color(0),-outward);
             foreach(var k in new[]{0,1,2}){
                 V x=f.p[k],z=f.p[(k+1)%3];
+                // Suppress the diagonal shared by two triangles of a pane.
+                if(facing&&Mathf.Abs(x.y-z.y)>.12f&&Mathf.Abs(V.Dot(z-x,U))>.8f)continue;
                 s.view.Quad(x,z,z+inside,x+inside,Color(0x829597,3));
+                if(facing&&Mathf.Abs(x.y-z.y)<.1f&&Mathf.Abs(x.y-f.Low)<.1f){
+                    int bays=Mathf.CeilToInt(V.Distance(x,z)/2.18f);
+                    V foot=x+inside*1.5f-Y*1.27f,top=x+inside*1.5f+Y*(f.High-f.Low);
+                    for(int j=0;j<bays;j++){
+                        V offset=(z-x)*(j/(float)bays);
+                        s.view.Beam(foot+offset,top+offset,.087f,.103f,Color(0x54666d,3));
+                    }
+                    s.view.Beam(x+inside*1.5f,z+inside*1.5f,.22f,.091f,Color(0x976b48,10));
+                }
             }
             count++;
+        }
+        if(clear.view.ix.Count>0)Flush("Hanshin inward facing observation windows",clear,false,Own(new Material(pane)));
+        // Single-sided opaque spandrels need a visible inner lining. Retain
+        // original solid faces so a view through glazing is never a portal.
+        if(Nigawa)foreach(var f in faces){
+            float front=V.Dot(f.Centre,N);
+            if(front<213||front>235.3f||f.Low<8.20f||f.High>29.18f||
+                Mathf.Abs(V.Dot(f.normal,N))<.91f||f.lo.x<0||f.hi.x>.20f||
+                f.lo.y<.569f||f.hi.y>.60f||f.area<.32f)continue;
+            V inner=V.Dot(f.normal,N)>0?f.normal:-f.normal;
+            V d=inner*.115f;
+            s.view.Tri(f.p[0]+d,f.p[1]+d,f.p[2]+d,Color(0xa99b83,7),inner);
         }
         Flush("Hanshin closed native glass backs and pane thickness",s);
         Debug.Log("[HanshinSeams] exact native recessed glass panels="+count);

@@ -105,7 +105,7 @@ internal sealed partial class SapporoWalkSurface {
         }
         int attempted=0,crossed=0,block=0,bridged=0;
         using(var file=new StreamWriter(Path.Combine(folder,prefix+"rails.csv"))){
-            file.WriteLine("i,side,x,y,z,relativeHeight,snapNear,snapFar,walkApproach,vaultCrossed,endX,endY,endZ,block,arcFailure,gapBridge");
+            file.WriteLine("i,side,x,y,z,relativeHeight,snapNear,snapFar,walkApproach,vaultCrossed,endX,endY,endZ,block,arcFailure,gapBridge,attempted,dirX,dirZ");
             var cells=new HashSet<Vector2Int>();int index=-1;
             foreach(var span in detail.WalkRailTops){
                 index++;V top=detail.transform.TransformPoint((span.a+span.b)*.5f);
@@ -115,12 +115,12 @@ internal sealed partial class SapporoWalkSurface {
                 for(int side=-1;side<=1;side+=2){
                     V dir=bearing*side,near=top-dir*1.65f,far=top+dir*1.65f;near.y=far.y=top.y-0.82f;
                     bool a=Snap(near,out var start),b=Snap(far,out var exit);
-                    V end=start;float walk=0;bool success=false,usedBridge=false;string reason="-";lastHanshinArc="";
+                    V end=start;float walk=0;bool success=false,usedBridge=false,attempt=false;string reason="-";lastHanshinArc="";
                     if(a&&b&&Mathf.Abs(start.y-exit.y)<.48f){
                         V contact=Move(start,dir*2.6f,out bool wall);walk=V.Dot(contact-start,dir);
                         reason=Block(start,dir,3);
                         if(wall&&V.Dot(contact-top,dir)<.1f&&V.Dot(contact-top,dir)>-.85f){
-                            attempted++;if(wall)block++;
+                            attempt=true;attempted++;if(wall)block++;
                             var jump=new SapporoWalker.JumpState();jump.Begin(0);jump.Step(jump.UntilTakeoff,0);end=contact;
                             for(int i=0;i<50&&jump.Airborne;i++){
                                 end=MoveAir(end,dir,1f/60,true,V.zero,ref jump,out _);usedBridge|=jump.Pass.GapBridge;
@@ -130,7 +130,7 @@ internal sealed partial class SapporoWalkSurface {
                             if(success){crossed++;if(usedBridge)bridged++;}
                         }
                     }
-                    file.WriteLine($"{index},{side},{P(top)},{F(top.y-start.y)},{a},{b},{F(walk)},{success},{P(end)},{reason},{(success?"-":lastHanshinArc.Replace(","," "))},{usedBridge}");
+                    file.WriteLine($"{index},{side},{P(top)},{F(top.y-start.y)},{a},{b},{F(walk)},{success},{P(end)},{reason},{(success?"-":lastHanshinArc.Replace(","," "))},{usedBridge},{attempt},{dir.x:R},{dir.z:R}");
                 }
             }
         }

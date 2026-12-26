@@ -66,6 +66,16 @@ internal sealed partial class HanshinArchitecture {
             Roof.LoadRawTextureData(depth);Roof.Apply(false,true);
             mat.SetTexture("_FieldDepth",Roof);mat.SetFloat("_FieldActive",1);
         }
+        var contact=Resources.Load<TextAsset>("HanshinStandOcclusion");
+        if(contact){
+            using(var r=Open(contact)){
+                var mask=Own(new Texture2D(2048,3456,TextureFormat.R8,false,true){
+                    name="Hanshin interior contact shadows",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear});
+                mask.LoadRawTextureData(Bytes(r,2048*3456));mask.Apply(false,true);
+                mat.SetTexture("_StandOcclusion",mask);
+            }
+            Resources.UnloadAsset(contact);
+        }else mat.SetTexture("_StandOcclusion",Texture2D.blackTexture);
         using(var r=Open(file)){
             if(Encoding.ASCII.GetString(Bytes(r,4))!="HNG2")throw new InvalidDataException("Hanshin field revision");
             int count=r.ReadInt32();

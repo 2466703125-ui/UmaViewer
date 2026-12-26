@@ -10,7 +10,8 @@ internal sealed partial class SapporoWalkSurface : IDisposable
 {
     const int FloorLayer=0, WallLayer=1, RailLayer=2, PlatformLayer=3;
     const int Floors=1<<FloorLayer, Platforms=1<<PlatformLayer;
-    const int Solid=(1<<WallLayer)|Platforms, Walls=Solid|(1<<RailLayer);
+    const int BushLayer=4;
+    const int Solid=(1<<WallLayer)|(1<<BushLayer)|Platforms, Walls=Solid|(1<<RailLayer);
     const float Skin=.018f, MaxStep=.24f, MinRailApproach=.42f;
     bool hanshinCollision;
     float hanshinRadius=.28f,hanshinHeight=1.76f;
@@ -169,7 +170,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
             // component. Project the desired speed once and cap travel by
             // the accelerated request. Reprojecting the measured speed every
             // frame used to cause a frame-rate dependent stop against walls.
-            if(pass==0&&targetDistance>length&&travel<=Skin&&hit.collider.gameObject.layer==WallLayer&&
+            if(pass==0&&targetDistance>length&&travel<=Skin&&(hit.collider.gameObject.layer==WallLayer||hit.collider.gameObject.layer==BushLayer)&&
                V.Dot(along,remaining.normalized)>.98f&&remaining.magnitude>(length-travel)*.12f)
                 remaining=remaining.normalized*Mathf.Min(length-travel,remaining.magnitude*targetDistance/length);
             // The incoming speed already reflects the slide. Reapplying
@@ -244,12 +245,18 @@ internal sealed partial class SapporoWalkSurface : IDisposable
     {
         public V Start,Direction,EntryVelocity,Offset;
         public float Length,Seconds,Elapsed,ExitSpeed;
-        public bool Assisted,Steered,GapBridge;
+        public bool Assisted,Steered,GapBridge,OverBrush;
         public float BridgeEndY;
         public bool Active=>Elapsed<Seconds;
         public V At(float t)
         {
             float u=Mathf.Clamp01(t/Seconds);
+            // Push vertically before extending over the rail. Continuous
+            // velocity and position at liftoff and at the landing.
+            if(OverBrush){
+                float f=Mathf.Clamp01((u-.12f)/.88f);
+                return Start+(Direction*Length+Offset)*Mathf.SmoothStep(0,1,f);
+            }
             // Hermite tangents carry the slide into the jump, then return to
             // the requested heading. Only the middle of the arc bends across.
             float blend=Assisted?Mathf.SmoothStep(0,1,u):u;
@@ -330,6 +337,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         if((!assist && speed<.01f) || !world.CapsuleCast(feet+Lower,feet+Upper,Radius,dir,
             out var hit,reach,Walls,QueryTriggerInteraction.Ignore)) return false;
         if(hit.collider.gameObject.layer!=RailLayer){
+            if(hanshinCollision&&assist&&hit.collider.gameObject.layer==BushLayer&&TryPlantingVault(feet,dir,ref jump))return true;
             if(hanshinCollision&&assist&&TryHanshinLowAssist(feet,dir,hit.distance,ref jump))return true;
             return speed>.01f && hit.distance<=speed*dt+Skin && TryClearLow(feet,dir,hit.distance,ref jump);
         }
@@ -372,7 +380,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
             jump.Pass=plan;
             return true;
         }
-        return false;
+        return hanshinCollision&&assist&&TryPlantingVault(feet,dir,ref jump);
     }
 
     // A runner who turns towards a side rail during ascent needs a safe
@@ -452,7 +460,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         // chord. Never teleport to the exit or add the vertical offset twice.
         V target=pass.At(pass.Elapsed);
         V next;
-        if(hanshinCollision&&pass.GapBridge){
+        if(hanshinCollision&&(pass.GapBridge||pass.OverBrush)){
             target.y=Mathf.Lerp(pass.Start.y,pass.BridgeEndY,Mathf.Clamp01(pass.Elapsed/pass.Seconds));
             next=target; // airborne only, endpoints were pre-swept and snapped
         }else{

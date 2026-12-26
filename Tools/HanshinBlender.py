@@ -109,7 +109,7 @@ def flight(start,end,width,count,landing=1.6):
     a,b=V(start),V(end)
     v=b-a;v.z=0
     d=v.normalized();l=V((-d.y,d.x,0))
-    cuts=(count-1)//17;run=(v.length-landing*cuts)/count
+    cuts=0 if count<=20 else (count-1)//17;run=(v.length-landing*cuts)/count
     assert .27<run<.53 and .10<(b.z-a.z)/count<.19,(run,(b.z-a.z)/count)
     pitch=(b.z-a.z)/count;pt=a.copy();pa=pt.copy()
     for k in range(count):
@@ -136,7 +136,7 @@ def flight(start,end,width,count,landing=1.6):
                     tube(t-Z*.035,t+Z*1.01,.05,steel,2)
         tread(pt,nxt,.32)
         pt=nxt
-        if (k+1)%17==0 and k+1<count:
+        if cuts and (k+1)%17==0 and k+1<count:
             hand(pa,pt);nxt=pt+d*landing;tread(pt,nxt,.32);hand(pt,nxt);pa=pt=nxt
     hand(pa,pt)
 def arch(x,z,h,span,rise,c,depth=.15,sides=14):
@@ -170,9 +170,10 @@ def lettering(text,pos,front,width,height,c=light):
     ymin,ymax=min(v.y for v in vs),max(v.y for v in vs)
     scale=min(width/(xmax-xmin),height/(ymax-ymin))
     mesh([T(V(pos)+(right*(v.x-(xmin+xmax)*.5)+Z*(v.y-(ymin+ymax)*.5))*scale) for v in vs],fs,c)
-def sign(x,n,h,w,d,txt,sub,face=(0,1),col=jade):
+def sign(x,n,h,w,d,txt,sub,face=(0,1),col=jade,solid=False):
     f=V((*face,0));p=V((x,n,h));side=V((-f.y,f.x,0))
-    beam(p-side*w*.5,p+side*w*.5,.17,d,col)
+    # Overhead stair boards also obstruct the third-person camera.
+    beam(p-side*w*.5,p+side*w*.5,.17,d,col,2 if solid else 0)
     beam(p-side*(w*.5-.055)-Z*(d*.449)+f*.089,p+side*(w*.5-.055)-Z*(d*.449)+f*.089,.04,d*.06,brass)
     lettering(txt,p+f*.086+Z*(d*.13),face,w*.88,d*.44,lit)
     if sub:lettering(sub,p+f*.086-Z*(d*.245),face,w*.9,d*.18,(0xc9e9e0,9))
@@ -423,7 +424,7 @@ def lobby():
     for x in [222.18,234.54]:
         box(x,257.6,9.55,.31,.39,2.51,teal,2)
         box(x,257.57,8.46,.34,.43,.34,rim,2)
-    for x in (218.2,224,232.5,238.6,244.9,251.3):
+    for x in (218.2,224,230.8,238.6,244.9,251.3):
         # Cable trays, louvred lighting rails, recessed downlights
         box(x,249.31,13.43,.265,16.87,.24,rim)
         for n in (242,246.8,251.6,256.4):
@@ -465,9 +466,9 @@ def plaza():
     for x in (224,232.8):beam((x,258.31,11.02),(x,258.84,11.02),.12,.13,rim)
     sign(228.4,258.84,11.47,10.34,1.18,'スタンド    3F','GRANDSTAND   /   GOURMET STREET')
     for x in [161,247]:
-        sign(x,264.32,4.45,7.82,.97,'パドック    2F','PADDOCK    /    MAIN GATE',(0,-1))
+        sign(x,264.32,4.45,7.82,.97,'パドック    2F','PADDOCK    /    MAIN GATE',(0,-1),solid=True)
         for k in [-1,1]:box(x+k*3.82,264.32,2.08,.16,.23,4.16,teal,2)
-        sign(x,281,8.7,6.3,1.05,'中央コンコース','1F    /    TRACKSIDE')
+        sign(x,281,8.7,6.3,1.05,'中央コンコース','1F    /    TRACKSIDE',solid=True)
         for j in [-1,1]:
             box(x+j*3.04,281,6.9,.13,.13,2.70,teal,2)
     # Free-standing counters, awnings, deep reveals, displays, timber benches.
@@ -697,9 +698,17 @@ if __name__=='__main__' and '--export' not in args:
     scene['District']='OpenStreetMap contributors, ODbL; Geospatial Information Authority of Japan DEM, processed'
     scene['Scope']='Nigawa and parade ring layers. Original Unity viewer supplies the linked track, main stand and terrace.'
     jp=bpy.data.fonts.load('C:/Windows/Fonts/YuGothB.ttc');latin=bpy.data.fonts.load('C:/Windows/Fonts/arialbd.ttf')
-    stairs_and_subway();bridge();galleries();lobby();plaza();gardens();district(json.loads(datafile.read_text()));flush()
+    stairs_and_subway();bridge();galleries();lobby();plaza();gardens()
+    interiors=Path(__file__).with_name('HanshinInteriors.py')
+    exec(compile(interiors.read_text(encoding='utf-8-sig'),str(interiors),'exec'),globals())
+    build_interiors()
+    district(json.loads(datafile.read_text()));flush()
     # Directional survey bookmarks for inspection. No external file links.
-    for name,eye,target in [('Paddock',(176,324,7.12),(209,299,6.5)),('Gate',(161,380,7.2),(161,354,8.2)),('Gallery',(225,274,7.2),(183,298,6.4)),('Aerial',(406,674,375),(106,156,0))]:
+    for name,eye,target in [('Paddock',(176,324,7.12),(209,299,6.5)),('Gate',(161,380,7.2),(161,354,8.2)),('Gallery',(225,274,7.2),(183,298,6.4)),('Aerial',(406,674,375),(106,156,0)),
+                            ('Media',(160.1,261.4,1.67),(165,255.71,1.86)),('Services',(178.32,257.52,7.18),(174.88,246,7.04)),
+                            ('Gourmet',(131.6,240.28,10.86),(137.62,247.27,11.11)),('Stairs',(232.57,240.51,9.98),(234.71,248.8,10.29)),
+                            ('Reserved',(191.4,241.85,16.44),(195.64,249,16.21)),('Fifth',(136.53,252.9,22.01),(140.98,247.91,21.19)),
+                            ('Group',(143.03,244.2,27.48),(143.03,250.26,27.15))]:
         cam=bpy.data.cameras.new(name);cam.lens=25;cam.clip_end=14000
         o=bpy.data.objects.new(name,cam);scene.collection.objects.link(o);o.location=xy(*eye);o.rotation_euler=(xy(*target)-o.location).to_track_quat('-Z','Y').to_euler()
         scene.camera=o

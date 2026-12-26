@@ -158,6 +158,10 @@ internal sealed partial class SapporoWalkSurface
             return false;
         }
         if(!RailTop(edge,.119f,out var crown,out _,out bool course) || (course && preferVault)) return false;
+        // Do not strand the runner on a pipe against a closed building
+        // after a rejected forward vault. Keep other top landings.
+        if(hanshinCollision&&course&&world.CapsuleCast(feet+Lower,feet+Upper,Radius,dir,out var barrier,
+                hit.distance+1.28f,1<<WallLayer,QueryTriggerInteraction.Ignore)&&barrier.point.y>feet.y+.32f)return false;
         return PlanLanding(feet,crown,ref jump);
     }
 

@@ -22,6 +22,21 @@ def raster(pts,ind,buf,dx,dz):
                 g=((j-z)*(X-x)-(i-x)*(Z-z))/d
                 if f>=-1e-6 and g>=-1e-6 and f+g<=1.000001:
                     buf[j,i]=max(buf[j,i],ah+f*(bh-ah)+g*(ch-ah))
+# Six independent contact masks, 8 cm texels. An overhead depth map alone
+# loses every floor except the roof. Reuse the triangle rasterizer with
+# relative height and invert it so the closest low surface dominates.
+contact=np.zeros((6,576,2048),dtype='f')
+def floor_contacts(verts,tri):
+    x,h,z=verts.T
+    u=x*.95246-z*.30465;n=x*.30465+z*.95246
+    pos=np.column_stack(((u-96)*768/164-60,h,(n-232)*512/48-40)).astype('f')
+    for j,level in enumerate([0.,5.55,9.26,14.79,20.32,25.85]):
+        if j==2:level=level-.952*np.clip((u-207.05)/10,0,1)
+        y=h-level
+        rows=(y[tri].min(1)>.018)&(y[tri].max(1)<1.57)
+        if not rows.any():continue
+        pos[:,1]=np.clip(1.05-.68*y,.1,1)
+        raster(pos,tri[rows],contact[j],0.,0.)
 layers=np.full((4,1024,2048),-7,dtype='f')
 def add(v,t):
     for b,(dx,dz) in zip(layers,[(0.,0.),(-.28/.94,-.18/.94),(.92/.23,.32/.23),(-.96/.19,-.24/.19)]):
@@ -36,6 +51,7 @@ with gzip.open(assets/'HanshinNigawa.bytes','rb') as f:
         for k in [1,2]:
             m,mi=ints(2);f.read(m*12+mi*4)
         if int(name[:2])<6 and not limit:add(v,t)
+        if name.startswith('04 Public stand'):floor_contacts(v,t)
 # Match HanshinSeamless.CompleteBuildingFloors' 4.8 m roof fill. The
 # retained facade terminates earlier than the actual reconstructed deck.
 def close_stand(pts):
@@ -76,3 +92,13 @@ with gzip.GzipFile(str(assets/'HanshinCanopy.bytes'),'wb',mtime=0) as f:
     out=np.rint(np.clip((layers+7)*5,0,255)).astype('u1')
     f.write(out.transpose(1,2,0).tobytes())
 print('roof samples',np.count_nonzero(out[0]),'height range',layers.min(),layers.max())
+
+# Independent kernels, no bleed from the next storey.
+from scipy.ndimage import gaussian_filter
+mask=np.zeros_like(contact,dtype='u1')
+for j,channel in enumerate(contact):
+    soft=.31*gaussian_filter(channel,1.25)+.27*gaussian_filter(channel,5.8)+.16*gaussian_filter(channel,11)
+    mask[j]=np.rint(255*soft).astype('u1')
+with gzip.GzipFile(str(assets/'HanshinStandOcclusion.bytes'),'wb',mtime=0) as f:
+    f.write(mask.tobytes())
+print('Contact samples by floor',np.count_nonzero(mask,axis=(1,2)).tolist())

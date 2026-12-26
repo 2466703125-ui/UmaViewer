@@ -115,10 +115,10 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
     }
     readonly Dictionary<int,Sector> sectors=new Dictionary<int,Sector>();
     Sector Cell(V p){int id=Mathf.FloorToInt(V.Dot(p,U)/26);if(!sectors.TryGetValue(id,out var s))sectors[id]=s=new Sector();return s;}
-    void Flush(string title,Sector s,bool close=false){
+    void Flush(string title,Sector s,bool close=false,Material finish=null){
         if(s.view.ix.Count>0){
             var m=Own(s.view.Mesh(title,true));Tris+=s.view.ix.Count/3;m.UploadMeshData(true);
-            var go=new GameObject(title);go.transform.SetParent(transform,false);go.AddComponent<MeshFilter>().sharedMesh=m;var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=mat;r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;
+            var go=new GameObject(title);go.transform.SetParent(transform,false);go.AddComponent<MeshFilter>().sharedMesh=m;var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=finish?finish:mat;r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;
             if(close)near.Add(r);
         }
         if(contactMat&&s.shadeIx.Count>0){
@@ -205,8 +205,9 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
             Rail(s,a,b,.035f,true,1.6f);V c=patch.Point(.965f,0)+Y*.80f,d=patch.Point(.965f,1)+Y*.80f;Rail(s,c,d,.035f,true,1.6f);
         }
         foreach(var pair in sectors)Flush("Hanshin original seat blocks "+pair.Key,pair.Value,true);
+        LoadNigawa();FitLobby(faces);
         var facade=new Sector();Facade(faces,facade);Flush("Hanshin surveyed fascia and window frames",facade);
-        Scoreboard();LoadNigawa();Rear();CloseSeams(faces);BuildPublicConnections(source);
+        Scoreboard();Rear();CloseSeams(faces);BuildPublicConnections(source);
         Debug.Log($"[HanshinArchitecture] realSeatPatches={SeatBlocks} seats={Seats} treadSteps={Steps} nativeStairFlights={StairFlights} frameBars={Mullions} rearBays={RearBays} paddockRailSpans={PaddockRails} renderTriangles={Tris} solid/floorMeshes={WalkMeshes.Count}");
     }
     // Tread top equals actual visible simple floor; the shader's floor is
@@ -431,6 +432,12 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
                 float y=f*5.55f;
                 // Rear bay 17 opens onto the measured 8.32 m slab. Retain
                 // opaque spandrels below the sill and at the storey head.
+                // Upper opening of the two-storey main public gate. The
+                // landing and the door jambs are authored together in Blender.
+                if(Nigawa&&i==12&&f==1){
+                    Box(b,Coord(u,rear-.05f,10.08f),bay-.50f,.40f,2.42f,0xbcc0ba,7);
+                    continue;
+                }
                 if(Nigawa&&i==16&&f==1){
                     Box(b,Coord(u,rear-.05f,6.92f),bay-.50f,.40f,2.74f,0xbcc0ba,7);
                     Box(b,Coord(u,rear+.04f,10.94f),bay-.49f,.45f,.66f,0xb2b9b3,7);
