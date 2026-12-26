@@ -705,12 +705,18 @@ if __name__=='__main__' and '--export' not in args:
     wings=Path(__file__).with_name('HanshinWings.py')
     exec(compile(wings.read_text(encoding='utf-8-sig'),str(wings),'exec'),globals())
     build_interiors()
+    front=Path(__file__).with_name('HanshinForecourt.py')
+    exec(compile(front.read_text(encoding='utf-8-sig'),str(front),'exec'),globals())
+    build_front()
     district(json.loads(datafile.read_text()));flush()
     # Directional survey bookmarks for inspection. No external file links.
     for name,eye,target in [('Paddock',(176,324,7.12),(209,299,6.5)),('Gate',(161,380,7.2),(161,354,8.2)),('Gallery',(225,274,7.2),(183,298,6.4)),('Aerial',(406,674,375),(106,156,0)),
                             ('Media',(160.1,261.4,1.67),(165,255.71,1.86)),('Services',(178.32,257.52,7.18),(174.88,246,7.04)),
                             ('Gourmet',(131.6,240.28,10.86),(137.62,247.27,11.11)),('Stairs',(232.57,240.51,9.98),(234.71,248.8,10.29)),
                             ('Reserved',(191.4,241.85,16.44),(195.64,249,16.21)),('Fifth',(136.53,252.9,22.01),(140.98,247.91,21.19)),
+                            ('Home straight',(208,162,3.33),(166,221,6.75)),
+                            ('Winners',(244,175,6.04),(258.7,193.55,1.52)),
+                            ('Descent',(168.7,222,.71),(169.12,235,1.05)),
                             ('East Landing',(67.52,242.61,7.19),(71.6,247.95,7.177)),
                             ('West Landing',(310.9,242.08,16.43),(306.6,248.08,16.31)),
                             ('Smart Seats',(55.4,236.96,10.88),(48.9,233,10.29)),

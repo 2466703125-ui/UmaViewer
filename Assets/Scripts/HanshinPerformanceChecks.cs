@@ -43,7 +43,7 @@ public sealed partial class CourseScene {
                 writer.WriteLine("mode,scene,samples,ms,cpuFrameMs,gpuFrameMs,activeTris,activeCells,renderCount");
                 foreach(int samples in habit?new[]{oldSamples,8,2}.Distinct():new[]{8,2}){
                     asset.msaaSampleCount=samples;QualitySettings.antiAliasing=samples;cam.allowMSAA=true;
-                    foreach(string label in habit?(samples==oldSamples?new[]{"upper-concourse","upper-pan","upper-walk","turf-follow","turf-orbit","gallery","approach","food-walk","sixth-room","east-foyer","west-foyer","east-walk","west-walk"}:new[]{"upper-pan","turf-follow"}):new[]{"upper-concourse","paddock","turf-follow","turf-orbit"}){
+                    foreach(string label in habit?(samples==oldSamples?new[]{"upper-concourse","upper-pan","upper-walk","turf-follow","turf-orbit","gallery","approach","food-walk","sixth-room","east-foyer","west-foyer","east-walk","west-walk","front-field","front-walk","front-podium","front-chute"}:new[]{"upper-pan","turf-follow"}):new[]{"upper-concourse","paddock","turf-follow","turf-orbit"}){
                         Travel(0);
                         V C(float u,float n,float y=0)=>SapporoWalkSurface.HanshinCoord(u,n,y);
                         V origin=feet,bearing=Quaternion.Euler(0,heading,0)*V.forward;
@@ -78,12 +78,18 @@ public sealed partial class CourseScene {
                             if(!surface.Snap(initial,out origin))throw new InvalidOperationException("Unreachable wing station");
                             bearing=run?(west?C(1,0):-C(1,0)):C(0,1);
                         }
+                        bool apron=label.StartsWith("front-");
+                        if(apron){
+                            var initial=label=="front-field"?C(208,163):label=="front-walk"?C(132,206):label=="front-podium"?C(258,193):C(168.91f,204);
+                            if(!surface.Snap(initial,out origin))throw new InvalidOperationException("Unreachable front station "+label);
+                            bearing=label=="front-field"?C(-.86f,1).normalized:label=="front-walk"?C(1,0):C(0,1);
+                        }
                         if(label=="paddock"){
                             if(surface.Snap(C(212,316,0),out var actual))origin=actual;
                             bearing=(C(260,311)-C(212,316)).normalized;
                         }
-                        HanshinProofPose(origin,bearing);walkRadius=radius=3.5f;walkFov=40;cam.fieldOfView=40;pitch=23;
-                        bool moving=label=="east-walk"||label=="west-walk"||label=="food-walk"||label=="turf-follow"||label=="upper-walk";
+                        HanshinProofPose(origin,bearing);walkRadius=radius=3.5f;walkFov=40;cam.fieldOfView=40;pitch=apron?6:23;
+                        bool moving=label=="front-chute"||label=="front-walk"||label=="east-walk"||label=="west-walk"||label=="food-walk"||label=="turf-follow"||label=="upper-walk";
                         if(moving&&!pace.Jogging)pace.Shift(0);
                         // Allow asset loads, first GPU frame and local geometry to settle.
                         float begin=Time.realtimeSinceStartup;
@@ -92,7 +98,9 @@ public sealed partial class CourseScene {
                             yield return new WaitForEndOfFrame();
                             var still=ScreenCapture.CaptureScreenshotAsTexture();
                             File.WriteAllBytes(Path.Combine(folder,prefix+"-"+label+"-user.png"),still.EncodeToPNG());Destroy(still);
-                            yield return null;
+                            // Keep synchronous readback time out of the gameplay sample.
+                            float ready=Time.realtimeSinceStartup+.5f;
+                            do{Place();yield return null;}while(Time.realtimeSinceStartup<ready);
                         }
                         var nature=hanshin.Nature;
                         long createBefore=nature?.CreatedChunks??0,reuseBefore=nature?.ReusedChunks??0,recycledBefore=nature?.RecycledChunks??0;
@@ -105,7 +113,7 @@ public sealed partial class CourseScene {
                             MoveWalk(moving?Vector2.up:Vector2.zero,dt);
                             if(label=="turf-orbit")yaw=heading+t*34;
                             if(label=="upper-pan")yaw=heading+Mathf.Sin(t*1.5f)*45;
-                            pitch=23;walkRadius=radius=3.5f;Place();
+                            pitch=apron?6:23;walkRadius=radius=3.5f;Place();
                             FrameTimingManager.CaptureFrameTimings();
                             yield return null;
                             double ft=Time.unscaledDeltaTime*1000d;

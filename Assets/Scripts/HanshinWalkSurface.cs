@@ -115,6 +115,23 @@ internal sealed partial class SapporoWalkSurface {
    }
    return false;
  }
+ // A stationary capsule may rest with a toe on the upper tread and its
+ // centre over the lower step. Confirm that support at the original foot
+ // elevation and radius. This is never a free lift to the next landing.
+ bool HanshinTread(V proposed,V low,out V valid){
+   valid=low;
+   float drop=proposed.y-low.y;
+   if(drop<.02f||drop>MaxStep||!Clear(proposed,Walls))return false;
+   for(int i=0;i<16;i++){
+      float a=i*(Mathf.PI/8);
+      V toe=proposed+new V(Mathf.Cos(a),0,Mathf.Sin(a))*Radius;
+      if(!HanshinFloor(toe,out var edge,true)||Mathf.Abs(edge.y-proposed.y)>.008f)continue;
+      V stance=new V(proposed.x,edge.y,proposed.z);
+      if(!Clear(stance,Walls))continue;
+      valid=stance;return true;
+   }
+   return false;
+ }
  bool HanshinLand(V previous,V candidate,out V next){
    next=candidate;
    if(!HanshinFloor(candidate,out var low,true)||Mathf.Abs(low.y-previous.y)>MaxStep)return false;

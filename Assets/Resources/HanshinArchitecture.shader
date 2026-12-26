@@ -76,6 +76,32 @@ Shader "Course/HanshinArchitecture" {
    }else if(kind==12){
     float2 bumps=frac(uv*16)-.5;
     c*=.90+.17*smoothstep(.29,.095,length(bumps))*(1-smoothstep(.018,.061,pixel));
+   }else if(kind>=21 && kind<=23){
+    float proximity=1-smoothstep(.007,.048,pixel);
+    float2 p=float2(uv.x,uv.y+uv.x*(uv.x>175?.06:-.019));
+    float2 tile=p*(kind==21?float2(1.02,1.25):float2(2.02,3.03));
+    if(kind==22)tile.x+=.5*floor(tile.y);
+    float2 edgeDist=.5-abs(frac(tile)-.5);
+    float joint=min(edgeDist.x,edgeDist.y);
+    float shadow=1-smoothstep(.004,.009+2.2*pixel,joint);
+    float lip=smoothstep(.007,.013,joint)*(1-smoothstep(.014,.033,joint));
+    float aggregate=hash(floor(p*134))-.5;
+    float paverTint=fieldNoise(p*3.7)-.5;
+    if(kind==23){
+       float slot=abs(frac(p.y*26)-.5);
+       float edge=smoothstep(.20,.28,slot)*(1-smoothstep(.28,.39,slot));
+       float slots=1-smoothstep(.14,.245,slot);
+       c*=.81+proximity*(-.54*slots+.38*edge+.14*aggregate);
+       c+=.086*pow(saturate(dot(n,normalize(v+sun))),21);
+    }else{
+       float shell=hash(floor(tile))-.5;
+       float grain=(kind==21?.36:.22)*aggregate;
+       float rain=courseWetness();
+       c*=1+.089*shell+.085*paverTint+grain*proximity;
+       c*=1+(.127*lip-.29*shadow)*(1-smoothstep(.016,.092,pixel));
+       float skim=pow(1-abs(dot(n,v)),4);
+       c+=float3(.075,.081,.091)*skim*(.51+rain)*(1-.67*shadow);
+    }
    }else if(kind==13){
     float2 plan=i.w.xz;
     float m=fieldNoise(plan*.011),l=fieldNoise(plan*.065);
@@ -122,7 +148,7 @@ Shader "Course/HanshinArchitecture" {
     c+=float3(.027,.035,.023)*through;
    }
    float2 district=fieldUV(i.w.xz);
-   if(kind<13 && _FieldActive>.5 && all(district>0) && all(district<1)){
+   if((kind<13||kind>=21) && _FieldActive>.5 && all(district>0) && all(district<1)){
     float canopy=fieldRoof(i.w);
     float shade=fieldShade(i.w+n*.055,_SapporoTime);
     float2 plan=float2(dot(i.w.xz,float2(.95246,-.30465)),dot(i.w.xz,float2(.30465,.95246)));
@@ -160,6 +186,21 @@ Shader "Course/HanshinArchitecture" {
    float haze=smoothstep(180,2400,distance(_WorldSpaceCameraPos,i.w))*.175;
    float3 surface=c*diffuse;
    float2 hall=standPlane(i.w);
+   if(_FieldActive>.5 && hall.y>179 && hall.y<231 && hall.x>0 && hall.x<332 && i.w.y<8.4){
+      float exposure=1-smoothstep(40,130,distance(i.w,_WorldSpaceCameraPos));
+      if(kind==2||kind==3){
+         float rim=pow(1-saturate(abs(dot(n,v))),3.25);
+         float3 sky=lerp(float3(.082,.073,.049),float3(.130,.162,.19),smoothstep(-.23,.38,reflect(-v,n).y));
+         surface+=sky*rim*(kind==2?.42:1.)*(.7+.3*exposure);
+         surface*=.988+.027*fieldNoise(uv*18)*exposure;
+      }else if(kind==7||kind==0){
+         float seams=groutLine(uv*float2(.82,1.48),.0045);
+         float dust=fieldNoise(uv*float2(7.1,.71))-.5;
+         float aggregate=hash(floor(uv*154))-.5;
+         float mottling=fieldNoise(uv*1.55)-.5;
+         surface*=1+exposure*(dust*.067+mottling*.071+(.16*aggregate-.099*seams)*(1-smoothstep(.007,.054,pixel)));
+      }
+   }
    if(_FieldActive>.5 && (kind<11||kind==20) && hall.x>17 && hall.x<322 &&
       hall.y>229.75 && hall.y<258.4 && i.w.y>-.1 && i.w.y<32.8){
       float dist=distance(_WorldSpaceCameraPos,i.w);

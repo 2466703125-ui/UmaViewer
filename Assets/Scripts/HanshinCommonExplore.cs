@@ -30,7 +30,10 @@ public sealed partial class CourseScene {
    ("六层团体室","6F Groups",SapporoWalkSurface.HanshinCoord(143.03f,240.74f,25.85f),17.74f),
    ("东电梯厅","East lifts",SapporoWalkSurface.HanshinCoord(71.06f,242.32f,5.55f),17.74f),
    ("西电梯厅","West lifts",SapporoWalkSurface.HanshinCoord(307.32f,242.32f,14.79f),17.74f),
-   ("西翼坐席","West seats",SapporoWalkSurface.HanshinCoord(280.5f,237.71f,9.26f),-162.26f)
+   ("西翼坐席","West seats",SapporoWalkSurface.HanshinCoord(280.5f,237.71f,9.26f),-162.26f),
+   ("看台前广场","Apron",SapporoWalkSurface.HanshinCoord(151,206,0),44f),
+   ("颁奖区","Winner",SapporoWalkSurface.HanshinCoord(258,193,0),17.74f),
+   ("中央马道","Chute",SapporoWalkSurface.HanshinCoord(168.91f,204,0),17.74f)
  }).ToArray();
  }}
  void HanshinProofPose(V p,V dir){

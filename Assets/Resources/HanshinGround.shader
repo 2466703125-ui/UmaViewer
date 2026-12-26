@@ -28,8 +28,13 @@ float4 frag(output i):SV_Target {
  float large=dot(tex2D(_Map,uv*.123+float2(.17,.43)).rgb,float3(.27,.55,.18));
  float detail=clamp((g-g2)*1.70+relief*.36,-.47,.39)*close*fine;
  float mottling=.068*sin(uv.x*.69+sin(uv.y*.14))+.045*cos(uv.y*.88+sin(uv.x*.08));
- float stripe=sin(uv.y*.72+.10*sin(uv.x*.08));
- float mow=.060*stripe*(1-_Soil)*(1-smoothstep(1.8,6.5,footprint));
+ // Adjacent mower passes comb the turf in opposite directions.
+ float2 course=float2(dot(p,float2(.95246,-.30465)),dot(p,float2(.30465,.95246)));
+ float across=course.y+.057*sin(course.x*.081+course.y*.27);
+ float stripe=sin(across*.83776);
+ float nap=lerp(stripe,clamp(stripe*8,-1,1),1-smoothstep(.10,.78,footprint));
+ float direction=dot(normalize(_WorldSpaceCameraPos-i.wp).xz,float2(.95246,-.30465));
+ float mow=(.081+.039*direction)*nap*(1-_Soil)*(1-smoothstep(.72,4.9,footprint));
  float comb=.034*sin(uv.y*35+sin(uv.x*.81))*(1-smoothstep(.018,.10,footprint))*_Soil;
  // Small fibrous lawn highlights remain visible after the individual
  // grass blade geometry retreats at distance. Pattern uses several
@@ -50,7 +55,7 @@ float4 frag(output i):SV_Target {
  float clumps=grainCell(uv*float2(1,.67),21,footprint);
  float micro=(grain2*.82+aggregates*.46+clumps*.31+ridge*rakeFade*.047)*_Soil*close;
  float moisture=courseWetness();
- float3 tint=float3(1,1,1);
+ float3 tint=lerp(float3(.955,.965,1.045),1,_Soil);
  tint+=float3(.09,.025,-.05)*(aggregates+clumps)*_Soil*close;
  float sandDark=1-moisture*.048*_Soil;
  return float4(max(.35,k+micro)*tint*sandDark,1);

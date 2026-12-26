@@ -1,6 +1,7 @@
 Shader "Course/HanshinClimate" {
 Properties {
  _RayLight("Visibility",2D)="white"{} _Indirect("Indirect",2D)="black"{}
+ _ApronLight("Apron light",2D)="black"{}
  _Sky("Daylight dome",2D)="white"{} _CloudNoise("Cloud volume",3D)="white"{}
  _WeatherSky("Use forecast",Float)=0 _PaneFinish("Pane finish",Float)=0
 }
@@ -28,6 +29,7 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float depth(float2 uv){return LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(uv,0,0)));}
  float hash(float2 p){return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453);}
  float noise(float2 p){float2 b=floor(p),f=frac(p);f=f*f*(3-2*f);return lerp(lerp(hash(b),hash(b+float2(1,0)),f.x),lerp(hash(b+float2(0,1)),hash(b+1),f.x),f.y);}
+ #include "HanshinFront.hlsl"
  float3 skyGrade(float3 c,float3 ray) {
  float cloud=_Climate.x,h=smoothstep(-.04,.65,ray.y),night=_Day.z;
  float l=dot(c,float3(.299,.587,.114));
@@ -105,6 +107,8 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float flat=smoothstep(.60,.94,normal.y),down=smoothstep(.1,.8,normal.y),ground=flat*(1-smoothstep(2,4,w.y));
  float salt=noise(w.xz*.76),grain=noise(w.xz*5.2);
  float cover=fieldRoof(w);
+ [branch] if(_FieldActive>.5 && w.y<5.6 && hall>154 && hall<242)
+    c=apronFinish(c,w,hall,flat,max(length(dx),length(dy)),salt,grain);
  // Limit the artificial light to public interiors. Compute colour from the
  // local luminaires before global grading clamps it into a moonlit range.
  float3 fixtureColor=c;
@@ -138,6 +142,11 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  c+=bounce*.13*(1-_Climate.x*.65)*dst*max(0,1-_Day.z*.66);
  [branch] if(_FieldActive>.5 && _Day.w>.001 && hall>205 && range<170){
     float u=dot(w.xz,float2(.95246,-.30465));
+    if(hall<238 && w.y<4.4 && u>10 && u<326){
+        float strength=_Day.w*(1-smoothstep(110,169,range));
+        c+=strength*apronPool(float2(u,hall),w.y,flat);
+        c=lerp(c,fixtureColor*float3(1,.94,.76),strength*lightingMask*.82);
+    }
     float tunnel=smoothstep(533,538,w.x)*(1-smoothstep(647,652,w.x))*step(abs(w.z-378),5.23)*step(w.y,-1.61);
     float link=step(abs(w.z-378),5.23)*step(274,w.x)*step(w.x,509)*step(5.4,w.y);
     float gate=step(abs(u-161),6.14)*step(339,hall)*step(hall,434)*step(5.4,w.y);

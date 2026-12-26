@@ -143,7 +143,9 @@ internal sealed partial class SapporoWalkSurface : IDisposable
     public bool Snap(V proposed,out V feet)
     {
         if(!disposed && OnTop(proposed,out feet,out _)) return Clear(feet,Walls);
-        return Floor(proposed,out feet) && Clear(feet,Walls);
+        if(!Floor(proposed,out feet))return false;
+        if(Clear(feet,Walls))return true;
+        return hanshinCollision && HanshinTread(proposed,feet,out feet);
     }
 
     V lastSlideEnd,lastSlideVelocity;
@@ -165,6 +167,12 @@ internal sealed partial class SapporoWalkSurface : IDisposable
             V normal=hit.normal;
             normal.y=0;
             if(normal.sqrMagnitude<.0001f) break;
+            // Ignore a residual tangent within two degrees of a head-on
+            // push into a stand wall. Never damp an intentional strafe,
+            // a jump, or contact with a track rail.
+            if(hanshinCollision&&!runningJump&&hit.collider.gameObject.layer==WallLayer&&
+               -V.Dot(direction,normal.normalized)>.99939f&&
+               (along.sqrMagnitude<.0001f||-V.Dot(along.normalized,normal.normalized)>.99939f))break;
             remaining=V.ProjectOnPlane(direction*(length-travel),normal);
             // Last step's measured speed has already lost its wall-normal
             // component. Project the desired speed once and cap travel by

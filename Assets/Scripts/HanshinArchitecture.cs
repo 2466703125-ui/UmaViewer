@@ -224,6 +224,18 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
             if(!seats)continue;
             V wide=V.ProjectOnPlane(b-a,Y).normalized,back=V.ProjectOnPlane(d-a,Y).normalized;
             int cols=Mathf.Max(2,Mathf.FloorToInt((patch.Width-.23f)/.57f));
+            // Continuous rail directly under the front mouldings. This lets
+            // glancing motion follow the alignment, instead of snagging the
+            // individual shell corners through the gap between two chairs.
+            float panDepth=Mathf.Min(.46f,patch.Run/rows*.62f);
+            if(panDepth>=.30f){
+                V P(float side)=>V.Lerp(V.Lerp(a,b,side),V.Lerp(d,c,side),.59f)
+                    -back*(panDepth*.5f-.053f)+Y*.406f;
+                V left=P(.012f),right=P(.988f);
+                s.view.Beam(left,right,.092f,.078f,Color(0x526467,3));
+                s.wall.Beam(left,right,.092f,.078f,Color(0));
+                s.view.Beam(a+Y*.004f+back*.035f,b+Y*.004f+back*.035f,.042f,.008f,Color(0x646f72));
+            }
             for(int k=0;k<cols;k++){
                 float x=(k+.5f)/cols;V p=V.Lerp(V.Lerp(a,b,x),V.Lerp(d,c,x),.59f);
                 float maxDepth=Mathf.Min(.46f,patch.Run/rows*.62f);
@@ -242,7 +254,7 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
         // Neutral gray/charcoal moulded seats are visible in the current
         // real stand. Vary whole seating sections plus subtle weathering,
         // instead of randomly colouring each individual chair.
-        int[] colors={0x71828a,0x879391,0x929d9c,0x798e84,0x8e8c87};
+        int[] colors={0x90999a,0xb4b0a0,0xb6b9ae,0x98a69e,0xbab3a1};
         int block=Mathf.Abs(Mathf.FloorToInt(V.Dot(p,U)/18))%colors.Length;
         Color32 c=Color(colors[block],2);float k=.94f+.10f*((uint)i*2654435761u>>28)/15f;
         c.r=(byte)(c.r*k);c.g=(byte)(c.g*k);c.b=(byte)(c.b*k);var metal=Color(Dark,3);
@@ -270,6 +282,8 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
             s.view.Beam(foot+Y*.012f,top,.038f,.044f,metal);
             s.wall.Beam(foot+Y*.018f,top,.035f,.039f,Color(0));
         }
+        // Recessed dark backing for the seat reference tab.
+        s.view.Box(rear+Y*.113f+back*.048f,wide,back,.093f,.026f,.049f,Color(0x334c59));
         s.view.Beam(pan-wide*.20f-Y*.06f,pan+wide*.20f-Y*.06f,.054f,.054f,metal);
     }
     void Rail(Sector s,V a,V b,float r,bool physical,float span=1.6f){
@@ -294,7 +308,12 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
                 for(int k=0;k<3;k++){int j=(k+1)%3;float x=f.uv[k].x,y=f.uv[j].x;if((u-x)*(u-y)>0||Mathf.Abs(x-y)<.00001f)continue;
                     var p=V.Lerp(f.p[k],f.p[j],(u-x)/(y-x));if(!hits.Any(t=>(t-p).sqrMagnitude<.0000001f))hits.Add(p);}
                 if(hits.Count!=2||V.Distance(hits[0],hits[1])<.10f)continue;
-                s.view.Beam(hits[0]+outward*.044f,hits[1]+outward*.044f,.046f,.083f,Color(0x778c96,3));Mullions++;
+                bool main=col%3==2;
+                float proud=main?.087f:.036f;
+                V a0=hits[0]+outward*proud,a1=hits[1]+outward*proud;
+                s.view.Beam(a0,a1,main?.092f:.045f,main?.169f:.069f,Color(main?0x394851:0x64777f,3));
+                if(main)s.view.Beam(a0+outward*.084f,a1+outward*.084f,.058f,.022f,Color(0xb5b7ae,3));
+                Mullions++;
             }
             // Native horizontal window head/sill, never a diagonal triangle seam.
             for(int k=0;k<3;k++){
@@ -303,6 +322,11 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
                 string key=PointKey((a+b)*.5f)+"/"+Mathf.RoundToInt(length*100);
                 if(!seen.Add(key))continue;
                 s.view.Beam(a+outward*.052f,b+outward*.052f,.065f,.09f,Color(Trim,3));
+                if(a.y>f.Centre.y+.51f){
+                    V transom=outward*.061f-Y*.527f;
+                    s.view.Beam(a+transom,b+transom,.109f,.057f,Color(0x415058,3));
+                    s.view.Beam(a+transom+Y*.03f,b+transom+Y*.03f,.112f,.019f,Color(0x929997,3));
+                }
             }
         }
         // The shell's four actual ledge edges. A shallow drip fascia and
@@ -314,11 +338,12 @@ internal sealed partial class HanshinArchitecture:MonoBehaviour {
             if(!heights.Any(h=>Mathf.Abs(a.y-h)<.09f)||Mathf.Abs(a.y-b.y)>.05f||a.y-c.y<.25f||m<214||m>259||length<2||length>30||Mathf.Abs(V.Dot((b-a).normalized,U))<.92f)continue;
             string key=PointKey(mid)+"/"+Mathf.RoundToInt(length*100);if(!seen.Add(key))continue;
             s.view.Beam(a-N*.048f-Y*.18f,b-N*.048f-Y*.18f,.14f,.16f,Color(0xb6bdba,3));
+            s.view.Beam(a-N*.055f-Y*.301f,b-N*.055f-Y*.301f,.116f,.091f,Color(0x29373c,3));
             int count=Mathf.Max(1,Mathf.CeilToInt(length/3.5f));
             for(int k=0;k<count;k++){
                 V p=V.Lerp(a,b,(k+.5f)/count);
                 s.view.Beam(p-N*.015f-Y*.21f,p+N*.78f-Y*.42f,.075f,.14f,Color(0x737f80,3));
-                s.view.Beam(p+N*.20f-Y*.23f,p+N*.58f-Y*.24f,.11f,.065f,Color(0xe5e4d9,0));
+                s.view.Beam(p+N*.20f-Y*.23f,p+N*.58f-Y*.24f,.11f,.065f,Color(0xffebbb,9));
             }
         }
     }

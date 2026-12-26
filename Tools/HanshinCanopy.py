@@ -67,6 +67,61 @@ layers=np.full((4,1024,2048),-7,dtype='f')
 def add(v,t):
     for b,(dx,dz) in zip(layers,[(0.,0.),(-.28/.94,-.18/.94),(.92/.23,.32/.23),(-.96/.19,-.24/.19)]):
         raster(v,t,b,dx,dz)
+# Capture the apron alone at 8.6 cm, separated vertically from the grandstand.
+# A depth-only post effect cannot see the narrow shadows beneath rails,
+# window reveals or the walls either side of the lowered approaches.
+front_floor=np.full((1024,4096),-8,dtype='f')
+front_block=front_floor.copy()
+front_cover=front_floor.copy()
+def apron(v,t,terrain=False):
+    a,h,b=v.T
+    u=a*.95246-b*.30465;n=a*.30465+b*.95246
+    pos=np.column_stack(((u+4)*768/352-60,h,(n-154)*512/88-40)).astype('f')
+    j=(n[t].max(1)>154)&(n[t].min(1)<242)&(h[t].max(1)<5.45)&(h[t].min(1)>-6.)
+    if terrain:
+        raster(pos,t[j],front_floor,0.,0.)
+        return
+    shape=v[t[j]]
+    cross=np.cross(shape[:,1]-shape[:,0],shape[:,2]-shape[:,0])
+    flat=(cross[:,1]>.75*np.linalg.norm(cross,axis=1))&(shape[:,:,1].max(1)<3.2)
+    # Keep upper galleries off the sunken driveways.
+    if len(shape):
+        if not terrain:
+            meanU=u[t[j]].mean(1)
+            flat&=~((meanU>145)&(meanU<194))
+        raster(pos,t[j][flat],front_floor,0.,0.)
+    raster(pos,t[j],front_block,0.,0.)
+    raster(pos,t[j],front_cover,-.225,-.285)
+@njit
+def apronsky(floor,blocks,sun):
+    sy,sx=floor.shape
+    out=np.zeros((sy,sx,4),dtype=np.uint8)
+    for j in range(sy):
+        for i in range(sx):
+            h=floor[j,i]
+            if h< -4:continue
+            occ=0.
+            for k in range(12):
+                az=k*np.pi/6
+                a,b=np.cos(az),np.sin(az)
+                shade=0.
+                for r in (1,2,3,5,8,12,18,27,44,70,113):
+                    ii,jj=i+round(r*a),j+round(r*b)
+                    if ii<0 or ii>=sx or jj<0 or jj>=sy:break
+                    dz=max(floor[jj,ii],blocks[jj,ii])-h-.036
+                    if dz>0:
+                        sin2=dz*dz/(dz*dz+(.086*r)**2)
+                        shade=max(shade,sin2/(1+.062*r))
+                occ+=shade
+            ii=i+round(.225*h/.08594);jj=j+round(.285*h/.08594)
+            occluded=0.
+            if ii>=0 and jj>=0 and ii<sx and jj<sy:
+                occluded=1. if sun[jj,ii]>h+.098 else 0.
+            out[j,i,0]=round(min(1.,max(0.,occ/12.))*255)
+            out[j,i,1]=round(255*occluded)
+            out[j,i,2]=round(min(1.,max(0.,(h+4)*.1))*255)
+            out[j,i,3]=255
+    return out
 with gzip.open(assets/'HanshinNigawa.bytes','rb') as f:
     def ints(n):return struct.unpack('<'+'i'*n,f.read(n*4))
     assert f.read(4)==b'HNG2'
@@ -79,6 +134,7 @@ with gzip.open(assets/'HanshinNigawa.bytes','rb') as f:
         for k in [1,2]:
             m,mi=ints(2);f.read(m*12+mi*4)
         if int(name[:2])<6 and not limit:add(v,t)
+        if name.startswith('04 Forecourt') and not limit:apron(v,t)
         if name.startswith(('04 Public stand','03 Atrium','04 Concourse')):
             ids=t[:,0]
             floor_contacts(v,t,np.frombuffer(block,'u1')[27::28][ids],packed[ids,4])
@@ -116,7 +172,9 @@ def close_stand(pts):
     add(np.array([point(s,l,33.34) for s,l in [(11.25,253.9),(327.45,253.9),(327.45,258.9),(11.25,258.9)]],dtype='f'),np.array([[0,1,2],[0,2,3]],dtype='i'))
 for name in ['base04','base02','base03']:
     p=np.loadtxt(folder/(name+'-triangles.csv'),delimiter=',',skiprows=1)[:,1:].reshape(-1,5)[:,:3].astype('f')
-    if name=='base04':close_stand(p)
+    if name=='base04':
+        close_stand(p)
+        apron(p,np.arange(len(p),dtype='i').reshape(-1,3))
     add(p,np.arange(len(p),dtype='i').reshape(-1,3))
 with gzip.GzipFile(str(assets/'HanshinCanopy.bytes'),'wb',mtime=0) as f:
     out=np.rint(np.clip((layers+7)*5,0,255)).astype('u1')
@@ -164,3 +222,13 @@ with gzip.GzipFile(str(assets/'HanshinInteriorLight.bytes'),'wb',mtime=0,compres
         assert np.isfinite(pixel).all() and light.any()
         f.write(np.rint(255*np.clip(pixel,0,1)).astype('u1').tobytes())
         print('Floor',index,'lamp area',round(np.count_nonzero(light)*.04,2),'direct p95',round(np.percentile(direct,95),3))
+for terrain in ['base_lm00','turf_lm00']:
+    v=np.loadtxt(folder/(terrain+'-triangles.csv'),delimiter=',',skiprows=1)[:,1:].reshape(-1,5)[:,:3].astype('f')
+    apron(v,np.arange(len(v),dtype='i').reshape(-1,3),True)
+front=apronsky(front_floor,front_block,front_cover)
+for i,sigma in enumerate([1.0,1.38]):
+    front[:,:,i]=gaussian_filter(front[:,:,i],sigma)
+assert front[:,:,3].mean()>100
+with gzip.GzipFile(str(assets/'HanshinApronLight.bytes'),'wb',mtime=0) as f:
+    f.write(front.tobytes())
+print('Apron sky coverage',float((front[:,:,3]>0).mean()))

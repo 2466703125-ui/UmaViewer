@@ -12,6 +12,7 @@ using V=UnityEngine.Vector3;
 internal sealed partial class HanshinArchitecture {
     internal bool Nigawa { get; private set; }
     internal int FieldSections,FieldTreads,FieldWalls;
+    internal Texture2D ApronLight { get; private set; }
     internal Texture2D Roof { get; private set; }
     readonly List<(MeshRenderer renderer,float range2)> fieldDetail=new List<(MeshRenderer,float)>();
     static readonly VertexAttributeDescriptor[] Layout={
@@ -65,6 +66,15 @@ internal sealed partial class HanshinArchitecture {
             for(int i=0;i<shelter.Length;i++)shelter[i]=depth[4*i];
             Roof.LoadRawTextureData(depth);Roof.Apply(false,true);
             mat.SetTexture("_FieldDepth",Roof);mat.SetFloat("_FieldActive",1);
+        }
+        var apron=Resources.Load<TextAsset>("HanshinApronLight");
+        if(apron){
+            using(var r=Open(apron)){
+                ApronLight=Own(new Texture2D(4096,1024,TextureFormat.RGBA32,false,true){
+                    name="Hanshin apron visibility and elevation",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear});
+                ApronLight.LoadRawTextureData(Bytes(r,4096*1024*4));ApronLight.Apply(false,true);
+            }
+            Resources.UnloadAsset(apron);
         }
         var contact=Resources.Load<TextAsset>("HanshinStandOcclusion");
         if(contact){

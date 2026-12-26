@@ -56,6 +56,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  foreach(var mat in new[]{air,drops}){
      mat.SetVector("_StandCenter",detail.StandFocus);
      if(detail.Architecture&&detail.Architecture.Roof){
+         if(mat==air&&detail.Architecture.ApronLight)mat.SetTexture("_ApronLight",detail.Architecture.ApronLight);
          mat.SetTexture("_FieldDepth",detail.Architecture.Roof);mat.SetFloat("_FieldActive",1);
      }
  }

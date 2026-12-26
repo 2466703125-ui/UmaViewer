@@ -33,30 +33,43 @@ SubShader{Tags{"Queue"="Geometry+7" "RenderType"="Opaque"} Pass{
   float3 axis=normalize(cross(float3(0,1,0),n));
   float2 p=float2(dot(i.w,axis),i.w.y);
   float3 wet=glassDrops(p)*courseWetness();
-  float3 rn=normalize(n+axis*wet.x*.19+float3(0,wet.y*.29,0));
+  // Work in the native 10-lite UV bay. A tiny, coherent normal error per
+  // pane breaks a single reflected horizon without crawling over the glass.
+  float paneIndex=(i.uv.x-.5009)/.01612;
+  float x=dot(i.w.xz,float2(.95246,-.30465));
+  float level=round(i.room.x);
+  float3 paneId=dropSeed(float2(floor(paneIndex),level));
+  float3 group=dropSeed(float2(floor(x/4.65),level));
+  float above=clamp(i.w.y-i.room.x,0,i.room.y);
+  float y=above/max(.3,i.room.y);
+  float warp=(frac(paneIndex)-.5)*.016;
+  float3 rn=normalize(n+axis*(wet.x*.19+.026*(paneId.g-.5)+warp)
+    +float3(0,wet.y*.29+.024*(paneId.x-.5)+.015*(y-.5),0));
   float3 ray=reflect(-v,rn);
   float3 sky=dome(ray,i.w);
-  // Reflect a ground horizon if the geometric reflected ray points down.
-  float3 grass=lerp(float3(.19,.27,.25),float3(.41,.47,.50),_SapporoWeather.x);
-  sky=lerp(grass,sky,smoothstep(-.18,.10,ray.y));
-  float fres=.31+.57*pow(1-incidence,2.1);
+  float3 ground=lerp(float3(.115,.18,.153),float3(.265,.30,.302),_SapporoWeather.x);
+  float horizon=.036+.009*sin(ray.x*58+ray.z*18)+.021*sin(ray.z*17);
+  sky=lerp(ground,sky,smoothstep(horizon-.075,horizon+.018,ray.y));
+  float fres=.27+.59*pow(1-incidence,2.45);
   float2 slope=-float2(dot(v,axis),v.y)/max(.18,incidence);
-  float above=clamp(i.w.y-i.room.x,0,i.room.y);
-  float3 room=roomBehindGlass(p,slope,above,max(.3,i.room.y),float2(0,3.1),float3(.24,.31,.33));
-  float3 warm=dropSeed(float2(floor(p.x/3.1),round(i.room.x)));
-  float lamp=smoothstep(.22,.60,warm.x)*(_SapporoTime.z+.28*_SapporoTime.y);
-  room=lerp(room,room*float3(1.38,1.15,.77)+float3(.42,.28,.09),lamp*.82);
-  // Retain original mullions and seat silhouettes underneath. No transparent
-  // fake facade spanning neighbouring original masonry or roof geometry.
-  float pane=smoothstep(.018,.09,source.b-source.r+.015);
-  float variation=.91+.14*warm.y;
-  float3 transmitted=source*.80+room*.42;
-  float3 color=lerp(transmitted,sky*float3(.72,.84,.89)*variation,fres*.70);
+  float3 room=roomBehindGlass(p,slope,above,max(.3,i.room.y),float2(0,3.1),float3(.21,.24,.23));
+  float3 warm=dropSeed(float2(floor(x/3.1),level));
+  float lamp=smoothstep(.26,.58,warm.x)*(_SapporoTime.z+.28*_SapporoTime.y);
+  float2 interior=float2(x+1.16*slope.x,above+1.16*slope.y);
+  float blinds=smoothstep(.56,.86,group.g)*smoothstep(.82-.49*group.b,.84-.49*group.b,y);
+  float slat=sin(interior.y*78.)*(1-smoothstep(.019,.061,fwidth(interior.y)));
+  room=lerp(room,float3(.51,.479,.408)*(.88+.12*slat),blinds*.73);
+  float lampLine=(1-smoothstep(.017,.062+fwidth(interior.y),abs(interior.y-i.room.y+.395)))*
+    smoothstep(.05,.18,abs(frac(interior.x/3.1)-.5));
+  float3 transmitted=source*float3(.29,.242,.212)+room*(.53+.21*warm.g);
+  transmitted+=float3(.98,.845,.604)*(.43*lampLine+.19*lamp);
+  float head=1-.33*smoothstep(.68,1,y);
+  float3 color=lerp(transmitted,sky*float3(.775,.875,.895),fres);
+  color*=head*(.90+.135*paneId.b+.081*group.x);
+  float edge=abs(frac(paneIndex+.5)-.5);
+  color*=1-.24*(1-smoothstep(.018,.044+fwidth(paneIndex)*.24,edge))*(1-smoothstep(.27,.7,fwidth(paneIndex)));
   color+=wet.z*float3(.075,.093,.108);
-  float indoorLight=lamp*(.31-.19*fres);
-  color+=float3(.68,.46,.18)*indoorLight;
-  float alpha=pane*(.79+.16*fres);
-  return float4(saturate(color),alpha);
+  return float4(saturate(color),.955);
  }
  ENDCG
 }}}
