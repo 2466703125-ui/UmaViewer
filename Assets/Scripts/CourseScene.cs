@@ -181,7 +181,13 @@ public sealed partial class CourseScene : MonoBehaviour
         }
         else if (panelTest) StartCoroutine(CheckPanel());
         else if (testing) StartCoroutine(CheckViews());
-        else if (index>=0 && index+1<args.Length) Select(args[index+1]);
+        else if (index>=0 && index+1<args.Length) {
+            if(args.Contains("-tokyo-survey") || args.Contains("-tokyo-check")) Debug.unityLogger.logEnabled=true;
+            if(args[index+1]=="10006"){natural=true;summerTour=studyMode=summerRequested=emptyStands=true;}
+            Select(args[index+1]);
+            if(args.Contains("-tokyo-survey")) StartCoroutine(TokyoSurvey());
+            else if(args.Contains("-tokyo-check")) StartCoroutine(TokyoChecks());
+        }
         else if (args.Contains("-sapporo-infield")) { SwitchTo("10001",0); DetailView(11); }
         else if (args.Contains("-sapporo-landscape")) { SwitchTo("10001",0); DetailView(7); }
         else if (args.Contains("-sapporo-preview")) { SwitchTo("10001",0); DetailView(0); }
@@ -205,7 +211,7 @@ public sealed partial class CourseScene : MonoBehaviour
     {
         if (!Courses.ContainsKey(id)) return;
         if (HanshinNativeWeather(id,nextWeather)) return;
-        bool hanshinPrepared=HanshinNativePrepare(id,ref nextWeather,out int hanshinRequested);
+        bool hanshinPrepared=HanshinNativePrepare(id,ref nextWeather,out int hanshinRequested) && !(id=="10006" && Environment.GetCommandLineArgs().Contains("-tokyo-survey"));
         // The natural renderer owns precipitation, surface response and sky.
         // Keep the daylight geometry resident when changing only its weather.
         bool forecast=id=="10001" && natural && detailed && studyMode && summerRequested;
@@ -229,6 +235,7 @@ public sealed partial class CourseScene : MonoBehaviour
         Close();
         UmaViewerBuilder.Instance.UnloadProp();
         if (id != selected) { gateIndex = 0; routeIndex = -1; }
+        if (id!=selected) walkSpot=0;
         selected = id;
         weather = nextWeather;
         Open();
@@ -245,6 +252,7 @@ public sealed partial class CourseScene : MonoBehaviour
     {
         var entries = UmaViewerMain.Instance.AbList;
         if (!entries.TryGetValue(path, out var entry)) throw new FileNotFoundException(path);
+        if (selected=="10006" && !File.Exists(entry.ReadPath)) entry=ResourceProfiles.TokyoGeometry(entry);
         foreach (var asset in UmaAssetManager.SearchAB(UmaViewerMain.Instance, entry))
             if (!File.Exists(asset.ReadPath)) throw new FileNotFoundException(asset.Name);
         var bundle = UmaAssetManager.LoadAssetBundle(entry);
@@ -433,7 +441,7 @@ public sealed partial class CourseScene : MonoBehaviour
         }
         if (sky.activeSelf != trackside) sky.SetActive(trackside);
         bool surveyed=HanshinNativeActive&&hanshin.Architecture&&hanshin.Architecture.Nigawa;
-        if(selected=="10009" && !details)cam.farClipPlane=surveyed?12500:5000;
+        if(DetailedVenue(selected) && !details)cam.farClipPlane=surveyed?12500:5000;
         bool flatsVisible=trackside && !surveyed && !(details && details.ClimateActive);
         if (flatsShown!=flatsVisible)
         {

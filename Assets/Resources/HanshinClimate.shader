@@ -95,7 +95,7 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  const float clearDepth=1;
  #endif
  if(raw==clearDepth)return float4(skyColor(c,dir),1);
- float z=LinearEyeDepth(raw),range=z*length(i.dir);if(range>lerp(2400,11750,_FieldActive))return float4(skyColor(c,dir),1);
+ float z=LinearEyeDepth(raw),range=z*length(i.dir);if(range>lerp(2400,11750,saturate(_FieldActive)))return float4(skyColor(c,dir),1);
  float3 w=_WorldSpaceCameraPos+i.dir*z;
  float3 dx=ddx(w),dy=ddy(w),normal=normalize(cross(dx,dy)+float3(0,.000001,0));normal*=dot(normal,dir)>0?-1:1;
  // Small-radius contact shading in the spectator area only. Reconstruct
@@ -103,7 +103,8 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  // Use paired offsets to avoid bright outlines on sloped floors and eaves.
  float3 rayDx=ddx(i.dir),rayDy=ddy(i.dir);
  float2 uvDx=ddx(uv),uvDy=ddy(uv);
- float hall=dot(w.xz,float2(.30465,.95246));
+ bool tokyo=_FieldActive>1.5;
+ float hall=dot(w.xz,tokyo?float2(-.034899,.999391):float2(.30465,.95246));
  [branch] if(_FieldActive>.5 && _Reflections>=6 && (hall>205 || (hall<139 && hall> -186 && w.x> -380 && w.x<373 && w.y<15)) && range<48){
     float footprint=clamp(.26/max(.00001,length(rayDy)*z),2.5,23.0);
     float occ=0;
@@ -122,10 +123,14 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float flat=smoothstep(.60,.94,normal.y),down=smoothstep(.1,.8,normal.y),ground=flat*(1-smoothstep(2,4,w.y));
  float salt=noise(w.xz*.76),grain=noise(w.xz*5.2);
  float cover=fieldRoof(w);
- [branch] if(_FieldActive>.5 && w.y<5.6 && hall>154 && hall<242)
+ [branch] if(!tokyo && _FieldActive>.5 && w.y<5.6 && hall>154 && hall<242)
     c=apronFinish(c,w,hall,flat,max(length(dx),length(dy)),salt,grain);
  // The original circuit extends far beyond the Nigawa shadow map.
- [branch] if(_FieldActive>.5 && flat>.22 && w.y<1.36 && hall<229){
+ [branch] if(tokyo && flat>.22 && w.y<7){
+    float baked=fieldShade(w+normal*.13,_Day);
+    c*=1.-baked*flat*(.24+.06*grain)*(1.-.80*_Climate.x)*(1.-_Day.z);
+ }
+ [branch] if(!tokyo && _FieldActive>.5 && flat>.22 && w.y<1.36 && hall<229){
     float2 treeUV=(w.xz+float2(512,256))/float2(1024,512);
     float4 trees=tex2Dlod(_GroveLight,float4(treeUV,0,0));
     trees*=1.-smoothstep(.493,.5,max(abs(treeUV.x-.5),abs(treeUV.y-.5)));
@@ -189,7 +194,7 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float rain=_Climate.y*(1-cover),snow=_Climate.z*(1-cover);
  float green=smoothstep(.01,.13,c.g-c.r)*smoothstep(.035,.18,c.g-c.b);
  float earth=1-green;
- float basin=max(ground,flat*_FieldActive*step(205,hall)*step(w.y,8.4))*earth*smoothstep(.44,.72,salt);
+ float basin=max(ground,flat*saturate(_FieldActive)*step(205,hall)*step(w.y,8.4))*earth*smoothstep(.44,.72,salt);
  c*=1-rain*(.07+.25*flat+.10*basin);
  float grazing=pow(saturate(1-abs(dir.y)),3);
  [branch] if(rain*basin*grazing>.004){
@@ -212,7 +217,18 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  c*=dst*lerp(1,.88+direct,.47)*transport*ambient;
  if(_WeatherSky>.5 && ground>.25 && range<1600) c*=1-.13*cloudShadow(w,range)*ground;
  c+=bounce*.13*(1-_Climate.x*.65)*dst*max(0,1-_Day.z*.66);
- [branch] if(_FieldActive>.5 && _Day.w>.001 && hall>205 && range<170){
+ [branch] if(tokyo && _Day.w>.001){
+    float inside=cover*step(224,hall)*step(hall,321);
+    float passage=step(w.y,-4.6)*step(abs(w.x+5.6),8.)*cover;
+    float local=max(inside,passage)*_Day.w;
+    c=lerp(c,fixtureColor*float3(.91,.878,.816),.79*local);
+    c+=lightingMask*float3(.42,.393,.311)*local;
+    float2 a=w.xz-float2(-90.41872,86.61323),b=w.xz-float2(129.90335,98.096);
+    bool west=abs(dot(a,float2(-.104528,.994522))-.115)<.05 && abs(dot(a,float2(.994522,.104528)))<33.205 && abs(w.y-7.6)<5.61;
+    bool east=abs(dot(b,float2(-.034899,.999391))-.115)<.05 && abs(dot(b,float2(.999391,.034899)))<13.205 && abs(w.y-8.)<5.61;
+    if(west||east)c=lerp(c,fixtureColor,.89*_Day.w);
+ }
+ [branch] if(!tokyo && _FieldActive>.5 && _Day.w>.001 && hall>205 && range<170){
     float u=dot(w.xz,float2(.95246,-.30465));
     if(hall<238 && w.y<4.4 && u>10 && u<326){
         float strength=_Day.w*(1-smoothstep(110,169,range));
@@ -246,7 +262,7 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  }
  // Night radiance belongs to the emissive LED face only. Reuse the
  // opaque source and test the actual display plane before atmospheric fog.
- if(_FieldActive>.5 && _Day.w>0 && w.y>2.35 && w.y<13.56){
+ if(!tokyo && _FieldActive>.5 && _Day.w>0 && w.y>2.35 && w.y<13.56){
     float2 delta=w.xz-float2(139.2428,45.59295);
     float plane=dot(delta,float2(.384252,.92323));
     float s=dot(delta,float2(.92323,-.384252));
@@ -254,8 +270,8 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
         c=lerp(c,fixtureColor*float3(.98,.99,1.0),.90*_Day.w);
  }
  float3 standDelta=w-_StandCenter.xyz;
- float lateral=abs(dot(standDelta.xz,float2(.95246,-.30465)));
- float facade=abs(dot(standDelta.xz,float2(.30465,.95246)));
+ float lateral=abs(dot(standDelta.xz,tokyo?float2(.999391,.034899):float2(.95246,-.30465)));
+ float facade=abs(dot(standDelta.xz,tokyo?float2(-.034899,.999391):float2(.30465,.95246)));
  float window=smoothstep(.17,.04,abs(frac(w.y/5.55)-.59))*(1-smoothstep(15,28,facade))*(1-smoothstep(160,190,lateral))*(1-flat)*smoothstep(3,10,w.y);
  float nearStand=(1-smoothstep(3,49,facade))*(1-smoothstep(180,220,lateral))*ground;
  c+=(float3(.42,.30,.09)*window*lerp(.72,.19,_PaneFinish)+float3(.12,.082,.03)*nearStand)*(_Day.z+.45*_Day.y);

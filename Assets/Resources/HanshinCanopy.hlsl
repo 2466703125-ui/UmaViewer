@@ -4,10 +4,10 @@
 // Encoded at 20 cm intervals. Outside the surveyed rectangle depth is invalid.
 sampler2D _FieldDepth;
 float _FieldActive;
-float2 fieldUV(float2 xz){return (xz+float2(60,40))/float2(768,512);}
+float2 fieldUV(float2 xz){if(_FieldActive>1.5)return (xz+float2(576,288))/float2(1152,768); return (xz+float2(60,40))/float2(768,512);}
 float4 fieldSample(float2 st){
  if(any(st<=0)||any(st>=1)||_FieldActive<.5)return -8;
- return tex2Dlod(_FieldDepth,float4(st,0,0))*51-7;
+ return tex2Dlod(_FieldDepth,float4(st,0,0))*(_FieldActive>1.5?76.5:51)-7;
 }
 float fieldRoof(float3 w){
  return smoothstep(.20,.58,fieldSample(fieldUV(w.xz)).r-w.y);

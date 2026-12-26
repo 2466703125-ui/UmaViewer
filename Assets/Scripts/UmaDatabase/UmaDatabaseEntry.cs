@@ -63,10 +63,12 @@ public class UmaDatabaseEntry
     }
 
     // Downloads and temporary files always use Path, never the additional source.
+    [NonSerialized] internal string LocalCourseFile;
     public string ReadPath
     {
         get
         {
+            if (LocalCourseFile != null) return LocalCourseFile;
             string local = Path;
             string root = Config.Instance.LocalAssetRoot;
             if (string.IsNullOrWhiteSpace(root) || File.Exists(local) ||

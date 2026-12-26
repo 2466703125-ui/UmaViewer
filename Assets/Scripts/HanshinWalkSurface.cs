@@ -9,7 +9,7 @@ using V=UnityEngine.Vector3;
 internal sealed partial class SapporoWalkSurface {
  public SapporoWalkSurface(HanshinDetail detail,GameObject finish,GameObject stalls,float bodyScale=1){
  hanshinCollision=true;SetHanshinBodyScale(bodyScale);
- scene=SceneManager.CreateScene("Hanshin walk "+(++serial),new CreateSceneParameters(LocalPhysicsMode.Physics3D));
+ scene=SceneManager.CreateScene((detail.Tokyo?"Tokyo walk ":"Hanshin walk ")+(++serial),new CreateSceneParameters(LocalPhysicsMode.Physics3D));
  try{
  world=scene.GetPhysicsScene();int ground=0,buildings=0,rails=0;
  var sources=detail.transform.parent.GetComponentsInChildren<MeshFilter>();
@@ -25,12 +25,14 @@ internal sealed partial class SapporoWalkSurface {
    bool building=n=="base01"||n=="base02"||n=="base03"||n=="base04";
    if(rail){Node(n,f.transform,RailLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;rails++;}
    else if(building){
-      if(f.sharedMesh.isReadable)HanshinSplitBuilding(f,n=="base04");
+      if(detail.Tokyo)TokyoBuilding(f);
+      else if(f.sharedMesh.isReadable)HanshinSplitBuilding(f,n=="base04");
       else Node(n,f.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;
       buildings++;
    }
  }
  if(ground!=6||buildings!=4||rails<8)throw new InvalidOperationException($"incomplete Hanshin collision geometry {ground}/{buildings}/{rails}");
+ if(detail.Tokyo)TokyoPlantings(detail);
  if(detail.Nature&&detail.Nature.Wood)
     Node(detail.Nature.Wood.name,detail.Nature.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=detail.Nature.Wood;
  if(detail.Architecture)foreach(var item in detail.Architecture.WalkMeshes)
@@ -252,8 +254,9 @@ internal sealed partial class SapporoWalkSurface {
     if(!world.CapsuleCast(start+Lower,start+Upper,Radius,dir,out var hit,
         jump.Speed*.49f,Walls,QueryTriggerInteraction.Ignore))return;
     string id=hit.collider.name;
-    if(!id.StartsWith("Hanshin District 06 Infield | ",StringComparison.Ordinal)||
-       !(id.EndsWith("brush solids",StringComparison.Ordinal)||id.EndsWith("bamboo solids",StringComparison.Ordinal)))return;
+    bool tokyoJump=id.StartsWith("Tokyo | ",StringComparison.Ordinal)&&id.IndexOf("hurdle",StringComparison.OrdinalIgnoreCase)>=0;
+    if(!tokyoJump&&(!id.StartsWith("Hanshin District 06 Infield | ",StringComparison.Ordinal)||
+       !(id.EndsWith("brush solids",StringComparison.Ordinal)||id.EndsWith("bamboo solids",StringComparison.Ordinal))))return;
     var arc=jump;
     arc.SetSteeplePeak(1.92f);
     float seconds=-arc.After;

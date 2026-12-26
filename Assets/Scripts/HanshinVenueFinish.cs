@@ -29,7 +29,7 @@ internal sealed class HanshinVenueFinish:IDisposable {
     public bool SkyReady=>panorama&&panorama.IsCreated()&&noise;
     T Own<T>(T value) where T:UnityEngine.Object{owned.Add(value);return value;}
 
-    public HanshinVenueFinish(Transform course,Transform parent,GameObject sky,Material composite) {
+    public HanshinVenueFinish(Transform course,Transform parent,GameObject sky,Material composite, bool tokyo=false) {
         air=composite;
         if(sky)foreach(var r in sky.GetComponentsInChildren<Renderer>(true))dome.Add((r,r.forceRenderingOff));
         foreach(var r in course.GetComponentsInChildren<Renderer>(true))
@@ -46,7 +46,7 @@ internal sealed class HanshinVenueFinish:IDisposable {
                 if(panorama.Create()){
                     var old=RenderTexture.active;try{Graphics.Blit(hdr,panorama,convert,0);}finally{RenderTexture.active=old;}
                     air.SetTexture("_Sky",panorama);air.SetTexture("_CloudNoise",noise);
-                    BuildGlazing(course,parent);
+                    if(!tokyo)BuildGlazing(course,parent);
                 }
             }
         }catch(Exception e){Debug.LogWarning("[HanshinFinish] optional sky/glass disabled: "+e.Message);if(panorama)panorama.Release();if(panes)panes.enabled=false;}

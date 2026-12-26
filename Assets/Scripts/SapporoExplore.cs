@@ -228,7 +228,8 @@ public sealed partial class CourseScene
         if(index<0||index>=spots.Length)index=0;
         var point=spots[index];
         V landing;
-        bool found=HanshinNativeActive?surface.HanshinTravelSpot(point.point,index,out landing):
+        bool found=TokyoActive?surface.Snap(point.point,out landing)&&Mathf.Abs(point.point.y-landing.y)<.38f:
+            HanshinNativeActive?surface.HanshinTravelSpot(point.point,index,out landing):
             surface.Snap(point.point,out landing)||surface.Snap(point.point+V.left*5,out landing);
         if(!found)
         {
@@ -251,7 +252,7 @@ public sealed partial class CourseScene
         radius=walkRadius=WalkHomeRadius;
         // Let these viewpoints show their landmarks on arrival.
         // The first forward input uses the normal framing recovery.
-        if(HanshinNativeActive && index>=18 && index<=23)
+        if(!TokyoActive && HanshinNativeActive && index>=18 && index<=23)
         {
             pitch=index==18 ? 1.5f : index==19 ? 2f : 4f;
             radius=walkRadius=5.5f;

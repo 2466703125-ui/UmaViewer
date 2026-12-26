@@ -27,7 +27,7 @@ Shader "Course/HanshinArchitecture" {
    float3 n=normalize(i.n),c=i.col.rgb;float kind=round(i.col.a*255.0);
    float3 v=normalize(_WorldSpaceCameraPos-i.w);float3 sun=courseSun();
    float diffuse=.78+.22*saturate(dot(n,sun));diffuse*=.90+.10*abs(n.y);
-   float2 uv=float2(dot(i.w.xz,float2(.95246,-.30465)),dot(i.w.xz,float2(.30465,.95246)));
+   float2 uv=_FieldActive>1.5?float2(dot(i.w.xz,float2(.999391,.034899)),dot(i.w.xz,float2(-.034899,.999391))):float2(dot(i.w.xz,float2(.95246,-.30465)),dot(i.w.xz,float2(.30465,.95246)));
    if(abs(n.y)<.35) uv=float2(uv.x+uv.y*.19,i.w.y);
    float pixel=max(length(ddx(uv)),length(ddy(uv)));
    if(kind==1){
@@ -258,10 +258,39 @@ Shader "Course/HanshinArchitecture" {
      }
     }
    }
+   if(_FieldActive>1.5&&kind==30&&abs(n.y)<.4){
+      float2 a=float2(dot(i.w.xz,float2(n.z,-n.x))*.4,i.w.y/3.16);
+      float2 box=abs(frac(a)-.5);
+      float blur=clamp(pixel*.15,.018,.23);
+      float2 opening=1-smoothstep(float2(.285,.246)-blur,float2(.285,.246)+blur,box);
+      float scatter=hash(floor(a));
+      float3 tint=lerp(float3(.2,.25,.27),float3(.31,.395,.44),scatter);
+      tint+=step(.66,scatter)*_SapporoTime.z*float3(.88,.70,.42);
+      c=lerp(c,tint,opening.x*opening.y);
+      c*=.93+.07*saturate(12.*box.y);
+   }
+   if(_FieldActive>1.5&&kind==31){
+      float m=fieldNoise(i.w.xz*.026);
+      float q=fieldNoise(i.w.xz*.18);
+      c*=.81+.26*m+.116*q;
+      c=lerp(c,c*float3(.657,.876,.525),smoothstep(.41,.67,m));
+   }
    float haze=smoothstep(180,2400,distance(_WorldSpaceCameraPos,i.w))*.175;
    float3 surface=c*diffuse;
    float2 hall=standPlane(i.w);
-   if(_FieldActive>.5 && hall.y>179 && hall.y<231 && hall.x>0 && hall.x<332 && i.w.y<8.4){
+   if(_FieldActive>1.5){
+      float2 fuchu=float2(dot(i.w.xz,float2(.999391,.034899)),dot(i.w.xz,float2(-.034899,.999391)));
+      float soffit=fieldRoof(i.w);
+      if(soffit>.1 && fuchu.y>224 && fuchu.y<321 && kind!=9 && kind!=11){
+          float2 plan=abs(frac((fuchu+float2(.32,-1.16))/float2(6.3,6.4))-.5);
+          float zone=exp2(-5.7*dot(plan,plan));
+          float brush=fieldNoise(uv*float2(.78,11.65))-.5;
+          float metal=step(abs(kind-3),.25);
+          surface*=1.+soffit*(.035+.135*zone+.027*brush-.085*saturate(1.-n.y));
+          surface+=soffit*float3(1.,.901,.75)*(.011+.054*zone+.024*metal)*(.63+.37*saturate(n.y));
+      }
+    }
+    else if(_FieldActive>.5 && hall.y>179 && hall.y<231 && hall.x>0 && hall.x<332 && i.w.y<8.4){
       float exposure=1-smoothstep(40,130,distance(i.w,_WorldSpaceCameraPos));
       if(kind==2||kind==3){
          float rim=pow(1-saturate(abs(dot(n,v))),3.25);

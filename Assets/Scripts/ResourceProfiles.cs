@@ -68,6 +68,38 @@ internal static class ResourceProfiles
         }
     }
 
+    // Some JP installations have no Fuchu day prefab. Resolve the same named
+    // local geometry from the user's configured TW catalogue without changing
+    // active profile, character assets, settings or the primary asset index.
+    internal static UmaDatabaseEntry TokyoGeometry(UmaDatabaseEntry original)
+    {
+        const string prefix = "3d/env/race/race10006/race10006_0000/pfb_env_race10006_";
+        if (Selected != 1 || !Available(0) ||
+            (original.Name != prefix + "0000_002" && original.Name != prefix + "0001_002"))
+            return original;
+        var source = Get(0);
+        var options = new SqliteConnectionStringBuilder {
+            DataSource = Path.Combine(source.database, "meta"), ReadOnly = true, FailIfMissing = true };
+        using (var db = new SqliteConnection(options.ConnectionString))
+        {
+            db.Open();
+            var matches = UmaDatabaseController.ReadMeta(db, original.Name);
+            if (!matches.TryGetValue(original.Name, out var local) || local.Type != original.Type ||
+                local.Url == null || !System.Text.RegularExpressions.Regex.IsMatch(local.Url, @"\A[A-Z0-9]{32}\z"))
+                return original;
+            string suffix = Path.Combine(local.Url.Substring(0, 2), local.Url);
+            foreach (var root in new[] { source.assets, Path.Combine(source.database, "dat") })
+            {
+                string file = Path.Combine(root, suffix);
+                if (!File.Exists(file)) continue;
+                local.LocalCourseFile = file;
+                Debug.Log("[TokyoLocal] using locally installed TW geometry with JP characters " + local.Name);
+                return local;
+            }
+        }
+        return original;
+    }
+
     static Source Locate(string path)
     {
         var root = new DirectoryInfo(path);

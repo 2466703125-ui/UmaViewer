@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>东京竞马场 · 府中｜赛场巡览</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f5f3eb;color:#142f28;font:16px/1.7 "Microsoft YaHei UI",sans-serif;--pine:#082e26;--gold:#e5c879;--light:#f5f3eb}
+header,footer,.dark{background:var(--pine);color:var(--light)}a{color:inherit;text-underline-offset:5px;text-decoration-thickness:1px}a:hover{color:#96702d}.dark a:hover,header a:hover,footer a:hover{color:var(--gold)}.wrap{width:min(1320px,91%);margin:auto}.row,nav,.tabs{display:flex;align-items:center;gap:1.1rem;flex-wrap:wrap}.row,nav{justify-content:space-between}header nav{min-height:69px;gap:12px}nav a{text-decoration:none;font-size:14px}.brand{letter-spacing:2px;display:flex;align-items:center;gap:14px;margin-right:auto}.mark{width:54px;height:27px;border:2px solid var(--gold);border-radius:20px;transform:skew(-19deg);padding:4px}.mark:before{content:"";display:block;height:100%;box-sizing:border-box;border:1px solid var(--gold);border-radius:24px}
+.hero{min-height:clamp(420px,60vh,760px);display:grid;align-items:end;color:white;background:linear-gradient(90deg,#031f1bd6,transparent 78%),linear-gradient(0deg,#011c16b3,transparent 60%),url("{{RUN}}/from-track.png") center 47%/cover}.hero .wrap{padding:64px 0}.eyebrow,.num,.code{font:600 13px/1.6 Consolas,monospace;letter-spacing:.15em;text-transform:uppercase}.eyebrow{color:#83703d}.hero .eyebrow,.dark .eyebrow{color:var(--gold)}h1,h2,h3{font-family:"Songti SC",SimSun,serif;line-height:1.2;margin:12px 0 18px}h1{font-size:clamp(42px,6vw,94px);letter-spacing:.09em}h2{font-size:clamp(29px,3vw,46px)}h3{font-size:24px}
+.hero p{margin:10px 0 32px}.hero a{display:inline-block;border:1px solid #f5f3eb9e;padding:9px 19px;text-decoration:none;margin-right:12px}.hero a:first-of-type{background:var(--gold);border-color:var(--gold);color:var(--pine)}
+section{padding:66px 0}section+section:not(.dark){border-top:1px solid #173d322e}p{margin:10px 0 20px}small,.sub{font-size:14px;color:#51665f}.dark .sub,footer small{color:#ccdbd5}.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:24px 0 27px;border-bottom:1px solid #173d322e}.facts>*{padding-left:22px;border-left:1px solid #173d322e}.facts b{font:500 clamp(24px,3vw,42px)/1.25 Georgia,serif;display:block;font-variant-numeric:tabular-nums}
+.split{display:grid;grid-template-columns:minmax(0,2fr) minmax(265px,1fr);gap:clamp(18px,3vw,50px);align-items:start;margin-top:24px}
+.frame{display:block;position:relative;background:#193a32;aspect-ratio:16/9;overflow:hidden;line-height:1}img{width:100%;height:auto;display:block}.frame img{height:100%;object-fit:contain}.tabs{gap:6px;margin-top:16px}button,select{font:inherit;color:inherit;border:1px solid #79918588;background:transparent;padding:7px 14px;cursor:pointer;border-radius:2px}.tabs button{font-size:14px}button:hover,button[aria-pressed=true]{background:#184c3b;color:white}.dark button:hover,.dark button[aria-pressed=true]{background:var(--gold);color:#092920}option{background:var(--light);color:var(--pine)}select{max-width:100%;width:100%;padding:10px}input[type=range]{accent-color:#c59b42;cursor:ew-resize;width:100%;margin:10px 0}
+#prior,#wipe,#bar,.tag{position:absolute;inset:0}#prior{clip-path:inset(0 62% 0 0)}#wipe{height:100%;opacity:0;margin:0}#bar{left:38%;border-left:2px solid white;pointer-events:none}#bar:before{position:absolute;left:0;top:50%;transform:translate(-50%,-50%);content:"↔";background:white;color:var(--pine);font-size:21px;line-height:42px;text-align:center;width:42px;border-radius:50%}.tag{inset:auto auto 12px 12px;color:white;padding:8px 12px;background:#062b26c7;pointer-events:none;font-size:13px}.tag.right{right:12px;left:auto}.frame:focus-within{outline:3px solid var(--gold)}
+dl{display:grid;grid-template-columns:auto auto;gap:.5rem;margin:16px 0}dt{opacity:.86}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}dt,dd{border-bottom:1px solid #88a39755;padding:4px 0 10px}
+#plan{display:block;width:100%;background:#0b392f;border:1px solid #89a69565}#plan polyline{stroke-linejoin:round;stroke-linecap:round;fill:none;vector-effect:non-scaling-stroke}#trace{stroke-width:3.8;stroke:#ffe29a}#base{stroke:#72b4a7;stroke-width:1.4;opacity:.78}.maptext{font:18px "Microsoft YaHei";fill:#ddece2}#station{color:var(--gold)}.controls{display:flex;justify-content:space-between;flex-wrap:wrap;gap:9px}.controls a{font-size:14px}kbd{display:inline-block;font:bold 14px Consolas;padding:4px 9px;border-radius:4px;border:1px solid #527065;margin:0 5px 0 0}.keylist{display:flex;gap:12px 25px;flex-wrap:wrap;margin-top:22px}footer{padding:30px 0}.num{font-weight:400;letter-spacing:.06em}footer a{margin-right:18px}
+@media(max-width:800px){.facts{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.wrap{width:92%}.brand{width:100%}header nav{padding:13px 0;justify-content:start}.hero .wrap{padding:36px 0}section{padding:38px 0}.hero a{padding:8px 10px}h1{letter-spacing:.04em}.facts>*{padding-left:12px}.row{gap:8px}.eyebrow{font-size:12px}.tabs button{padding:6px 10px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head>
+<body>
+<header><nav class="wrap"><strong class="brand"><i class="mark"></i>府中　/　TOKYO 10006</strong>
+<a href="#walk">实景巡览</a><a href="#paths">角色实跑</a><a href="#jump">八处障碍</a><a href="#compare">前后对照</a><a href="#keys">操作与资料</a></nav></header>
+<main>
+<div class="hero"><div class="wrap"><div class="eyebrow">FUCHU　/　SPRING 2025　 ·　 COURSE A</div>
+<h1>东京竞马场</h1><p>从府中的终点直道，走上富士看台，再穿过地下道进入内场。</p>
+<a href="#walk">查看实机画面　↓</a><a href="#paths">跟随跑动轨迹　↘</a></div></div>
+<div class="wrap facts"><div><b>2,560 × 1,440</b><small id="shots"></small></div><div><b>18</b><small>自由探索落脚点</small></div><div><b id="km"></b><small>单轮 28 条路线累计里程</small></div><div><b>8 / 8</b><small>走近挡停与居中跳跃</small></div></div>
+
+<section id="walk"><div class="wrap"><div class="row"><div><div class="eyebrow">01　/　Photo journal</div><h2>在场内走一圈</h2></div><a id="raw" target="_blank" rel="noopener">打开 2K 原图　↗</a></div>
+<div class="split"><div><a class="frame" id="shotlink" target="_blank" rel="noopener"><img id="shot" src="{{RUN}}/stand-front.png" alt="富士看台正面"></a>
+<div class="row" style="margin-top:14px"><button id="prev" aria-label="上一张">←</button><span id="index" class="num"></span><button id="next" aria-label="下一张">→</button></div></div>
+<div><select id="category" aria-label="按区域看图"></select><div id="images" class="tabs"></div><h3 id="subtitle"></h3><p class="sub" id="caption"></p><label class="sub" for="files">全部机位 · 原图文件</label><select id="files"></select></div></div></div></section>
+
+<section class="dark" id="paths"><div class="wrap"><div class="eyebrow">02　/　Recorded paths　 ·　 60 Hz</div><h2>沿着角色的脚步</h2>
+<p class="sub">浅绿线显示全部路线，金线标记所选路线。拖动进度条查看实测足点和速度。坐标取 Unity 的 X、Z 平面，地下与楼上路线投影会重叠。</p>
+<div class="split"><div><svg id="plan" viewBox="-520 -416 1045 671" role="img" aria-label="角色运动实录俯视图">
+<defs><pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M 100 0 L 0 0 0 100" fill="none" stroke="#f2f4ce1e" stroke-width="2"/></pattern></defs>
+<rect x="-520" y="-416" width="1045" height="671" fill="url(#grid)"/>
+<g class="maptext"><text x="-316" y="-329">富士看台</text><text x="118" y="-319">纪念 60</text><text x="-96" y="-107">内场</text><text x="-95" y="226">对面直道</text><text x="-489" y="-320">北 ↑</text><path stroke="#dae6dc" stroke-width="2" d="M340 220v8h100v-8"/><text x="367" y="211">100 m</text></g>
+<g id="base"></g><polyline id="trace"/><circle id="dot" r="7.5" stroke="#fff" fill="#e75828" stroke-width="3"/></svg>
+<svg viewBox="0 0 1000 103" style="display:block;width:100%;margin-top:12px" aria-label="当前路线高程剖面">
+<path id="slope" stroke="#a9d6c3" stroke-width="2" fill="#82c89d25"/><line id="position" y1="0" y2="103" stroke="#ffcb75" stroke-width="3"/>
+<g fill="#e0ebe3" font-size="19"><text id="high" y="18" x="1"></text><text id="low" y="101" x="1"></text></g></svg>
+<input id="progress" type="range" min="0" value="0" aria-label="查看实测足点"><div id="station" class="row num"></div></div>
+<div><select id="choose" aria-label="实跑路线"></select><dl id="measure"></dl>
+<p class="sub" id="visitor"></p><p class="sub">四次完整绕圈包括草地和砂地的常速、加速两种跑法。四条起跑支线只验收到合流后。每条独立路线起步时定位一次，之后由控制器连续移动。</p>
+<div class="controls"><a href="{{RUN}}/routes.csv">逐线记录</a><a id="vislink" hidden>正门往返记录</a><a href="Track/track-profile.png">标高图</a><a href="Track/track-branches.png">活动栏</a><a href="Verified.json">验收数据</a></div>
+</div></div></div></section>
+
+<section id="jump"><div class="wrap"><div class="eyebrow">03　/　Steeplechase</div><h2>八道固定障碍</h2>
+<div class="split"><a class="frame" target="_blank" id="airlink" rel="noopener"><img id="airshot" loading="lazy" alt="跳跃记录"></a>
+<div><div class="tabs" id="obstacles" style="margin-top:0"></div><h3 id="obname"></h3>
+<dl id="obstats"></dl><p class="sub">以障碍中心为零，负数表示尚未到达。每处沿跑向测试步行接触与冲刺跨越。<span id="extra-jump"></span>未跑完整障碍赛，未部署重赏替换障碍及临时第 9 栏。</p>
+<div class="controls"><a id="onfoot" target="_blank" rel="noopener">查看走近挡停　↗</a><a href="{{RUN}}/flight.csv">逐步腾空数据</a></div>
+</div></div></div></section>
+
+<section id="compare"><div class="wrap"><div class="eyebrow">04　/　Before &amp; after</div><h2>同机位看终点直道</h2>
+<div class="split"><div class="frame">
+<img src="{{RUN}}/finish.png" alt="府中重建版终点" loading="lazy"><img src="Survey/stock-finish.png" alt="原场景终点" loading="lazy" id="prior">
+<div id="bar"></div><input type="range" min="0" max="100" value="38" id="wipe" aria-label="左右拖动对照重建前后"><span class="tag">原场景</span><span class="tag right">重建版</span></div>
+<div><h3>保留原场地坐标</h3><p>拖动分界线看草带、内栏、计时屏、座席和屋盖。原场景的观众贴片在重建版中隐藏，以便步入座席。</p>
+<dl><dt>草地 A 道公称圈长</dt><dd>2,083.1 m</dd><dt>模型距内栏 1 m 参考线</dt><dd>2,086.57 m</dd><dt>砂地公称圈长</dt><dd>1,899.0 m</dd><dt>模型距内栏 1 m 参考线</dt><dd>1,904.68 m</dd></dl>
+<p class="sub">角色跑线与量距线有少量偏移。富士看台为衔接原有五处出口保留约 415 米屋面，实建看台资料为 370 米。内部开间、绿化和远景按资料推定。部分收口仍有共面重叠。电梯、游具为静态陈设。</p>
+<div class="controls"><a href="Survey/stock-finish.png">原场景原图</a><a href="{{RUN}}/finish.png">重建版原图</a></div></div></div></div></section>
+
+<section class="dark" id="keys"><div class="wrap"><div class="eyebrow">05　/　Viewer</div><h2>自己走进赛场</h2>
+<p>打开「启动东京10006.cmd」，或在整合版赛道选择器中选择东京。进入自由探索后，按 B 轮换位置。</p>
+<div class="keylist"><span><kbd>V</kbd>自由探索</span><span><kbd>WASD</kbd>移动</span><span><kbd>R</kbd>跑动模式</span><span><kbd>Space</kbd>跳跃</span><span><kbd>Y</kbd>天气</span><span><kbd>T</kbd>时段</span><span><kbd>F1</kbd>画质</span><span><kbd>F8</kbd>原场景 / 重建版</span></div>
+<p class="sub" id="speedtest"></p></div></section></main>
+<footer><div class="wrap"><p><a href="https://www.jra.go.jp/facilities/race/tokyo/course/">JRA 赛道规格</a><a href="https://www.jra.go.jp/keiba/baba/overview/2025_2-3_tokyo.html">2025 春场养护</a><a href="https://www.jra.go.jp/facilities/race/tokyo/rcmap/stand/">场内设施图</a><a href="https://www.mitsubishielectric.co.jp/ja/pr/2022/pdf/1006.pdf#page=2">双屏规格</a></p>
+<small>本机 2K 实录 · 画面来自本地查看器，非现场摄影。地形加工自 <a href="https://maps.gsi.go.jp/development/demtile.html">日本国土地理院 DEM</a>　<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a></small></div></footer>
+<script>
+const data=/*PLAYER_JSON*/null;
+const $=id=>document.getElementById(id), photo=n=>data.root+'/'+n+'.png',rep=data.report;
+const groups=[
+['富士与纪念看台','沿终点直道观察大挑檐、台阶、座椅与两翼。抬高到屋顶机位能看清两个看台的衔接。','stand-front 正面|from-track 草道仰视|stand-east 东侧|stand-roof 屋盖|stand-seats 座椅|stand-fuji 富士指定席|stand-memorial 纪念看台|stand-apron 台前'],
+['入口与公共层','从正门经亮相圈进入观众厅，沿折返楼梯去往上层。两座看台可以经连廊通行。','stand-entrance 正门|stand-rear 看台背面|stand-paddock 亮相圈|stand-concourse 通道|stand-west 西厅|stand-east-hall 东厅|stand-stairs 折返梯|stand-elevator 电梯厅|stand-link 连廊'],
+['地面与弯道','左回草地 A 道和内侧砂地沿用本地实测坡面。观察修剪带、砂道颗粒、轨旁草叶、栏顶与合流开口。','track-turf-close 草叶|track-dirt-close 砂粒|track-rail 护栏|track-turf-straight 草地直线|track-turf-bend 草地弯|track-dirt-bend 砂道弯|track-fourth 第四弯|track-rise 末段坡|track-fork 岔口'],
+['起点与双屏','不同距离切换活动栏与起跑闸。屏幕使用本地赛程与跑动数据，画面未接入外部转播。','west-board 西屏|east-board 东屏|west-service 设备面|vision-night 夜间|time-lap-turf 跑圈计时|gate-turf2000 草地2000|gate-turf1800 草地1800|gate-turf1600 草地1600|gate-dirt1600 砂地1600'],
+['穿越赛道下方','地下道双向各跑约 184 米。比较顶棚、落脚面、阶梯收口与内场出口。','subway-gate 入口|subway-hall 地下道|subway-stair 踏步|subway-exit 内场出口'],
+['内场与绿化','内场加入春季市集、微型铁路、花廊和国际厩舍。园路、树种与小型设施按公开图像估计。','ParkGarden 花园|ParkRoses 玫瑰|ParkRail 小火车|ParkCrossing 平交道|ParkMarket 市集|ParkKitchen 餐饮区|ParkStable 厩舍|ParkWater 水障|ParkHurdle2 竹柵|ParkVista 远眺'],
+['天气与遮蔽','选取同一看台机位观察天气切换。雨天面部补光系数由露天的 0.720 过渡至有顶区域的 0.961。','climate-0 晴天|climate-1 阴天|climate-2 雨天|climate-3 雪天|face-0-2 雨中露天|face-5-2 地下道|face-9-2 西厅|face-9-3 西厅雪天'],
+['整体空间','赛道、内场、看台和亮相圈以同一坐标系装配。场外地形及城市轮廓提供远景，建筑高度为估算。','circuit 全场|aerial 俯瞰|fuchu 入口上空|grandstand 看台全貌|finish 终点'],
+['18 个探索位置','按 B 可依次定位。18 个落点均通过站立、头部和跟随镜头检查。',data.stops.map((s,i)=>'stop-'+String(i).padStart(2,'0')+' '+s.stop).join('|')],
+['全部原图','按文件名排列的完整实机画面。',data.photos.map(k=>k+' '+k).join('|')]];
+groups.forEach((g,i)=>{g[2]=g[2].split('|').map(p=>[p.slice(0,p.indexOf(' ')),p.slice(p.indexOf(' ')+1)]);$('category').add(new Option(g[0],i))});
+data.photos.forEach((k,i)=>$('files').add(new Option(k+'.png',i)));
+const button=(p,t,i,fn,sel)=>{let b=document.createElement('button');b.textContent=t;b.onclick=()=>fn(i);b.setAttribute('aria-pressed',String(sel===i));$(p).appendChild(b)};
+let group=0,pos=0;
+function show(g,i){
+ group=+g;let [title,cap,arr]=groups[group];pos=(i+arr.length)%arr.length;
+ let [n,label]=arr[pos];$('shot').src=$('raw').href=$('shotlink').href=photo(n);$('shot').alt=label;
+ $('index').textContent=(pos+1)+' / '+arr.length+'  ·  2K';$('category').value=group;
+ $('files').value=data.photos.indexOf(n);$('images').replaceChildren();
+ if(group!==groups.length-1)arr.forEach((a,k)=>button('images',a[1],k,j=>show(group,j),pos));
+ $('subtitle').textContent=label;$('caption').textContent=cap;
+}
+$('category').onchange=e=>show(+e.target.value,0);
+$('files').onchange=e=>show(groups.length-1,+e.target.value);
+$('prev').onclick=()=>show(group,pos-1);$('next').onclick=()=>show(group,pos+1);
+show(0,0);
+$('km').textContent=(rep.distance/1000).toFixed(3)+' km';$('shots').textContent=rep.photos+' 张重建版原图';
+const names={'lap-turf':'草地整圈 · 常速','lap-dirt':'砂地整圈 · 常速','pace-turf':'草地整圈 · 加速','pace-dirt':'砂地整圈 · 加速',turf2000:'草地 2000 起跑段',turf1800:'草地 1800 起跑段',turf1600:'草地 1600 起跑段',dirt1600:'砂地 1600 起跑段','to-infield':'地下道 → 内场','to-stand':'地下道 → 看台',Market:'春季市集',Train:'微型铁路',Garden:'游园步道',Barns:'马房',RoseWalk:'花廊',Hackberry:'大榉树群','stand-parade':'正门与亮相圈','stand-rear':'看台背面','stand-grand':'两座看台纵贯','stand-south':'看台南侧','stand-west':'西侧楼梯','stand-middle':'中央楼梯','stand-east':'东侧楼梯','stand-link':'连廊楼梯','stand-link-2':'二层连廊','stand-upper':'上部观众席','stand-row':'席间通道','stand-underpass':'看台下通道'};
+const pairs=(node,items)=>{let box=$(node);box.replaceChildren();for(let [key,val] of items){let a=document.createElement('dt'),b=document.createElement('dd');a.textContent=key;b.textContent=val;box.append(a,b)}};
+const path=pts=>pts.map(p=>p[0]+','+(-p[1])).join(' ');
+if(rep.journey){
+ $('extra-jump').textContent='反向与左右偏转 10° 也都能冲刺跨越，步行起跳则落在栏前。';
+ names.visitor='正门 → 六层看台 → 内场花廊';names.return='内场花廊 → 六层看台 → 正门';
+ $('visitor').textContent='另有两条 DX11 连续实跑。由正门坡道经亮相圈上富士六层，穿过连廊到纪念看台，再从二层回富士，走下台前和地下道到花廊。可在列表切换往返方向。';
+ $('vislink').hidden=false;$('vislink').href='Excursion/journey/{{VISIT}}_0/routes.csv';
+}
+Object.keys(names).forEach(key=>{
+ let line=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+ line.setAttribute('points',path(data.lines[key]));$('base').append(line);
+ $('choose').add(new Option(names[key],key));
+});
+function marker(){
+ const v=data.lines[$('choose').value][+$('progress').value];
+ $('dot').setAttribute('cx',v[0]);$('dot').setAttribute('cy',-v[1]);
+ const t=91+905*v[3]/data.lines[$('choose').value].at(-1)[3];$('position').setAttribute("x1",t);$('position').setAttribute("x2",t);
+ $('station').textContent='路程 '+v[3].toFixed(1)+' m　/　标高 '+v[2].toFixed(2)+' m　/　'+(v[4]*3.6).toFixed(1)+' km/h';
+}
+function pick(){
+ let k=$('choose').value,r=data.routes.find(t=>t.run===k),pts=data.lines[k],gap=/^(lap|pace)-/.test(k);
+ const hi=Math.max(...pts.map(p=>p[2])),lo=Math.min(...pts.map(p=>p[2]));
+ $('high').textContent=hi.toFixed(2)+' m';$('low').textContent=lo.toFixed(2)+' m';
+ $('slope').setAttribute('d','M91 102 L'+pts.map(p=>(91+905*p[3]/pts.at(-1)[3]).toFixed(2)+' '+(90-80*(p[2]-lo)/Math.max(.1,hi-lo)).toFixed(2)).join(' L')+' L996 102 Z');
+ $('trace').setAttribute('points',path(pts));$('progress').max=pts.length-1;$('progress').value=0;
+ pairs('measure',[['实跑里程',(+r.distance).toFixed(2)+' m'],['完成路段',r.legs+' / '+r.expected],['移动采样',(+r.steps).toLocaleString('zh-CN')],[gap?'首尾偏差':'距目标点',(+r.endGap*100).toFixed(2)+' cm'],['身体 / 头部 / 视线异常',[r.body,r.head,r.view].join(' / ')]]);
+ marker();
+}
+$('progress').oninput=marker;$('choose').onchange=pick;pick();
+function jump(i){
+ $('obstacles').replaceChildren();data.jumps.forEach((r,k)=>button('obstacles',r.id,k,jump,i));
+ let a=data.jumps[i],b=data.blocks[i],n=a.id;
+ $('obname').textContent=n+' 号 · '+['水障','竹柵','竹柵','篱墙','背面竹柵','背面篱墙','背面篱墙','弯道篱墙'][i];
+ $('airshot').src=$('airlink').href=photo('flight-'+n+'-1');$('onfoot').href=photo('press-'+n);
+ const dist=v=>(+v).toFixed(2)+' m';
+ pairs('obstats',[['步行停点',dist(b.endpoint)],['离地位置',dist(a.takeoff)],['腾空高度',dist(a.peak)],['落地点','+'+dist(a.landing)],['起跳速度',(+a.speed*3.6).toFixed(1)+' km/h']]);
+}
+jump(0);
+$('wipe').oninput=e=>{let n=+e.target.value;$('prior').style.clipPath='inset(0 '+(100-n)+'% 0 0)';$('bar').style.left=n+'%'};
+let bench=rep.dx11_window;
+$('speedtest').textContent='RTX 5070 Laptop · DX11 · 2K · URP 4× MSAA · 上限 60 FPS。预热后各测 480 帧，草道跑动 '+bench[0].fps.toFixed(2)+' FPS，富士看台转镜 '+bench[6].fps.toFixed(2)+' FPS。';
+</script></body></html>

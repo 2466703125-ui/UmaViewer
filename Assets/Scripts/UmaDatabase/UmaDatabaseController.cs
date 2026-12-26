@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Mono.Data.Sqlite;
 using System.Data;
@@ -261,7 +261,7 @@ public class UmaDatabaseController
 
 
 
-    static Dictionary<string, UmaDatabaseEntry> ReadMeta(SqliteConnection conn)
+    internal static Dictionary<string, UmaDatabaseEntry> ReadMeta(SqliteConnection conn, string onlyName = null)
     {
         bool HasEncryption = false;
         SqliteCommand sqlite_cmd = conn.CreateCommand();
@@ -277,6 +277,11 @@ public class UmaDatabaseController
         else
         {
             sqlite_cmd.CommandText = "SELECT m,n,h,d FROM a WHERE d IS NOT NULL"; //filter out manifest entries, whitch have null prerequisites
+        }
+        if (onlyName != null)
+        {
+            sqlite_cmd.CommandText += " AND n=@asset";
+            sqlite_cmd.Parameters.AddWithValue("@asset", onlyName);
         }
         sqlite_datareader = sqlite_cmd.ExecuteReader();
         Dictionary<string, UmaDatabaseEntry> meta = new Dictionary<string, UmaDatabaseEntry>();
