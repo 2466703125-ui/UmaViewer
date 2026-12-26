@@ -97,7 +97,7 @@ internal sealed partial class HanshinDetail : MonoBehaviour {
  for(int ci=face;ci<colors.Count;ci++){var col=colors[ci];col.a=246;colors[ci]=col;}}}}
  public void SetVisible(bool on){gameObject.SetActive(on);foreach(var r in groups)if(r)r.enabled=on;if(on)UpdateCells();else RestoreSprites();}
  void RestoreSprites(){foreach(var b in billboards)if(b)b.enabled=true;}
- void OnDisable(){if(Tokyo||fuchuBase.Count!=0)RestoreTokyo();RestoreSprites();foreach(var r in groups)if(r)r.enabled=false;}
+ void OnDisable(){if(Kawasaki)RestoreKawasaki();if(Tokyo||fuchuBase.Count!=0)RestoreTokyo();RestoreSprites();foreach(var r in groups)if(r)r.enabled=false;}
  void OnDestroy(){RestoreSprites();foreach(var r in groups)if(r&&!r.transform.IsChildOf(transform))Destroy(r.gameObject);foreach(var o in owned)if(o)Destroy(o);}
  float tick;void LateUpdate(){if(Time.unscaledTime>tick){UpdateCells();tick=Time.unscaledTime+.25f;}}
  void UpdateCells(){var cam=Camera.main;if(!cam)return;foreach(var c in treeCells){if(!c.mesh)continue;bool near=c.mesh.bounds.SqrDistance(cam.transform.position)<DetailDistance*DetailDistance;c.mesh.enabled=near;foreach(var r in c.sources)if(r)r.enabled=!near;}}

@@ -107,7 +107,7 @@ public sealed partial class CourseScene {
         var route=gate.Multiple?((uint)routeIndex<gate.routes.Length?gate.routes[routeIndex]:null):gate.routes[0];
         if(selected=="10006"){
             hanshin.ArrangeTokyo(gate.dirt,route?.distance??0);
-        }else hanshin.Architecture.ChooseLine(gate.dirt?0:route?.loop??0);
+        }else if(selected=="10009")hanshin.Architecture.ChooseLine(gate.dirt?0:route?.loop??0);
         hanshin.Architecture.VisionEvent(route?.distance??-1,gate.dirt?3:selected=="10006"?0:route?.loop==2?1:route?.loop==3?2:0);
     }
 }

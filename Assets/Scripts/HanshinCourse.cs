@@ -6,9 +6,11 @@ using UnityEngine;
 
 public sealed partial class CourseScene {
  HanshinClimate hanshinClimate; HanshinDetail hanshin;
- bool enhancedHanshin=true,enhancedTokyo=true;
- bool hanshinEnabled{get=>selected=="10006"?enhancedTokyo:enhancedHanshin;set{if(selected=="10006")enhancedTokyo=value;else enhancedHanshin=value;}}
- static bool DetailedVenue(string id)=>id=="10009"||id=="10006";
+ bool enhancedHanshin=true,enhancedTokyo=true,enhancedKawasaki=true;
+ bool VenueEnabled(string id)=>id=="10103"?enhancedKawasaki:id=="10006"?enhancedTokyo:enhancedHanshin;
+ bool KawasakiActive=>selected=="10103"&&HanshinNativeActive;
+ bool hanshinEnabled{get=>VenueEnabled(selected);set{if(selected=="10103")enhancedKawasaki=value;else if(selected=="10006")enhancedTokyo=value;else enhancedHanshin=value;}}
+ static bool DetailedVenue(string id)=>id=="10009"||id=="10006"||id=="10103";
  bool TokyoActive=>selected=="10006"&&HanshinNativeActive;
  bool HanshinNativeActive=>DetailedVenue(selected)&&course&&hanshin&&hanshinClimate&&hanshinEnabled&&hanshinClimate.Rendering;
  // Called from the original SwitchTo, not a new track list or selector.
@@ -22,7 +24,7 @@ public sealed partial class CourseScene {
  if(weather==0&&HanshinAttach(request)){weather=request;panel.Refresh();return true;}
  return false;}
  bool HanshinNativePrepare(string id,ref int nextWeather,out int requested){
- requested=nextWeather;if(!DetailedVenue(id)||!(id=="10006"?enhancedTokyo:enhancedHanshin))return false;
+ requested=nextWeather;if(!DetailedVenue(id)||!VenueEnabled(id)|| (id=="10103" && Environment.GetCommandLineArgs().Contains("-kawasaki-survey")))return false;
  nextWeather=0;return true;}
  void HanshinNativeLoaded(bool enhanced,int request){
  if(!enhanced||!DetailedVenue(selected)||!course)return;
@@ -33,9 +35,9 @@ public sealed partial class CourseScene {
  if(hanshin&&hanshin.transform.parent==course.transform&&hanshinClimate)return true;
  if(hanshin){hanshin.SetVisible(false);Destroy(hanshin.gameObject);}
  try{
-   hanshin=HanshinDetail.Make(course.transform,0,Shader.GetGlobalColor(FogId),selected=="10006");
+   hanshin=selected=="10103"?HanshinDetail.MakeKawasaki(course.transform,sky,gateObject,startObject):HanshinDetail.Make(course.transform,0,Shader.GetGlobalColor(FogId),selected=="10006");
    var args=Environment.GetCommandLineArgs();
-   bool qa=args.Contains("-tokyo-check")||args.Any(s=>s.StartsWith("-hanshin-")&&s.EndsWith("-check"));
+   bool qa=args.Contains("-kawasaki-check")||args.Contains("-tokyo-check")||args.Any(s=>s.StartsWith("-hanshin-")&&s.EndsWith("-check"));
    hanshinClimate=HanshinClimate.Make(hanshin,course.transform,cam,precipitation,sky,requested<0?weather:requested,qa);
    hanshin.SetVisible(true);UpdateVisionCourse();
    Debug.Log("[HanshinNative] enhanced after original course selection: "+selected);
@@ -79,6 +81,7 @@ public sealed partial class CourseScene {
  }
  int hanshinView=-1;
  void HanshinView(int view){
+ if(KawasakiActive){KawasakiView(view);return;}
  if(TokyoActive){TokyoView(view);return;}
  if(view==0){focus=hanshin.StandFocus; yaw=10;pitch=5;radius=28;}
  if(view==1){focus=hanshin.RailFocus;yaw=62;pitch=6;radius=7.6f;}

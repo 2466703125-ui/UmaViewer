@@ -107,7 +107,7 @@ internal sealed class HanshinVenueFinish:IDisposable {
         var shader=Resources.Load<Shader>("HanshinContactShadow");if(!shader||!shader.isSupported)return;
         var mat=shadowMaterial=Own(new Material(shader));var names=new HashSet<string>{"base_lm00","base_lm01","turf_lm00","turf_lm01","dirt_lm00","dirt_lm01"};
         foreach(var f in course.GetComponentsInChildren<MeshFilter>()){
-            if(!f.sharedMesh||!names.Contains(f.name))continue;
+            if(!f.sharedMesh||!names.Contains(f.name)||(f.TryGetComponent<Renderer>(out var original)&&!original.enabled))continue;
             var go=new GameObject("Hanshin contact receiver");go.transform.SetParent(f.transform,false);go.AddComponent<MeshFilter>().sharedMesh=f.sharedMesh;
             var mr=go.AddComponent<MeshRenderer>();mr.sharedMaterial=mat;mr.shadowCastingMode=ShadowCastingMode.Off;mr.receiveShadows=false;mr.enabled=false;receivers.Add(mr);
         }

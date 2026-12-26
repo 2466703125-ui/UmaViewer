@@ -45,7 +45,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  data=cam.GetComponent<UniversalAdditionalCameraData>();if(!data)throw new InvalidOperationException("Hanshin requires the URP course camera");
  var a=Resources.Load<Shader>("HanshinClimate");var b=Resources.Load<Shader>("HanshinPrecipitation");if(!a||!b||!a.isSupported||!b.isSupported)throw new InvalidOperationException("Hanshin climate shader missing");
  air=Own(new Material(a));drops=Own(new Material(b));
- finish=new HanshinVenueFinish(venue,transform,originalSky,air,detail.Tokyo);
+ finish=new HanshinVenueFinish(venue,transform,originalSky,air,detail.Tokyo||detail.Kawasaki);
  overlay=Part("Atmosphere",Own(new Mesh{vertices=new[]{new V(-1,-1,0),new V(3,-1,0),new V(-1,3,0)},triangles=new[]{0,1,2},bounds=new Bounds(V.zero,V.one*500000)}),air);
  var m=Own(new Mesh{name="Local weather volume",indexFormat=IndexFormat.UInt32});const int n=24576;var p=new List<V>(n*4);var uv=new List<Vector2>(n*4);var cols=new List<Color32>(n*4);var inds=new List<int>(n*6);var rnd=new System.Random(10009);
  for(int k=0;k<n;k++){var v=new V((float)rnd.NextDouble(),(float)rnd.NextDouble(),(float)rnd.NextDouble());var c=new Color32((byte)rnd.Next(256),(byte)rnd.Next(256),(byte)rnd.Next(256),255);
@@ -58,7 +58,8 @@ internal sealed class HanshinClimate:MonoBehaviour {
      if(detail.Architecture&&detail.Architecture.Roof){
          if(mat==air&&detail.Architecture.GroveLight)mat.SetTexture("_GroveLight",detail.Architecture.GroveLight);
          if(mat==air&&detail.Architecture.ApronLight)mat.SetTexture("_ApronLight",detail.Architecture.ApronLight);
-         mat.SetTexture("_FieldDepth",detail.Architecture.Roof);mat.SetFloat("_FieldActive",detail.Tokyo?2:1);
+         mat.SetTexture("_FieldDepth",detail.Architecture.Roof);mat.SetFloat("_FieldActive",detail.Kawasaki||detail.Tokyo?2:1);
+         if(mat==air&&detail.Kawasaki)mat.SetFloat("_KawasakiSite",1);
      }
  }
  Debug.Log("[HanshinClimate] initialized camera and 24576 rain/snow particles");}
@@ -79,6 +80,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  var terrain=Array.Find(all,f=>f.name=="base_lm00"&&f.sharedMesh);
  if(!terrain)throw new InvalidOperationException("missing actual Hanshin receiver");
  bool Cast(MeshFilter f){if(!f||!f.sharedMesh||f==terrain)return false;string n=f.name;
+ if(detail.Kawasaki)return n.StartsWith("Kawasaki | ") && f.TryGetComponent<Renderer>(out var site) && site.enabled;
  if(n=="base_lm01"||n=="turf_lm00"||n=="turf_lm01"||n=="dirt_lm00"||n=="dirt_lm01"||n=="base01"||n=="base02"||n=="base03"||n=="base04"||n=="monitor_A")return true;
  if(n.StartsWith("fence0")&&!n.EndsWith("_H")||n.StartsWith("rachi")&&!n.Contains("shadow")&&!n.EndsWith("_H"))return true;
  return n.StartsWith("Tokyo | ")||n.StartsWith("Hanshin Nigawa ")||n.StartsWith("Circuit ·")||n.StartsWith("Hanshin · four")||n.StartsWith("Infield · wind")||n.StartsWith("Outer planting")||n.StartsWith("Hanshin original seat blocks")||n.StartsWith("Hanshin surveyed fascia")||n.StartsWith("Hanshin rear elevation")||n.StartsWith("Hanshin paddock oval")||n.StartsWith("Hanshin original Turf Vision")||n.StartsWith("Hanshin surveyed missing concourse")||
@@ -108,7 +110,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  void OnGUI(){if(!used||hideUi)return;
  if(box==null){box=new GUIStyle(GUI.skin.box){font=UiLocale.FontFor(LabelWeight.Medium),fontSize=15,alignment=TextAnchor.MiddleLeft};button=new GUIStyle(GUI.skin.button){font=UiLocale.FontFor(LabelWeight.Medium),fontSize=14};}
  if(!menu)return;
- GUILayout.BeginArea(new Rect(15,110,310,380),box);GUILayout.BeginHorizontal();GUILayout.Label(detail.Tokyo?"东京 · 画质与时间":"阪神 · 画质与时间",button);if(GUILayout.Button("–",button,GUILayout.Width(42)))menu=false;GUILayout.EndHorizontal();
+ GUILayout.BeginArea(new Rect(15,110,310,380),box);GUILayout.BeginHorizontal();GUILayout.Label(detail.Kawasaki?"川崎 · 画质与时间":detail.Tokyo?"东京 · 画质与时间":"阪神 · 画质与时间",button);if(GUILayout.Button("–",button,GUILayout.Width(42)))menu=false;GUILayout.EndHorizontal();
  void Row(string title,string[] items,int selected,Action<int> select){GUILayout.Label(title,box);GUILayout.BeginHorizontal();for(int k=0;k<items.Length;k++){var old=GUI.backgroundColor;if(k==selected)GUI.backgroundColor=new Color(.35f,.82f,.63f);if(GUILayout.Button(items[k],button))select(k);GUI.backgroundColor=old;}GUILayout.EndHorizontal();}
  Row("时段",T,period,i=>SetTime(i));Row("近景细节与湿面反射",Q,quality,SetQuality);Row("抗锯齿 / 超分辨率",A,aa,SetAA);
  GUILayout.BeginHorizontal();if(GUILayout.Button("DXR F4",button))SetRays(!wantsRays);if(GUILayout.Button(exposure>0?"结束摄影":"摄影64帧",button))Photo(exposure>0?0:64);GUILayout.EndHorizontal();GUILayout.Label(rayStatus,box);

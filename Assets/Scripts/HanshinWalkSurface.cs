@@ -9,9 +9,13 @@ using V=UnityEngine.Vector3;
 internal sealed partial class SapporoWalkSurface {
  public SapporoWalkSurface(HanshinDetail detail,GameObject finish,GameObject stalls,float bodyScale=1){
  hanshinCollision=true;SetHanshinBodyScale(bodyScale);
- scene=SceneManager.CreateScene((detail.Tokyo?"Tokyo walk ":"Hanshin walk ")+(++serial),new CreateSceneParameters(LocalPhysicsMode.Physics3D));
+ scene=SceneManager.CreateScene((detail.Kawasaki?"Kawasaki walk ":detail.Tokyo?"Tokyo walk ":"Hanshin walk ")+(++serial),new CreateSceneParameters(LocalPhysicsMode.Physics3D));
  try{
  world=scene.GetPhysicsScene();int ground=0,buildings=0,rails=0;
+ if(detail.Kawasaki){
+    KawasakiPhysics(detail,finish,stalls);
+    return;
+ }
  var sources=detail.transform.parent.GetComponentsInChildren<MeshFilter>();
  bool Original(MeshFilter f)=>f&&f.sharedMesh&&!f.transform.IsChildOf(detail.transform);
  bool Terrain(string n)=>n=="turf_lm00"||n=="turf_lm01"||n=="dirt_lm00"||n=="dirt_lm01"||n=="base_lm00"||n=="base_lm01";

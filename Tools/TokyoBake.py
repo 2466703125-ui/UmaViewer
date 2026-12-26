@@ -2,7 +2,7 @@
 from pathlib import Path
 import numpy as np, sys, csv, gzip, struct, json, collections
 from numba import njit
-qa=Path(sys.argv[1])
+qa=Path(sys.argv[1]) if __name__=="__main__" else None
 dst=Path(__file__).resolve().parents[1]/'Assets'/'Resources'
 def records(file):
     with file.open(encoding='utf-8-sig',newline='') as f:return list(csv.DictReader(f))
@@ -88,8 +88,9 @@ def bake():
         w=csv.writer(f);w.writerow(('group','LOD','verts','tri','floors','solids'));w.writerows(log)
     with gzip.GzipFile(str(dst/'TokyoCover.bytes'),'wb',compresslevel=5,mtime=0) as f:f.write(atlas.tobytes())
     print('FUCHU_COVER',atlas.shape,np.count_nonzero(atlas[:,:,0]),flush=True)
-rebuild_binding()
-if '--binding' not in sys.argv:
-    bake()
-    from TokyoIllumination import bake_lamps
-    bake_lamps(qa,dst)
+if __name__=="__main__":
+    rebuild_binding()
+    if '--binding' not in sys.argv:
+        bake()
+        from TokyoIllumination import bake_lamps
+        bake_lamps(qa,dst)
