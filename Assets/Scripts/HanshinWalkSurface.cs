@@ -9,7 +9,7 @@ using V=UnityEngine.Vector3;
 internal sealed partial class SapporoWalkSurface {
  public SapporoWalkSurface(HanshinDetail detail,GameObject finish,GameObject stalls,float bodyScale=1){
  hanshinCollision=true;SetHanshinBodyScale(bodyScale);
- scene=SceneManager.CreateScene((detail.Tokyo?"Tokyo walk ":"Hanshin walk ")+(++serial),new CreateSceneParameters(LocalPhysicsMode.Physics3D));
+ scene=SceneManager.CreateScene((detail.Kyoto?"Kyoto walk ":detail.Tokyo?"Tokyo walk ":"Hanshin walk ")+(++serial),new CreateSceneParameters(LocalPhysicsMode.Physics3D));
  try{
  world=scene.GetPhysicsScene();int ground=0,buildings=0,rails=0;
  var sources=detail.transform.parent.GetComponentsInChildren<MeshFilter>();
@@ -25,7 +25,8 @@ internal sealed partial class SapporoWalkSurface {
    bool building=n=="base01"||n=="base02"||n=="base03"||n=="base04";
    if(rail){Node(n,f.transform,RailLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;rails++;}
    else if(building){
-      if(detail.Tokyo)TokyoBuilding(f);
+      if(detail.Kyoto)KyotoBuilding(f);
+      else if(detail.Tokyo)TokyoBuilding(f);
       else if(f.sharedMesh.isReadable)HanshinSplitBuilding(f,n=="base04");
       else Node(n,f.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;
       buildings++;
@@ -35,8 +36,11 @@ internal sealed partial class SapporoWalkSurface {
  if(detail.Tokyo){TokyoPlantings(detail);TokyoDoors(detail.Architecture);}
  if(detail.Nature&&detail.Nature.Wood)
     Node(detail.Nature.Wood.name,detail.Nature.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=detail.Nature.Wood;
- if(detail.Architecture)foreach(var item in detail.Architecture.WalkMeshes)
-   Node(item.mesh.name,detail.Architecture.transform,item.floor?FloorLayer:WallLayer).AddComponent<MeshCollider>().sharedMesh=item.mesh;
+ if(detail.Architecture)foreach(var item in detail.Architecture.WalkMeshes){
+   var part=Node(item.mesh.name,detail.Architecture.transform,item.floor?FloorLayer:WallLayer).AddComponent<MeshCollider>();
+   part.sharedMesh=item.mesh;
+   if(detail.Kyoto&&item.floor&&item.mesh.name.Contains("Kyoto bank 09 table"))yodoTable=part;
+ }
  // The additional top-edge span comes from the same triangles as the
  // enhanced render rail, so collision and a visible shoe contact agree.
  int topCount=0;foreach(var span in detail.WalkRailTops){V a=detail.transform.TransformPoint(span.a),b=detail.transform.TransformPoint(span.b);V p=(a+b)*.5f;
@@ -107,6 +111,9 @@ internal sealed partial class SapporoWalkSurface {
    // Use the current support height. A 2-metre ray origin in the old
    // solver could jump from the passage below to an occupied upper slab.
    float origin=proposed.y+MaxStep+.050f;
+   // The old ground is buried inside the new table. It cannot support a landing.
+   if(yodoTable && proposed.y<yodoTable.bounds.max.y-MaxStep && OnYodoTable(proposed,out var upperDeck)
+       && upperDeck.y>origin)return false;
    if(world.Raycast(new V(proposed.x,origin,proposed.z),V.down,out var hit,Mathf.Max(4,origin+8),Floors,QueryTriggerInteraction.Ignore)&&hit.normal.y>.8f){
       feet=hit.point;return true;
    }
@@ -254,7 +261,7 @@ internal sealed partial class SapporoWalkSurface {
     if(!world.CapsuleCast(start+Lower,start+Upper,Radius,dir,out var hit,
         jump.Speed*.49f,Walls,QueryTriggerInteraction.Ignore))return;
     string id=hit.collider.name;
-    bool tokyoJump=id.StartsWith("Tokyo | ",StringComparison.Ordinal)&&id.IndexOf("hurdle",StringComparison.OrdinalIgnoreCase)>=0;
+    bool tokyoJump=(id.StartsWith("Kyoto | ",StringComparison.Ordinal)||id.StartsWith("Tokyo | ",StringComparison.Ordinal))&&id.IndexOf("hurdle",StringComparison.OrdinalIgnoreCase)>=0;
     if(!tokyoJump&&(!id.StartsWith("Hanshin District 06 Infield | ",StringComparison.Ordinal)||
        !(id.EndsWith("brush solids",StringComparison.Ordinal)||id.EndsWith("bamboo solids",StringComparison.Ordinal))))return;
     var arc=jump;

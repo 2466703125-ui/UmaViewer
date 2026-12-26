@@ -443,6 +443,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         hitWall=false;
         if(disposed) return feet;
         if(jump.Landing.Planned) return jump.Landing.At(jump.TimeInAir+dt);
+        if(yodoTable && AimYodoTable(feet,direction,ref jump))return jump.Landing.At(jump.TimeInAir+dt);
         bool top=jump.AimTop && !jump.FastRun && jump.BeforeApex && jump.Pass.Seconds==0;
         float reach=Mathf.Max(.14f,jump.Speed*dt+Skin);
         if(jump.Pass.Seconds==0 && jump.BeforeApex &&

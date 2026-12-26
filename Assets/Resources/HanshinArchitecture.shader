@@ -12,7 +12,12 @@ Shader "Course/HanshinArchitecture" {
   sampler2D _StandOcclusion;
   struct In{float4 p:POSITION;float3 n:NORMAL;float4 col:COLOR;};
   struct Out{float4 p:SV_POSITION;float3 w:TEXCOORD0;float3 n:TEXCOORD1;float4 col:COLOR;};
-  Out vert(In i){Out o;o.p=UnityObjectToClipPos(i.p);o.w=mul(unity_ObjectToWorld,i.p).xyz;o.n=UnityObjectToWorldNormal(i.n);o.col=i.col;return o;}
+  Out vert(In i){Out o;
+   if(_FieldActive>2.5 && abs(i.col.a*255-29)<.25){
+       float phase=_Time.y*3.85+dot(i.p.xz,float2(1.721,.489))+i.p.y*2.15;
+       i.p.xyz+=float3(sin(phase)*.038,cos(phase*1.7)*.079,cos(phase)*.022);
+   }
+   o.p=UnityObjectToClipPos(i.p);o.w=mul(unity_ObjectToWorld,i.p).xyz;o.n=UnityObjectToWorldNormal(i.n);o.col=i.col;return o;}
   float hash(float2 p){float3 f=frac(p.xyx*.1031);f+=dot(f,f.yzx+33.33);return frac((f.x+f.y)*f.z);}
   float fieldNoise(float2 p){
    float2 i=floor(p),f=frac(p);f=f*f*(3-2*f);
@@ -26,6 +31,7 @@ Shader "Course/HanshinArchitecture" {
   #include "TokyoConcourse.hlsl"
   #include "HorsePassage.hlsl"
   #include "InfieldFinish.hlsl"
+  #include "KyotoFinish.hlsl"
   float4 frag(Out i):SV_Target{
    float3 n=normalize(i.n),c=i.col.rgb;float kind=round(i.col.a*255.0);
    float3 v=normalize(_WorldSpaceCameraPos-i.w);float3 sun=courseSun();
@@ -33,6 +39,7 @@ Shader "Course/HanshinArchitecture" {
    if(kind>=40 && kind<=47)return float4(horseFinish(i.w,n,v,c,kind),1);
    float diffuse=.78+.22*saturate(dot(n,sun));diffuse*=.90+.10*abs(n.y);
    float2 uv=_FieldActive>1.5?float2(dot(i.w.xz,float2(.999391,.034899)),dot(i.w.xz,float2(-.034899,.999391))):float2(dot(i.w.xz,float2(.95246,-.30465)),dot(i.w.xz,float2(.30465,.95246)));
+   if(_FieldActive>2.5)uv=kyotoPlan(i.w.xz);
    if(abs(n.y)<.35) uv=float2(uv.x+uv.y*.19,i.w.y);
    float pixel=max(length(ddx(uv)),length(ddy(uv)));
    if(kind==1){
@@ -160,7 +167,7 @@ Shader "Course/HanshinArchitecture" {
     diffuse*=.92+.08*abs(n.y);
    }else if(kind==16){
     c*=.94+.08*hash(floor(i.w.xz*9))*(1-smoothstep(.03,.25,pixel));
-   }else if(kind==17){
+   }else if(kind==17 && _FieldActive<2.5){
     c+=.05*sin(i.w.x*.76+_Time.y+i.w.z*1.4);
     c=lerp(c,float3(.55,.68,.77),.6*pow(1-abs(dot(n,v)),3));
    }
@@ -176,10 +183,15 @@ Shader "Course/HanshinArchitecture" {
     float radial=length(frac(p)-.5);
     float grain=smoothstep(.22,.33,radial)*(1-smoothstep(.38,.49,radial));
     c*=.68+.32*hash(cell)+.83*grain*(1-smoothstep(.01,.05,pixel));
-   }else if(kind==27){
+   }else if(kind==27||(_FieldActive>2.5&&kind==17)){
     float2 q=i.w.xz-float2(92.510901,85.285719);
     float2 bed=float2(dot(q,float2(-.957116,.289691)),dot(q,float2(-.289691,-.957116)));
     float edge=min(min(bed.x-.50,3.5-bed.x),8.79-abs(bed.y));
+    if(_FieldActive>2.5){
+     q=i.w.xz-float2(-128.10415,75.15937);
+     bed=float2(dot(q,float2(.98894066,-.14831173)),dot(q,float2(.14831173,.98894066)));
+     edge=kind==27?min(min(bed.x-.50,3.20-bed.x),8.42-abs(bed.y)):1.0;
+    }
     float t=_Time.y;
     float2 ripples=float2(fieldNoise(bed*float2(3.3,12.1)+float2(t,.36*t)),
                           fieldNoise(bed*float2(17.2,2.6)+float2(-.64*t,t)));
@@ -278,12 +290,21 @@ Shader "Course/HanshinArchitecture" {
       float m=fieldNoise(i.w.xz*.026);
       float q=fieldNoise(i.w.xz*.18);
       c*=.81+.26*m+.116*q;
-      c=lerp(c,c*float3(.657,.876,.525),smoothstep(.41,.67,m));
+      if(_FieldActive>2.5){
+          float upland=smoothstep(2.0,36.,i.w.y);
+          float2 row=abs(frac(kyotoPlan(i.w.xz)*float2(.019,.029))-.5);
+          float strip=step(.455,max(row.x,row.y));
+          float verge=fieldNoise(floor(kyotoPlan(i.w.xz)*float2(.019,.029)));
+          c*=lerp(lerp(float3(.83,.94,.69),float3(.95,.94,.81),verge),float3(.8,.93,.66),upland);
+          c*=1+(strip*.105-.06)*(1-upland);
+       }else c=lerp(c,c*float3(.657,.876,.525),smoothstep(.41,.67,m));
    }
    float haze=smoothstep(180,2400,distance(_WorldSpaceCameraPos,i.w))*.175;
    float3 surface=c*diffuse;
    float2 hall=standPlane(i.w);
-   if(_FieldActive>1.5){
+   if(_FieldActive>2.5){
+      surface=kyotoFinish(surface,i.col.rgb,i.w,n,v,kind,pixel);
+    }else if(_FieldActive>1.5){
       surface=galleryFinish(surface,i.col.rgb,i.w,n,v,kind,pixel);
     }
     else if(_FieldActive>.5 && hall.y>179 && hall.y<231 && hall.x>0 && hall.x<332 && i.w.y<8.4){
