@@ -22,6 +22,7 @@ Shader "Course/HanshinArchitecture" {
    float2 d=min(frac(q),1-frac(q)),blur=max(.001,fwidth(q));
    return 1-saturate(min(smoothstep(width,width+blur.x,d.x),smoothstep(width,width+blur.y,d.y)));
   }
+  #include "HanshinInterior.hlsl"
   float4 frag(Out i):SV_Target{
    float3 n=normalize(i.n),c=i.col.rgb;float kind=round(i.col.a*255.0);
    float3 v=normalize(_WorldSpaceCameraPos-i.w);float3 sun=courseSun();
@@ -125,14 +126,6 @@ Shader "Course/HanshinArchitecture" {
     float canopy=fieldRoof(i.w);
     float shade=fieldShade(i.w+n*.055,_SapporoTime);
     float2 plan=float2(dot(i.w.xz,float2(.95246,-.30465)),dot(i.w.xz,float2(.30465,.95246)));
-    if(kind==1 && n.y>.8 && plan.x>96 && plan.x<260 && plan.y>232 && plan.y<280){
-     float slot=step(3.5,i.w.y)+step(7.48,i.w.y)+step(12,i.w.y)+step(18,i.w.y)+step(23,i.w.y);
-     float baseY=slot<1?0:slot<2?5.55:slot<3?9.26-.952*saturate((plan.x-207.05)*.1):14.79+(slot-3)*5.53;
-     float2 coord=float2((plan.x-96)/164,((plan.y-232)/48+slot)/6);
-     float mask=tex2Dlod(_StandOcclusion,float4(coord,0,0)).r;
-     float nearFloor=1-smoothstep(.022,.19,abs(baseY-i.w.y));
-     c*=1-mask*nearFloor*(1-smoothstep(48,103,distance(_WorldSpaceCameraPos,i.w)));
-    }
     float tunnel=step(534.9,i.w.x)*step(i.w.x,650.1)*step(abs(i.w.z-378),5.21)*step(i.w.y,-1.54);
     float pool=pow(saturate(.5+.5*cos((i.w.x-537)*1.570796)),2)*tunnel;
     if(kind==9)diffuse=1.16+_SapporoTime.z*1.42;
@@ -149,27 +142,6 @@ Shader "Course/HanshinArchitecture" {
      diffuse+=canopy*_SapporoTime.z*.148;
      diffuse=lerp(diffuse,.82+.19*pool+.015*_SapporoTime.z,tunnel);
      if(kind==3)diffuse+=.071*(1-_SapporoWeather.x);
-     // Local light pools beneath the suspended linear fittings. The east
-     // gallery has a colder finish. Keep exterior concrete weather-driven.
-     if(plan.x>99.55 && plan.x<255.55 && plan.y>234.8 && plan.y<258.4 &&
-        (i.w.y>8.14 || (plan.x>155.5 && plan.x<182.3 && plan.y>244))){
-      float falloff=1-smoothstep(52,115,distance(i.w,_WorldSpaceCameraPos));
-      float hall=smoothstep(234.8,238.1,plan.y)*(1-smoothstep(255.1,258.4,plan.y));
-      float influence=hall*falloff;
-      float beam=.5+.5*cos((plan.x-106.05)*1.4499658);
-      float side=.5+.5*cos((plan.y-240.74)*1.893);
-      float light=.71+.18*side+.16*beam*side;
-      float3 tint=lerp(float3(.94,.99,1.04),float3(1.048,1.00,.91),smoothstep(155,184,plan.x));
-      diffuse=lerp(diffuse,.29*diffuse+light*(.69+.13*_SapporoTime.z),influence);
-      c*=lerp(1.0,tint,influence);
-      if(kind==1 && n.y>.94 && i.w.y>14.7 && i.w.y<25.9 && abs(frac((i.w.y-14.79)/5.53+.5)-.5)<.008){
-       float aisle=smoothstep(2.48,2.68,abs(plan.y-240.74));
-       float2 weave=floor(plan*float2(4,2));
-       float yarn=(hash(weave)-.5)*.1+(hash(floor(plan*168))-.5)*.11*(1-smoothstep(.005,.025,pixel));
-       float3 carpet=lerp(float3(.28,.39,.46),float3(.34,.43,.34),smoothstep(155,184,plan.x));
-       c*=lerp(1.0,carpet+yarn,aisle*influence);
-      }
-     }
      if(kind==1||kind==7||kind==0){
       float grit=(hash(floor(uv*41))-.5)*(1-smoothstep(.016,.09,pixel));
       float stain=fieldNoise(uv*float2(2.55,.28))-.5;
@@ -187,6 +159,16 @@ Shader "Course/HanshinArchitecture" {
    }
    float haze=smoothstep(180,2400,distance(_WorldSpaceCameraPos,i.w))*.175;
    float3 surface=c*diffuse;
+   float2 hall=standPlane(i.w);
+   if(_FieldActive>.5 && (kind<11||kind==20) && hall.x>17 && hall.x<322 &&
+      hall.y>229.75 && hall.y<258.4 && i.w.y>-.1 && i.w.y<32.8){
+      float dist=distance(_WorldSpaceCameraPos,i.w);
+      float nearHall=1.-smoothstep(78.,151.,dist);
+      if(nearHall>0)surface=lerp(surface,hallFinish(surface,i.col.rgb,i.w,n,v,kind,hall,pixel),nearHall);
+   } else if(_FieldActive>.5 && kind==1 && hall.x>10 && hall.x<330 && hall.y>=258.4 &&
+             hall.y<279.5 && n.y>.8 && (abs(i.w.y)<.078||abs(i.w.y-5.55)<.078)){
+      surface*=1.-tex2Dlod(_StandOcclusion,float4(hallUV(hall,step(3.,i.w.y)),0,0)).r;
+   }
    // Reserve peak values for emissive light and signs in the LDR camera
    // buffer. White tiles and plaster must not trigger the lighting pass.
    if(_FieldActive>.5&&kind!=9)surface=min(surface,lerp(2.6,.83,_SapporoTime.z));

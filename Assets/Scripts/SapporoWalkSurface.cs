@@ -477,9 +477,13 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         if(disposed || desiredDistance<=0 || backDirection.sqrMagnitude<1e-8f) return 0;
         // Leave room for the corners of the near clip plane, including on
         // steep downward camera orbits next to a pitch change or a low rail.
-        if(world.SphereCast(pivot,.18f,backDirection.normalized,out var hit,desiredDistance,
+        // At full boom extension include the setback in the query. Otherwise
+        // the last four centimetres can repeatedly pop in and out of range.
+        const float setback=.04f;
+        float reach=hanshinCollision?desiredDistance+setback:desiredDistance;
+        if(world.SphereCast(pivot,.18f,backDirection.normalized,out var hit,reach,
             Floors|Walls,QueryTriggerInteraction.Ignore))
-            return Mathf.Max(0,hit.distance-.04f);
+            return Mathf.Clamp(hit.distance-setback,0,desiredDistance);
         return desiredDistance;
     }
 

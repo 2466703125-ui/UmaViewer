@@ -13,11 +13,12 @@ public sealed partial class CourseScene
             Label(zh?"快速到达    B":"Travel    B",17,161,290,31,18,muted,true,true);
             var spots=scene.ActiveWalkSpots;
             int cols=spots.Length>8?3:2;
+            int rowHeight=spots.Length>12?37:46;
             for(int i=0;i<spots.Length;i++)
             {
                 int index=i;
                 var spot=spots[i];
-                Button("Travel"+i,zh?spot.zh:spot.en,14+i%cols*(cols==3?104:156),195+i/cols*46,cols==3?96:148,40,()=>scene.Travel(index),
+                Button("Travel"+i,zh?spot.zh:spot.en,14+i%cols*(cols==3?104:156),195+i/cols*rowHeight,cols==3?96:148,rowHeight-6,()=>scene.Travel(index),
                     active && i==scene.walkSpot?chosen:pale,cols==3?15:19);
             }
             if(scene.NaturalPreview){

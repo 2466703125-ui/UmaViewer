@@ -69,13 +69,23 @@ internal sealed partial class HanshinArchitecture {
         var contact=Resources.Load<TextAsset>("HanshinStandOcclusion");
         if(contact){
             using(var r=Open(contact)){
-                var mask=Own(new Texture2D(2048,3456,TextureFormat.R8,false,true){
+                var mask=Own(new Texture2D(4096,3840,TextureFormat.R8,false,true){
                     name="Hanshin interior contact shadows",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear});
-                mask.LoadRawTextureData(Bytes(r,2048*3456));mask.Apply(false,true);
+                mask.LoadRawTextureData(Bytes(r,4096*3840));mask.Apply(false,true);
                 mat.SetTexture("_StandOcclusion",mask);
             }
             Resources.UnloadAsset(contact);
         }else mat.SetTexture("_StandOcclusion",Texture2D.blackTexture);
+        var lamps=Resources.Load<TextAsset>("HanshinInteriorLight");
+        if(lamps){
+            using(var r=Open(lamps)){
+                var map=Own(new Texture2D(1600,1536,TextureFormat.RGBA32,false,true){
+                    name="Hanshin six-storey diffuse and luminous ceilings",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear});
+                map.LoadRawTextureData(Bytes(r,1600*1536*4));map.Apply(false,true);
+                mat.SetTexture("_InteriorLight",map);
+            }
+            Resources.UnloadAsset(lamps);
+        }else mat.SetTexture("_InteriorLight",Texture2D.blackTexture);
         using(var r=Open(file)){
             if(Encoding.ASCII.GetString(Bytes(r,4))!="HNG2")throw new InvalidDataException("Hanshin field revision");
             int count=r.ReadInt32();

@@ -43,7 +43,7 @@ public sealed partial class CourseScene {
                 writer.WriteLine("mode,scene,samples,ms,cpuFrameMs,gpuFrameMs,activeTris,activeCells,renderCount");
                 foreach(int samples in habit?new[]{oldSamples,8,2}.Distinct():new[]{8,2}){
                     asset.msaaSampleCount=samples;QualitySettings.antiAliasing=samples;cam.allowMSAA=true;
-                    foreach(string label in habit?(samples==oldSamples?new[]{"upper-concourse","upper-pan","upper-walk","turf-follow","turf-orbit","gallery","approach","food-walk","sixth-room"}:new[]{"upper-pan","turf-follow"}):new[]{"upper-concourse","paddock","turf-follow","turf-orbit"}){
+                    foreach(string label in habit?(samples==oldSamples?new[]{"upper-concourse","upper-pan","upper-walk","turf-follow","turf-orbit","gallery","approach","food-walk","sixth-room","east-foyer","west-foyer","east-walk","west-walk"}:new[]{"upper-pan","turf-follow"}):new[]{"upper-concourse","paddock","turf-follow","turf-orbit"}){
                         Travel(0);
                         V C(float u,float n,float y=0)=>SapporoWalkSurface.HanshinCoord(u,n,y);
                         V origin=feet,bearing=Quaternion.Euler(0,heading,0)*V.forward;
@@ -70,12 +70,20 @@ public sealed partial class CourseScene {
                             else{failure++;Debug.LogError("[VenuePerf] missing floor "+label);}
                             bearing=food?-C(1,0):C(0,1);
                         }
+                        if(label=="east-foyer"||label=="west-foyer"||label=="east-walk"||label=="west-walk"){
+                            bool west=label.StartsWith("west");
+                            bool run=label.EndsWith("walk");
+                            var initial=run?(west?C(269,240.74f,9.26f):C(83,240.74f,5.55f)):
+                                (west?C(307.32f,242.32f,14.79f):C(71.06f,242.32f,5.55f));
+                            if(!surface.Snap(initial,out origin))throw new InvalidOperationException("Unreachable wing station");
+                            bearing=run?(west?C(1,0):-C(1,0)):C(0,1);
+                        }
                         if(label=="paddock"){
                             if(surface.Snap(C(212,316,0),out var actual))origin=actual;
                             bearing=(C(260,311)-C(212,316)).normalized;
                         }
                         HanshinProofPose(origin,bearing);walkRadius=radius=3.5f;walkFov=40;cam.fieldOfView=40;pitch=23;
-                        bool moving=label=="food-walk"||label=="turf-follow"||label=="upper-walk";
+                        bool moving=label=="east-walk"||label=="west-walk"||label=="food-walk"||label=="turf-follow"||label=="upper-walk";
                         if(moving&&!pace.Jogging)pace.Shift(0);
                         // Allow asset loads, first GPU frame and local geometry to settle.
                         float begin=Time.realtimeSinceStartup;

@@ -214,7 +214,9 @@ internal sealed partial class HanshinArchitecture {
                 V r=Coord(b.u,rear,b.y-.012f),t=Coord(a.u,rear,a.y-.012f);
                 // Stair cores occupy a full five-metre structural bay.
                 // Leave both apron strips and expose the cut fascia.
-                if(Nigawa&&y>13&&y<26&&(Mathf.Abs(u-122.05f)<.08f||Mathf.Abs(u-232.05f)<.08f)){
+                bool inner=y>13&&(Mathf.Abs(u-122.05f)<.08f||Mathf.Abs(u-232.05f)<.08f);
+                bool wing=Mathf.Abs(u-42.05f)<.08f||Mathf.Abs(u-292.05f)<.08f;
+                if(Nigawa&&y<26&&(inner||wing)){
                     V j0=Coord(u,244,p.y),j1=Coord(v,244,q.y),k0=Coord(u,253,p.y),k1=Coord(v,253,q.y);
                     Slab(s,p,q,j1,j0,.25f,0xb8b9ae,true,false);
                     Slab(s,k0,k1,r,t,.25f,0xb8b9ae,true,false);

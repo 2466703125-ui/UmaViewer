@@ -123,7 +123,12 @@ def build_interiors():
     # 2F public services open into a room behind the reconstructed rear bay.
     section('04 Public stand | main gate hall')
     deck(169.68,182.17,244.43,258.555,5.55,porcelain,.277)
-    box(175.925,244.55,7.295,12.48,.227,3.51,con,2)
+    for a,b in ((169.685,174.30),(177.55,182.165)):
+        box((a+b)/2,244.55,7.295,b-a,.227,3.51,con,2)
+    for a in (174.343,177.507):
+        box(a,244.55,6.827,.144,.302,2.554,teak,2)
+    box(175.925,244.55,8.528,3.25,.229,.952,con,2)
+    sign(175.925,244.349,8.436,3.621,.601,'正門','MAIN GATE',(0,-1),ink,True)
     for x in (169.77,182.06):
         box(x,251.313,7.295,.191,13.299,3.51,con,2)
         for j in range(14):
@@ -135,7 +140,7 @@ def build_interiors():
     canopy(175.915,251.21,8.792,12.05,13.31,False)
     for x in (171.48,180.34):
         for j in range(4):kiosk(x+(j-1.5)*.953,245.58,5.55,1)
-    screenbank(175.915,244.76,7.636,3.32,1,1)
+    sign(175.915,244.756,8.416,3.556,.59,"東西ウイング","WINGS",(0,1),ink,True)
     for n in (249.68,252.66,255.64):
         sofa(180.29,n,5.55,1 if n<252 else -1,navy,2.62)
     box(171.405,252.35,6.04,1.055,5.25,.98,oak,2)
@@ -373,3 +378,4 @@ def build_interiors():
             screenbank(x,n-.25,2.902,2.41,-1)
             for s in (-1,1):tube((x+s*.844,n-.127,4.83),(x+s*.844,n-.127,5.26),.052,rim)
             box(x,n-.127,3.401,2.53,.104,2.96,charcoal,2)
+    build_wings(sofa,table,stool,kiosk,screenbank,pendant,service)

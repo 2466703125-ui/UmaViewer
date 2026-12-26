@@ -41,18 +41,25 @@ internal sealed partial class HanshinArchitecture {
             if(u>144&&u<195)continue;
             // Transfer columns under the rear spine clear the return
             // landings and the seat blocks. Trim beams to their new bearing.
-            bool fitted=Nigawa&&u>=99&&u<=257;
+            bool fitted=Nigawa;
             float n=fitted?255.98f:247.6f;
             Box(s,Coord(u,n,16.50f),.61f,.65f,33.0f,0xb4b7ae,7);
             Box(s,Coord(u,n,.14f),.81f,.85f,.27f,0x9da69d,7);
             InteriorSupports++;
             foreach(float y in new[]{8.18f,13.77f,19.30f,24.8f,27.75f,33.08f}){
-                Box(s,Coord(u,(n+rear)*.5f,y-.13f),.35f,rear-n,.35f,0x919992,7);
+                // The old 27.75 m intermediate beam was only 1.60 m above
+                // the 6F gallery. Transfer it above the occupied height.
+                float head=fitted&&y==27.75f?30.43f:y;
+                Box(s,Coord(u,(n+rear)*.5f,head-.13f),.35f,rear-n,.35f,0x919992,7);
                 // Real visible lighting housings and two recessed strips,
                 // not independently blazing magical lights. The shader
                 // follows the existing day/night environment balance.
                 for(int k=0;k<2;k++){
-                    V p=Coord(u-bay*.39f+k*bay*.68f,fitted?256.76f:247.0f,y-.37f);
+                    V p=Coord(u-bay*.39f+k*bay*.68f,fitted?256.76f:247.0f,head-.37f);
+                    if(fitted){
+                        V a=Coord(u,256.76f,head-.31f);
+                        s.view.Beam(a,p,.124f,.122f,Color(0x666a67,3));
+                    }
                     s.view.Box(p,U,N,1.20f,.26f,.095f,Color(0xc6c8b7,3));
                     s.view.Box(p-Y*.052f,U,N,1.04f,.18f,.025f,Color(0xe2e2d4,9));
                 }
@@ -196,7 +203,12 @@ internal sealed partial class HanshinArchitecture {
         foreach(var f in faces.Where(f=>Glass(f)&&!IsPublicStairPanel(f))){
             V outward=V.Dot(f.normal,N)>0?-f.normal:f.normal,inside=-outward*.098f;
             V a=f.p[0],b=f.p[1],c=f.p[2];
-            bool facing=trackWindow&&V.Dot(f.Centre,N)<235.3f&&f.Low>10&&f.High<25.15f;
+            // Lower glazing in front of the indoor smart seats, identifiable
+            // by the native 4.28 to 8.32 m strip. Keep both collision skins.
+            float u=V.Dot(f.Centre,U),n=V.Dot(f.Centre,N);
+            bool smart=n>216&&n<231.56f&&(u<145.3f||u>194)&&
+                Mathf.Abs(f.Low-4.282f)<.06f&&Mathf.Abs(f.High-8.322f)<.06f;
+            bool facing=trackWindow&&(smart||n<235.3f&&f.Low>10&&f.High<25.15f);
             (facing?clear:s).view.Tri(a+inside,b+inside,c+inside,Color(0x607d88,5),-outward);
             s.wall.Tri(a+inside,b+inside,c+inside,Color(0),-outward);
             foreach(var k in new[]{0,1,2}){
@@ -206,7 +218,18 @@ internal sealed partial class HanshinArchitecture {
                 s.view.Quad(x,z,z+inside,x+inside,Color(0x829597,3));
                 if(facing&&Mathf.Abs(x.y-z.y)<.1f&&Mathf.Abs(x.y-f.Low)<.1f){
                     int bays=Mathf.CeilToInt(V.Distance(x,z)/2.18f);
-                    V foot=x+inside*1.5f-Y*1.27f,top=x+inside*1.5f+Y*(f.High-f.Low);
+                    V foot=x+inside*1.5f-Y*(smart?0:1.27f),top=x+inside*1.5f+Y*(f.High-f.Low);
+                    if(smart){
+                        // The aisle guard is on the straight line N=231.83.
+                        // Splay the inaccessible sill to the original west/east arc.
+                        V innerA=x+inside*1.25f,innerB=z+inside*1.25f;
+                        innerA.y=innerB.y=5.526f;
+                        V a1=Coord(V.Dot(innerA,U),231.762f,5.526f);
+                        V b1=Coord(V.Dot(innerB,U),231.762f,5.526f);
+                        s.view.Quad(innerA,innerB,b1,a1,Color(0x8a8d83,7),Y);
+                        s.view.Quad(innerA-Y*.147f,a1-Y*.147f,b1-Y*.147f,innerB-Y*.147f,Color(0x99978d,7),-Y);
+                        s.view.Beam(innerA,innerB,.182f,.144f,Color(0x656669,3));
+                    }
                     for(int j=0;j<bays;j++){
                         V offset=(z-x)*(j/(float)bays);
                         s.view.Beam(foot+offset,top+offset,.087f,.103f,Color(0x54666d,3));

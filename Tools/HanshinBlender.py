@@ -33,7 +33,8 @@ def mat(key):
     p=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
     p.inputs['Base Color'].default_value=c
     p.inputs['Roughness'].default_value={3:.32,5:.13,1:.54,10:.45}.get(k,.8)
-    if k==3:p.inputs['Metallic'].default_value=.62
+    if k in (3,20):p.inputs['Metallic'].default_value=.78 if k==20 else .62
+    if k==20:p.inputs['Roughness'].default_value=.265
     if k==9:p.inputs['Emission Color'].default_value=c;p.inputs['Emission Strength'].default_value=2.2
     material[key]=m
     return m
@@ -701,6 +702,8 @@ if __name__=='__main__' and '--export' not in args:
     stairs_and_subway();bridge();galleries();lobby();plaza();gardens()
     interiors=Path(__file__).with_name('HanshinInteriors.py')
     exec(compile(interiors.read_text(encoding='utf-8-sig'),str(interiors),'exec'),globals())
+    wings=Path(__file__).with_name('HanshinWings.py')
+    exec(compile(wings.read_text(encoding='utf-8-sig'),str(wings),'exec'),globals())
     build_interiors()
     district(json.loads(datafile.read_text()));flush()
     # Directional survey bookmarks for inspection. No external file links.
@@ -708,10 +711,26 @@ if __name__=='__main__' and '--export' not in args:
                             ('Media',(160.1,261.4,1.67),(165,255.71,1.86)),('Services',(178.32,257.52,7.18),(174.88,246,7.04)),
                             ('Gourmet',(131.6,240.28,10.86),(137.62,247.27,11.11)),('Stairs',(232.57,240.51,9.98),(234.71,248.8,10.29)),
                             ('Reserved',(191.4,241.85,16.44),(195.64,249,16.21)),('Fifth',(136.53,252.9,22.01),(140.98,247.91,21.19)),
+                            ('East Landing',(67.52,242.61,7.19),(71.6,247.95,7.177)),
+                            ('West Landing',(310.9,242.08,16.43),(306.6,248.08,16.31)),
+                            ('Smart Seats',(55.4,236.96,10.88),(48.9,233,10.29)),
+                            ('East food court',(52.51,241.36,7.23),(58.13,247.83,7.19)),
                             ('Group',(143.03,244.2,27.48),(143.03,250.26,27.15))]:
         cam=bpy.data.cameras.new(name);cam.lens=25;cam.clip_end=14000
         o=bpy.data.objects.new(name,cam);scene.collection.objects.link(o);o.location=xy(*eye);o.rotation_euler=(xy(*target)-o.location).to_track_quat('-Z','Y').to_euler()
         scene.camera=o
+    scene.render.resolution_x=2560;scene.render.resolution_y=1440
+    scene.render.resolution_percentage=100
+    rig=bpy.data.collections.new('COL_Lookdev_Lights')
+    scene.collection.children.link(rig)
+    for x in [71.06,307.32]:
+        for i,h in enumerate([0,5.55,9.26,14.79,20.32,25.85]):
+            for j in [-1,1]:
+                lamp=bpy.data.lights.new('EV indirect','AREA');lamp.shape='RECTANGLE'
+                lamp.size=9.82;lamp.size_y=.22;lamp.energy=264;lamp.color=(1,.867,.703)
+                o=bpy.data.objects.new('EV %s %dF %d'%('W' if x>180 else 'E',i+1,j),lamp)
+                o.location=xy(x,246.06+j*1.607,h+(2.8 if i==1 else 3.25))
+                rig.objects.link(o)
     sun=bpy.data.lights.new('Sun','SUN');sun.energy=2.7
     obj=bpy.data.objects.new('Sun',sun);scene.collection.objects.link(obj);obj.rotation_euler=(.42,-.6,.7)
     for area in bpy.context.screen.areas:

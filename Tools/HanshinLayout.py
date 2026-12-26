@@ -144,7 +144,7 @@ for area in bpy.context.screen.areas:
         space.region_3d.view_distance=725
         space.region_3d.view_rotation=o.rotation_euler.to_quaternion()
         space.overlay.show_overlays=False
-scene.render.resolution_x=1600;scene.render.resolution_y=900;scene.render.resolution_percentage=100
+scene.render.resolution_x=2560;scene.render.resolution_y=1440;scene.render.resolution_percentage=100
 scene.render.engine='BLENDER_WORKBENCH'
 sh=scene.display.shading;sh.light='STUDIO';sh.color_type='MATERIAL';sh.show_cavity=True
 sh.cavity_type='WORLD';sh.show_shadows=False

@@ -25,13 +25,13 @@ internal sealed partial class HanshinArchitecture {
         return (guard||header)&&(f.p.All(p=>In(p,153.53f,161.99f,242.40f,242.80f))||f.p.All(p=>In(p,177.23f,185.20f,241.76f,242.47f)));
     }
     // base04's lobby drawing is an inaccessible solid box. Match its exact
-    // three paired faces in the gate and four in the return walls. Require
-    // all 14 triangles before replacing ANY on the runtime-only clone.
+    // three paired faces in the gate, four in the returns and the two
+    // wing bulkheads. Require all 18 triangles before replacing ANY on the runtime-only clone.
     bool fittedPanels;
     static int LobbyPanel(V a,V b,V c){
         if(a.y<4.20f||a.y>13.91f)return -1;
         float n=V.Dot(a,N);if(n<235||n>255.69f)return -1;
-        float u=V.Dot(a,U);if(u<161.2f||u>178.2f)return -1;
+        float u=V.Dot(a,U);if(u<153.5f||u>185.2f)return -1;
         V Local(V x)=>new V(V.Dot(x,U),V.Dot(x,N),x.y);
         var p=Local(a);var q=Local(b);var r=Local(c);
         V lo=V.Min(p,V.Min(q,r)),hi=V.Max(p,V.Max(q,r));
@@ -45,12 +45,14 @@ internal sealed partial class HanshinArchitecture {
         if(Pair(176.91f,235.57f,10.51f,177.32f,242.35f,13.86f))return 4;
         if(Pair(161.87f,235.89f,8.32f,162f,242.68f,10.51f))return 5;
         if(Pair(161.87f,235.89f,10.51f,162f,242.68f,13.86f))return 6;
+        if(Pair(153.643f,235.725f,4.282f,153.775f,242.515f,8.322f))return 7;
+        if(Pair(184.673f,235.088f,4.282f,185.096f,241.865f,8.322f))return 8;
         return -1;
     }
     void FitLobby(List<Face> faces){
         if(!Nigawa)return;
         int Identify(Face f)=>LobbyPanel(f.p[0],f.p[1],f.p[2]);
-        var counts=new int[7];
+        var counts=new int[9];
         foreach(var f in faces){int k=Identify(f);if(k>=0)counts[k]++;}
         if(counts.Any(k=>k!=2)){Debug.LogWarning("[Hanshin] unexpected central panels "+string.Join("/",counts));return;}
         fittedPanels=true;
@@ -176,6 +178,30 @@ internal sealed partial class HanshinArchitecture {
                 }
             }
             PublicStairOpenings++;
+        }
+        if(fittedPanels){
+            // Twin openings in the second-floor transverse link. Preserve
+            // lower facing and returns exactly on each oblique native axis.
+            void Portal(V a,V b){
+                V side=(b-a).normalized,cross=V.Cross(side,Y);
+                float length=V.Distance(a,b),mid=V.Dot((a+b)*.5f,N);
+                float d=(240.10f-mid)/V.Dot(side,N)+length*.5f;
+                float left=d-1.36f,right=d+1.36f;
+                void Panel(float l,float r,float bottom,float top,float width,int paint,int kind){
+                    V centre=a+side*((l+r)*.5f)+Y*((bottom+top)*.5f);
+                    s.view.Box(centre,side,cross,r-l,width,top-bottom,Color(paint,kind));
+                    s.wall.Box(centre,side,cross,r-l,width,top-bottom,Color(0));
+                }
+                Panel(0,length,4.282f,5.55f,.16f,0x5a737c,5);
+                Panel(0,left,5.55f,8.322f,.168f,0xd2c4ad,7);
+                Panel(right,length,5.55f,8.322f,.168f,0xd2c4ad,7);
+                Panel(left,right,8.082f,8.322f,.25f,0x255057,3);
+                Panel(left,left+.106f,5.55f,8.082f,.249f,0xad8150,10);
+                Panel(right-.106f,right,5.55f,8.082f,.249f,0xad8150,10);
+                Panel(left+.106f,right-.106f,8.046f,8.082f,.188f,0xffe8c3,9);
+            }
+            Portal(Coord(153.775f,235.725f,0),Coord(153.643f,242.515f,0));
+            Portal(Coord(184.673f,235.088f,0),Coord(185.096f,241.865f,0));
         }
         // Commit native clone after successful construction so an exception
         // cannot leave a partially opened guardrail, and restore on F8.
