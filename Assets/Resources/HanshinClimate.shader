@@ -1,5 +1,6 @@
 Shader "Course/HanshinClimate" {
 Properties {
+ _KawasakiRunner("Kawasaki runner coverage",2D)="black"{}
  _RayLight("Visibility",2D)="white"{} _Indirect("Indirect",2D)="black"{}
  _GroveLight("Trackside shadows",2D)="black"{}
  _ApronLight("Apron light",2D)="black"{}
@@ -16,7 +17,8 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  #include "HanshinCanopy.hlsl"
  #include "SapporoStudy/Wind.hlsl"
  #include "SapporoStudy/ForecastSky.hlsl"
- float _KawasakiSite;
+ float _KawasakiSite,_RunnerShelter;
+ sampler2D _KawasakiRunner;
  sampler2D _CameraOpaqueTexture,_RayLight,_Indirect,_Sky;
  UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
  float3 _Forward,_Right,_Up;
@@ -106,6 +108,17 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  float2 uvDx=ddx(uv),uvDy=ddy(uv);
  bool tokyo=_FieldActive>1.5;
  bool kawasaki=_KawasakiSite>.5;
+ // Preserve the runner's toon lighting and separate wet/snow coat.
+ // Use one soft grade across skin and fabric, excluding pavement AO,
+ // reconstructed triangle normals and ground reflections.
+ [branch] if(kawasaki && tex2Dlod(_KawasakiRunner,float4(uv,0,0)).r>.49){
+    float exposed=1.-_RunnerShelter;
+    float3 ambient=1.-_Day.x*float3(.0,.055,.12)-_Day.y*float3(.012,.125,.205)
+                    -_Day.z*lerp(float3(.115,.12,.13),float3(.42,.36,.255),exposed);
+    ambient*=1.-_Climate.x*(.25+.75*exposed)*float3(.115,.092,.061);
+    c=lerp(c,dot(c,float3(.213,.715,.072)).xxx,_Climate.x*(.035+.085*exposed));
+    return float4(saturate(c*ambient),1);
+ }
  float hall=dot(w.xz,tokyo?float2(-.034899,.999391):float2(.30465,.95246));
  [branch] if(_FieldActive>.5 && _Reflections>=6 && (hall>205 || (hall<139 && hall> -186 && w.x> -380 && w.x<373 && w.y<15)) && range<48){
     float footprint=clamp(.26/max(.00001,length(rayDy)*z),2.5,23.0);
