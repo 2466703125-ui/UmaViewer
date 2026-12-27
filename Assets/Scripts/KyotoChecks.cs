@@ -269,9 +269,13 @@ public sealed partial class CourseScene {
                                     cam.fieldOfView=36;radius=1.14f;pitch=0;yaw=heading+180;
                                     bool covered=hanshin.Architecture.Sheltered(focus);
                                     float air=SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
-                                    int draws=pass.DrawnSlots;Shot($"face-{k}-{w}");
-                                    f.WriteLine($"{k},{w},{covered},{pass.Gain:F4},{air:F4},{pass.DrawnSlots-draws}");
-                                    Expect(k==0?!covered&&Mathf.Abs(pass.Gain-air)<.001f:covered&&(w==0?pass.Gain==1:pass.Gain>.94f),"face "+k+" "+w+" "+pass.Gain);
+                                    int startDraws=pass.DrawnSlots;Shot($"face-{k}-{w}");
+                                    int draws=pass.DrawnSlots-startDraws;
+                                    f.WriteLine($"{k},{w},{covered},{pass.Gain:F4},{air:F4},{draws}");
+                                    float legacy=covered?Mathf.Lerp(air,1f,.86f):air;
+                                    bool bounded=w==0?pass.Gain==1&&draws==0:
+                                        draws>0&&pass.Gain>legacy&&pass.Gain<1f&&pass.Gain<=legacy*(covered?1.02f:1.10f);
+                                    Expect(covered==(k!=0)&&bounded,"face "+k+" "+w+" "+pass.Gain);
                                 }
                                 walker.Freeze(false);
                             }
@@ -288,6 +292,8 @@ public sealed partial class CourseScene {
                             yield return KyotoBank(dir,jumps[8].p,-jumps[8].dir,Expect,Shot);
                         }
                     }
+                    if(args.Contains("-kyoto-face-pairs")&&walking&&photos)
+                        yield return KyotoFacePairs(dir,Expect,Shot);
                     if(args.Contains("-surface-test")&&walking)
                         yield return KyotoPaneChecks(dir,Expect,Shot);
                     if(args.Contains("-field-test")&&walking)
@@ -297,6 +303,53 @@ public sealed partial class CourseScene {
             }
         }
         Debug.Log($"[KyotoQA] Finish faults={fails}");Close();Application.Quit(fails==0?0:4);
+    }
+    // Render both versions before the next frame, with identical posture,
+    // weather, sky and camera. The second draw always uses the live callback.
+    IEnumerator KyotoFacePairs(string dir,Action<bool,string> expect,Action<string> shot){
+        var coat=walker.WeatherCoat;
+        var face=walker.Model.FaceRenderer;
+        using(var csv=new StreamWriter(Path.Combine(dir,"face-pairs.csv"))){
+            csv.WriteLine("place,weather,hour,cover,sky,previous,current,draws");
+            foreach(bool indoor in new[]{false,true}){
+                string place=indoor?"gallery":"apron";
+                V point=indoor?YodoLocal(65.5f,33.8f,9.6f):YodoLocal(74,-.8f,0);
+                if(!surface.Snap(point,out V start)||Mathf.Abs(start.y-point.y)>.04f){
+                    expect(false,place+" standing height");continue;
+                }
+                V aim=indoor?YodoLocal(65.5f,34.8f,9.6f):YodoLocal(73.7f,-1.8f,0);
+                HanshinProofPose(start,aim-point);
+                yield return null;
+                walker.Freeze(true);
+                foreach(var state in new[]{(0,1),(1,1),(2,1),(3,1),(3,2),(2,3)}){
+                    weather=state.Item1;
+                    hanshinClimate.SetWeather(weather,true);hanshinClimate.SetTime(state.Item2,true);
+                    MoveWalk(Vector2.zero,0);
+                    focus=walker.Model.HeadBone.transform.position+V.up*(.074f*walker.Model.BodyScale);
+                    cam.fieldOfView=36;radius=1.14f;pitch=0;yaw=heading+180;
+                    V head=feet+V.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height);
+                    float cover=hanshin.Architecture.FaceCover(head);
+                    float air=SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
+                    float before=Mathf.Lerp(air,1f,.86f*cover);
+                    string key=$"{place}-{weather}-{state.Item2}";
+                    try{
+                        coat.BindFaceLight(face,()=>before);
+                        shot(key+"-before");
+                    }finally{coat.BindFaceLight(face,RunnerFaceGain);}
+                    shot(key+"-after");
+                    var pass=coat.FaceLight;
+                    float gain=pass.Gain;
+                    bool bounded=weather==0?gain==1f&&pass.DrawnSlots==0:
+                        gain>before&&gain<1f&&gain<=before*(indoor?1.02f:1.10f)&&pass.DrawnSlots>0;
+                    expect(bounded&&Mathf.Abs(cover-(indoor?1:0))<.01f&&surface.ClearBody(feet),
+                        $"face pair {key} cover={cover:F3} {before:F4} to {gain:F4}");
+                    csv.WriteLine(FormattableString.Invariant($"{place},{weather},{state.Item2},{cover:F4},{air:F4},{before:F4},{gain:F4},{pass.DrawnSlots}"));
+                    yield return null;
+                }
+                walker.Freeze(false);
+            }
+        }
+        weather=0;hanshinClimate.SetWeather(0,true);hanshinClimate.SetTime(1,true);cam.fieldOfView=50;
     }
     IEnumerator KyotoBank(string dir,V p,V d,Action<bool,string> check,Action<string> shot){
         using(var trace=new StreamWriter(Path.Combine(dir,d.x<0?"bank.csv":"bank-reverse.csv"))){

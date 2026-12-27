@@ -232,6 +232,16 @@ internal sealed partial class SapporoWalkSurface {
     }
 }
 public sealed partial class CourseScene {
+    // Return part of the ambient weather loss on the skin pass alone.
+    // Snow reflects more diffuse light at the apron. Under a canopy the
+    // old gain already approached 1, so reduce the remaining loss gently.
+    static float KyotoFaceGain(float air,float cover,float snow,float night){
+        float fill=(.25f+.06f*Mathf.Clamp01(snow))*(1f-.30f*Mathf.Clamp01(night));
+        // Bound the relative boost even during a dusk or weather blend.
+        float open=Mathf.Min(air*1.098f,Mathf.Lerp(air,1f,fill));
+        return Mathf.Lerp(open,1f,.89f*Mathf.Clamp01(cover));
+    }
+
     bool enhancedKyoto=true;
     bool KyotoActive=>selected=="10008"&&HanshinNativeActive;
     void KyotoView(int view){

@@ -106,7 +106,9 @@ public sealed partial class CourseScene
             // still gets the common sky grade, so keep just a small diffuse
             // correction there. Same root and jump reference as the coat.
             Vector3 head=feet+Vector3.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height);
-            return Mathf.Lerp(air,1f,.86f*building.FaceCover(head));
+            float cover=building.FaceCover(head);
+            if(building.Yodo)return KyotoFaceGain(air,cover,hanshinClimate.Climate.z,hanshinClimate.Daylight.z);
+            return Mathf.Lerp(air,1f,.86f*cover);
         }
         if(!NaturalPreview || !details.ClimateActive)return 1;
         var c=Shader.GetGlobalVector(ClimateId);

@@ -164,8 +164,13 @@ def inspect(q, a):
             {(k, w) for k in (0, 6, 13, 18) for w in range(4)}, 'weather coverage')
     for r in faces:
         roof, gain, sky = r['location'] != '0', float(r['gain']), float(r['sky'])
-        require(r['covered'] == str(roof) and (sky < gain <= 1 if roof and r['weather'] != '0'
-                else abs(gain-sky) < .001), r)
+        # Daylight checks use the actual sky attenuation and roof masks.
+        previous = sky + (1-sky)*(.86 if roof else 0)
+        fill = .31 if r['weather']=='3' else .25
+        target = 1-(1-sky)*(1-fill)*(.11 if roof else 1)
+        require(r['covered']==str(roof) and abs(gain-target)<.00015 and
+                (gain==1 and int(r['slots'])==0 if r['weather']=='0' else
+                 int(r['slots'])>0 and previous<gain<1 and gain<=previous*(1.02 if roof else 1.10)), r)
     photos = sorted(d.glob('*.jpg'))
     for file in photos:
         with Image.open(file) as im:
