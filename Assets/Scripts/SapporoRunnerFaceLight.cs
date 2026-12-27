@@ -65,9 +65,12 @@ internal sealed class SapporoRunnerFaceLight : ScriptableRenderPass, IDisposable
     }
     // Kawasaki already grades skin and fabric together. Only trim the extra
     // frontal toon light, fading out at night with the same interpolated sky.
-    internal static float KawasakiGain(Vector3 climate,Vector4 daylight)
+    internal static float KawasakiGain(HanshinClimate sky)
     {
-        float trim=.030f+.020f*climate.x+.013f*climate.z;
+        // Noon skin multipliers: clear .9700, overcast .9900, rain .9508,
+        // snow .8900. Use the same interpolated weights as the atmosphere.
+        var daylight=sky.Daylight;
+        float trim=.030f-.020f*sky.OvercastWeight+.0192f*sky.Climate.y+.080f*sky.Climate.z;
         float light=Mathf.Clamp01(1f-.25f*daylight.x-.35f*daylight.y-daylight.z);
         return 1f-trim*light;
     }
@@ -109,7 +112,7 @@ public sealed partial class CourseScene
         if(HanshinNativeActive){
             bool kawasaki=KawasakiActive;
             float air=kawasaki
-                ? SapporoRunnerFaceLight.KawasakiGain(hanshinClimate.Climate,hanshinClimate.Daylight)
+                ? SapporoRunnerFaceLight.KawasakiGain(hanshinClimate)
                 : SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
             var building=hanshin.Architecture;
             if(air>=.9999f || !building)return air;

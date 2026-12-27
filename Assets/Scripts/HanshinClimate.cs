@@ -27,6 +27,9 @@ internal sealed class HanshinClimate:MonoBehaviour {
  static readonly V[] rays={new V(.92f,.23f,.32f).normalized,new V(-.28f,.94f,-.18f).normalized,new V(-.96f,.19f,-.24f).normalized,new V(.22f,.65f,-.73f).normalized};
  V sun,sunFrom;
  internal int Weather=>weather; internal int Period=>period; internal Vector3 Climate=>climate;
+ // Rain and snow already carry their own cloud cover in climate.x.
+ // Recover just the overcast preset's share, including interrupted fades.
+ internal float OvercastWeight=>Mathf.Clamp01((climate.x-forecast[2].x*climate.y-forecast[3].x*climate.z)/forecast[1].x);
  internal Vector4 Daylight=>day;
  internal bool Temporal=>reconstruction?.Temporal==true;internal bool Upscaled=>reconstruction?.Upscaled==true;
  internal bool RayActive=>ray!=null&&!ray.Failed&&ray.Output&&ray.Samples>0;

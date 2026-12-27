@@ -288,10 +288,13 @@ public sealed partial class CourseScene
             int draws=pass.DrawnSlots;
             shot(label);
             float gain=pass.Gain;
-            bool night=hanshinClimate.Period==3;
-            check(night ? gain==1f&&pass.DrawnSlots==draws
-                        : gain>=.935f&&gain<1f&&pass.DrawnSlots>draws,
-                  $"portrait {label} skin gain={gain:F4}");
+            int period=hanshinClimate.Period;
+            float noon=new[]{.9700f,.9900f,.9508f,.8900f}[hanshinClimate.Weather];
+            float daylight=new[]{.75f,1f,.65f,0f}[period];
+            var head=feet+V.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height);
+            float expected=Mathf.Lerp(1,noon,daylight*(1-.5f*hanshin.Architecture.FaceCover(head)));
+            check(Mathf.Abs(gain-expected)<.0001f&&(period==3?pass.DrawnSlots==draws:pass.DrawnSlots>draws),
+                  $"portrait {label} skin gain={gain:F4} expected={expected:F4}");
         }
         foreach(var pose in new (string id,V point,V facing)[]{
             ("ramp",new V(-128.5f,0,8.6f),V.back),
@@ -363,7 +366,10 @@ public sealed partial class CourseScene
                     }
                     finally {hanshinClimate.SetAA(0);}
                 }
-                foreach(var condition in new[]{(2,1,"rain"),(0,3,"night"),(3,2,"snow"),(3,1,"snow-noon")})
+                foreach(var condition in new[]{
+                    (2,1,"rain"),(0,3,"night"),(3,2,"snow"),(3,1,"snow-noon"),
+                    (1,1,"cloudy"),(1,0,"cloudy-morning"),(1,2,"cloudy-dusk"),
+                    (1,3,"cloudy-night"),(3,0,"snow-morning"),(3,3,"snow-night")})
                 {
                     hanshinClimate.SetWeather(condition.Item1,true);
                     hanshinClimate.SetTime(condition.Item2,true);
@@ -375,7 +381,7 @@ public sealed partial class CourseScene
                         bool snowTrack=pose.id=="track"&&condition.Item3=="snow-noon";
                         if(snowTrack)for(int i=0;i<12;i++)coat.State.Advance(3,.25f,0,0);
                         Compare("face-"+pose.id+"-"+condition.Item3);
-                        if(snowTrack||condition.Item1==2&&pose.id=="track")
+                        if(pose.id=="track"&&condition.Item2==1)
                         {
                             focus=feet+V.up*(.94f*model.BodyScale);radius=2.71f;
                             Compare("runner-track-"+condition.Item3);
@@ -383,6 +389,35 @@ public sealed partial class CourseScene
                         }
                     }
                     finally {coat.State=original;}
+                }
+                if(pose.id=="track")
+                {
+                    // The synchronous PNG captures above take longer than a fade.
+                    // Start the clock on a fresh Player frame after that work.
+                    hanshinClimate.SetTime(1,true);
+                    hanshinClimate.SetWeather(3,true);
+                    yield return null;
+                    yield return null;
+                    foreach(int next in new[]{1,3})
+                    {
+                        float start=pass.Gain,previous=start;
+                        int firstFrame=Time.frameCount;
+                        float target=next==1?.99f:.89f;
+                        hanshinClimate.SetWeather(next);
+                        bool smooth=true;
+                        int between=0;
+                        float until=Time.unscaledTime+2.45f;
+                        while(Time.unscaledTime<until)
+                        {
+                            yield return null;
+                            float current=pass.Gain;
+                            smooth&=(current-previous)*Mathf.Sign(target-start)>=-.0001f;
+                            if(current>.891f&&current<.989f)between++;
+                            previous=current;
+                        }
+                        check(smooth&&between>0&&Mathf.Abs(previous-target)<.0001f,
+                              $"face weather fade {start:F4} to {previous:F4} intermediate={between} frames={Time.frameCount-firstFrame}");
+                    }
                 }
             }
             finally
