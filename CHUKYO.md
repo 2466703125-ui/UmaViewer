@@ -2,6 +2,8 @@
 
 本地分支 `feature/chukyo` 从 `feature/infield-links` 的 `93ba5d3` 分出。Unity 工程位于 `D:\Projects\赛马娘\Chukyo-Integrated-Source`，构建独立输出至同级的 `CourseViewer-Integrated-Chukyo`。保留中京原有 ID、选择器、起跑闸、运动控制器和天气。京都与其他分支可分别合并。
 
+**近景更新**　从 [近景改动与验证](CHUKYO_NEAR.md) 查看第六轮结果。三张反馈图对应服务路、黄屋和马圈前庭，另有看台、地下通道、设备房、绿化、展车和天气对照。
+
 ## 直接体验
 
 双击同级目录的 **启动中京10007.cmd**。默认 DX12、2560 × 1440 窗口。使用本机已安装的 UmaViewer 日服资源配置。源码仓库不保存本机配置、游戏原始网格、角色、贴图或缓存。
@@ -15,7 +17,7 @@
 | F5 | 自由镜头下收放七台临时障碍。平地模式默认收起 |
 | F8 | 原场与增强版切换。中京单独记忆开关状态 |
 
-建议先在公园入口进入地下道，穿过弯道走到内场。返回展车站台后，由站台楼梯下到前场，穿过看台东侧首层大厅登上双帽馆。亮相圈另有通往飞马馆的路线。三条长路线、分区和往返足迹可在 `D:\Projects\赛马娘\Course-Test\Chukyo\中京实跑与机位.html` 中交互查看。
+建议先在公园入口进入地下道，穿过弯道走到内场。返回展车站台后，由站台楼梯下到前场，穿过看台东侧首层大厅登上双帽馆。亮相圈另有通往飞马馆的路线。三条长路线、分区和往返足迹可在 `D:\Projects\赛马娘\Course-Test\Chukyo\中京实跑与机位-6.html` 中交互查看。打开同目录的 `中京近景优化对照.html`，可在 56 个机位拖动分隔条看优化前后。
 
 ## 取材与重建范围
 
@@ -24,7 +26,7 @@
 - [跑道和坡度](CHUKYO_TRACK.md)使用本地 10007 草砂面、终点和五组可动栏，生成方向场、草叶、割草条纹和砂道表面。草 A、砂的模型内栏外移 1 米测线长 1759.422、1581.616 米，高差 3.461、3.341 米。JRA 标称 1705.9、1530 米，高差 3.5、3.4 米。为保持原生闸位和支线对齐，保留 **+53.522、+51.616 米** 的长度偏差。
 - [看台与亮相圈](CHUKYO_STAND.md)采用飞马馆、双帽馆两翼，含六层通廊、折返楼梯、指定席、玻璃席、映像厅、餐饮与售票区。两馆合计布置 4800 个观赛席，双帽馆数量和具体排布为估算。静态名铁展车对准原生站棚，前后两车可进，中间车关闭。可编辑源在 `Course-Test\Chukyo\Stand\ChukyoStand.blend`。
 - [障碍配置与位置依据](CHUKYO_HURDLES.md)采用改建后临时置障的方式。无独立障碍环道。号位、安装角度和跨度按公开图示及实测地形拟合。
-- 计时板在原 `monitor_A` 开口处显示本地行进里程、天气和赛事信息。板面为自制 2048 × 1024 图集。保留内场舞台和游乐设施，补入两组小马围栏与 240 株分区树木。外围 44 个分区由本地 GSI 地形与 OSM 建筑、道路、水体数据生成，建筑高度缺失处采用推定。详见 [地理数据与署名](CHUKYO-GEODATA.txt)。
+- 计时板在原 `monitor_A` 开口处显示本地行进里程、天气和赛事信息。板面为自制 2048 × 1024 图集。保留内场舞台和游乐设施，补入两组小马围栏与 240 株分区树木。外围 46 个分区由本地 GSI 地形与 OSM 建筑、道路、水体数据生成，建筑高度缺失处采用推定。详见 [地理数据与署名](CHUKYO-GEODATA.txt)。
 - 天气与时段沿用现有系统。看台独立光场和遮雨高度图叠加通道顶板，通行面、阻挡面、视觉细节分开。玻璃、立柱、扶手和树干按可见几何提供阻挡。场外街区为远景，未进行城市通行验收。
 
 ### 六个原有坡口
@@ -40,7 +42,7 @@
 
 碰撞与通行采用同一批截面。遮蔽高度图按通道顶部高度计算雨雪遮挡。公园道加入排水边带、引导线、灯和墙面分色。实际施工图、封闭管理区及赛日单向管理规则不可由这些记录确定。
 
-## 第三版实跑
+## 第三版实跑记录（4b84f1c，近景更新前）
 
 使用本机 Unity 2022.3.62f3c1、URP 14.0.12 和同一份 Windows Player，DX12 与 DX11 各独立跑完一轮。加载带动画角色 1001，体型倍率 0.9829。每条路线仅在起点放置，通过 60 Hz 运动输入逐段前进。照片和性能采样分开。见 [复测方法和字段](CHUKYO_CHECKS.md)。
 
@@ -76,13 +78,13 @@ RTX 5070 Laptop GPU，原生比例 1.0，URP 4× MSAA，垂直同步关闭，限
 
 ```powershell
 .\Tools\ChukyoBuild.ps1 -Tag Release -BuildOnly
-.\Tools\ChukyoRegression.ps1 -Series 3 -ReviewOnly
-.\Tools\ChukyoRegression.ps1 -Series 4 -NoBuild
+.\Tools\ChukyoRegression.ps1 -Series 6 -ReviewOnly
+.\Tools\ChukyoRegression.ps1 -Series 7 -NoBuild
 ```
 
-运行依赖本地资源配置和原始 10007。单独编译不需要 Blender 或地理数据下载。复核读取本地 `Survey` 原始导出、`umaviewer-racecourse` 的 Python 脚本和 NumPy、Shapely。保留 `Tools/ChukyoPlans` 的赛道、通行和障碍计划，另两组计划随场景数据存放。可通过 `-chukyo-survey` 在独立试验目录重新测量原场。磁盘空间有限，本机仅此工作树的 Unity `Library` 使用 `E:\UmaViewer-UnityCache\Chukyo-93ba5d3` 联接，工程、构建和试跑数据都在 D 盘。
+运行依赖本地资源配置和原始 10007。单独编译不需要 Blender 或地理数据下载。复核读取本地 `Survey` 原始导出、`umaviewer-racecourse` 的 Python 脚本和 NumPy、Shapely。保留 `Tools/ChukyoPlans` 的赛道、通行和障碍计划，另两组计划随场景数据存放。可通过 `-chukyo-survey` 在独立试验目录重新测量原场。此工作树的 Unity `Library` 使用 `E:\UmaViewer-UnityCache\Chukyo-93ba5d3` 联接，工程、当前构建与第六轮试跑结果均在 D 盘。早期的部分试验记录和备份使用 E 盘联接。
 
-合并时优先核对 `CourseScene.cs`、`CoursePanel.cs`、`HanshinCourse.cs`、`HanshinDetail.cs`、`HanshinClimate.cs`、`HanshinWalkSurface.cs`、`HanshinVision.cs` 和探索面板中的赛场分派。保留其他赛场自己的 ID、启用状态和渲染参数。中京的运行时、编辑器入口、生成工具与资源分别以 Chukyo 命名。未改动京都工程、原启动脚本或 InfieldLinks 的构建输出。
+合并时优先核对 `HanshinArchitecture.shader`、`TokyoTrackGrass.cs`、`CourseScene.cs`、`CoursePanel.cs`、`HanshinCourse.cs`、`HanshinDetail.cs`、`HanshinClimate.cs`、`HanshinWalkSurface.cs`、`HanshinVision.cs` 和探索面板中的赛场分派。保留其他赛场自己的 ID、启用状态和渲染参数。中京的运行时、编辑器入口、生成工具与资源分别以 Chukyo 命名。未改动京都工程、原启动脚本或 InfieldLinks 的构建输出。
 
 ## 复用核对
 

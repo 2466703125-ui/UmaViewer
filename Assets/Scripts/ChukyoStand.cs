@@ -66,12 +66,27 @@ internal sealed partial class HanshinArchitecture {
             }
         }finally{Resources.UnloadAsset(file);}
     }
+    // Below the slab behind the closed B1 gallery glass. The pane itself
+    // already supplies the solid boundary. Keep the ramp mouth unobstructed.
+    void ChukyoRampPlinth(){
+        var s=new Sector();
+        var x=new V(.9961947f,0,.08715574f);
+        var n=new V(-x.z,0,x.x);
+        var origin=new V(-131.970057f,0,62.736784f)+n*63.77f;
+        V Foot(float u)=>origin+x*u-Y*4.08f;
+        V Edge(float u)=>origin+x*u+Y*(-4.055f+4.145f*(u-7)/38);
+        s.view.Quad(Foot(9.99f),Foot(23.01f),Edge(23.01f),Edge(9.99f),Color(0xcdcac2,7),-n);
+        Flush("Chukyo | B1 ramp plinth",s);
+    }
     internal void LoadChukyoStand(){
         var shader=Resources.Load<Shader>("HanshinArchitecture");
         var glass=Resources.Load<Shader>("HanshinViewingGlass");
         if(!shader||!shader.isSupported||!glass||!glass.isSupported)
             throw new InvalidDataException("Chukyo stand shader unsupported");
         mat=Own(new Material(shader));
+        mat.EnableKeyword("CHUKYO_SURFACES");
+        ChukyoFinishes.Bind(mat,false);
+        mat.SetTexture("_ChukyoTimber",Resources.Load<Texture2D>("SapporoStudy/japanese_cedar_planks_diff_1k"));
         chukyoGlass=Own(new Material(glass));
         var district=Resources.Load<TextAsset>("Chukyo/Stand/District");
         var cover=Resources.Load<TextAsset>("Chukyo/Stand/Cover");
@@ -89,6 +104,7 @@ internal sealed partial class HanshinArchitecture {
             }
             ChukyoIllumination();
             ReadDistrict(district,chukyoGlass,true);
+            ChukyoRampPlinth();
             Debug.Log($"[ChukyoStand] groups={FieldSections} floors={FieldTreads} walls={FieldWalls} tri={Tris}");
         }finally{
             if(district)Resources.UnloadAsset(district);

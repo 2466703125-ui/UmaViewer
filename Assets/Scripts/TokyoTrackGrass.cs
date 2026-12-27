@@ -93,7 +93,7 @@ internal sealed class TokyoTrackGrass : IDisposable
     }
 
     internal TokyoTrackGrass(Transform root,MeshFilter[] sources,Material grass,
-                            BitArray jumpTurf,Vector2Int origin,int width,Vector4 water)
+                            BitArray jumpTurf,Vector2Int origin,int width,Vector4 water,Func<Vector2,bool> extraLawn=null)
     {
         this.root=root; this.grass=grass; this.jumpTurf=jumpTurf;
         this.origin=origin; this.width=width; this.water=water;
@@ -105,6 +105,12 @@ internal sealed class TokyoTrackGrass : IDisposable
             bool selected=pass==0 ? (n=="turf_lm00"||n=="turf_lm01") :
                           pass==1 ? (n=="dirt_lm00"||n=="dirt_lm01") :
                                     (n=="base_lm00"||n=="base_lm01");
+            if (extraLawn!=null && (n=="base_lm00"||n=="base_lm01")) {
+                // Sample genuine lawn UV islands. Raised paving in the same
+                // renderer vetoes blades even when it is only 1 cm higher.
+                if(pass<2 && f.sharedMesh && f.sharedMesh.isReadable) Add(f,pass,extraLawn);
+                continue;
+            }
             if (!selected || !f.sharedMesh || !f.sharedMesh.isReadable) continue;
             Add(f,pass);
         }
@@ -113,15 +119,17 @@ internal sealed class TokyoTrackGrass : IDisposable
 
     static Vector2Int Key(float x,float z) => new Vector2Int(Mathf.FloorToInt(x/Cell),Mathf.FloorToInt(z/Cell));
 
-    void Add(MeshFilter f,int pass)
+    void Add(MeshFilter f,int pass,Func<Vector2,bool> extraLawn=null)
     {
         Mesh mesh=f.sharedMesh;
         V[] p=mesh.vertices;
         Matrix4x4 m=root.worldToLocalMatrix*f.transform.localToWorldMatrix;
         for (int i=0;i<p.Length;i++) p[i]=m.MultiplyPoint3x4(p[i]);
         int[] ix=mesh.triangles;
+        var uv=extraLawn==null?null:mesh.uv;
         for (int i=0;i<ix.Length;i+=3)
         {
+            if(extraLawn!=null && extraLawn((uv[ix[i]]+uv[ix[i+1]]+uv[ix[i+2]])/3)!=(pass==0))continue;
             V a=p[ix[i]], b=p[ix[i+1]], c=p[ix[i+2]];
             V n=V.Cross(b-a,c-a);
             if (Mathf.Abs(n.y)<.000002f || n.y*n.y<.19f*n.sqrMagnitude) continue;

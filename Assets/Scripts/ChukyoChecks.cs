@@ -678,9 +678,16 @@ public sealed partial class CourseScene
         var positions=new V[count];
         using (var log=q.Csv("milliseconds","spot,frame,ms,x,y,z")) {
             int n=ActiveWalkSpots.Length;
-            foreach (int spot in new[]{0,Math.Min(n-1,5),n-1}.Distinct()) {
-                Travel(spot);
-                if (!ChukyoRunnerReady || walkSpot!=spot) {
+            // The last two are measurement poses, never added to the public navigation list.
+            foreach (int spot in new[]{0,Math.Min(n-1,5),n-1,n,n+1}.Distinct()) {
+                bool nearby=spot>=n;
+                if (nearby) {
+                    var target=spot==n?new V(132.1f,0,-45.36f):new V(246.5f,.01f,-73);
+                    if(!surface.Snap(target,out V landing) || Mathf.Abs(landing.y-target.y)>.08f)
+                        throw new InvalidDataException("Missing detail surface "+spot);
+                    HanshinProofPose(landing,spot==n?V.back:V.right);
+                } else Travel(spot);
+                if (!ChukyoRunnerReady || (!nearby && walkSpot!=spot)) {
                     q.Check(false,"perf unavailable at "+spot);
                     continue;
                 }

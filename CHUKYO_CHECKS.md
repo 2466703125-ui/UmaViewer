@@ -1,6 +1,6 @@
 # 中京 10007 角色实跑复核
 
-本页说明如何重跑。实测结论应以对应构建的 Player 日志、计划表和导出结果为准。
+本页说明如何重跑。新增 5 条近景往返、六个坡口和图像检查见 [近景改动与验证](CHUKYO_NEAR.md)。实测结论应以对应构建的 Player 日志、计划表和导出结果为准。
 
 [JRA 改建后赛道资料](https://www.jra.go.jp/facilities/race/chukyo/course/)记录了 2012 年 3 月重新开放后的左回路线。草 A 道和砂道各跑独立闭合圈，重点检查三、四弯、末直线约 2% 的上坡和分岔。两处可动障碍与其余五个号位只在临时障碍组装时测。开放通道按[场内设施](https://www.jra.go.jp/facilities/race/chukyo/rcmap/)和重建后的分层路面单独规划。公开资料不提供 Unity 坐标或楼板标高。
 
@@ -33,7 +33,7 @@ $stand = "$PWD\Assets\Resources\Chukyo\Stand"
 | `spots` | 原导航落点 | 逐处调用原快捷到达，核对落点和碰撞，保存 `stops.csv` |
 | `photos` | 可选 `shots.csv` 使用 `name,x,y,z,tx,ty,tz,fov` | 原相机渲染全景、终点四种天气、雨夜及给定视角 |
 | `select` | 无 | 检查四种天气、雨量过渡、F8 开关、四次置障切换的渲染和碰撞数量、东京／中京／阪神／札幌／中京的原面板按钮命中和返回后角色动作 |
-| `perf` | 无 | 仅限非批处理 Player。终点行走、飞马露台与围场运镜，分开热身 120 帧，再各取 480 帧，输出 `milliseconds.csv` |
+| `perf` | 无 | 仅限非批处理 Player。终点行走、飞马露台、围场、长屋绿篱与马圈前庭运镜，分开热身 120 帧，再各取 480 帧，输出 `milliseconds.csv` |
 
 路线和机位名使用不含路径分隔符、引号及逗号的唯一名称。多模式以英文逗号分隔。`-only lap-turf,pace-turf` 按前缀筛选路线、障碍或自定义机位。`-chukyo-shots view-,lap-turf-start` 可只保存指定前缀的图片，所有路线照常检查。`-motion-only` 关闭截图，不能和 `photos` 同用。临时障碍的 `jumps`、`jump-controls` 可以一起运行，和常规平地跑圈分开执行。
 

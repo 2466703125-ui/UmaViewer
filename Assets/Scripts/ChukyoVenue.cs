@@ -23,6 +23,7 @@ internal sealed partial class HanshinDetail {
         chukyoTrack=new ChukyoTrack(root);
         ArrangeChukyo(false,0);
         Architecture=HanshinArchitecture.MakeChukyo(this,root,paths,original);
+        ChukyoPaving(original);
         ChukyoStops=new (string zh,string en,V point,float heading)[]{
             ("草地终点","Turf finish",new V(-96,0,21.5f),-95.5f),
             ("砂地直道","Dirt finish",new V(-96,0,-6.6f),-95),
@@ -44,6 +45,7 @@ internal sealed partial class HanshinDetail {
             lastWeather=weather;lastTime=period;
         }
         chukyoTrack.UpdateForCamera(camera);
+        Architecture?.ChukyoHedgeFrame(camera);
     }
     void RestoreChukyo(){
         chukyoTrack?.Dispose();
@@ -67,6 +69,7 @@ internal sealed partial class HanshinDetail {
                 V foot=new V(b.center.x,b.min.y,b.center.z);
                 if(b.size.y<3.96f||V.Distance(foot,new V(cap.x,cap.y,cap.z))>.05f)
                     throw new InvalidDataException("Chukyo ramp moved "+foot);
+                cap.crown=b.max.y;
                 remove.Add(cap.first);remove.Add(cap.first+1);
             }
             var copy=Own(Instantiate(source));copy.name=source.name+" Chukyo ramps";
@@ -92,6 +95,9 @@ internal sealed partial class HanshinArchitecture {
         a.LoadChukyoLinks();
         a.LoadChukyoHurdles();
         a.LoadChukyoContext();
+        a.LoadChukyoHouses(detail,native);
+        a.LoadChukyoHedges(detail,native);
+        a.LoadChukyoOutbuildings(detail,native);
         a.LoadChukyoPark(detail,native);
         return a;
     }

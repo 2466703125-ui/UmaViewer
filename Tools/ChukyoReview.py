@@ -21,7 +21,8 @@ def pack(k):
             yield run,dict(points=path,meters=round(float(meta['distance']),2),
                           gap=round(100*float(meta['endGap']),2),frames=i+1,tag=k)
 data={}
-for category in ['Tracks','Through','Park','Stands']:
+near='Near' in audit['counts']
+for category in (['Near'] if near else [])+['Tracks','Through','Park','Stands']:
     data.update(pack(category))
 images={
 'Stands':[
@@ -45,6 +46,11 @@ images={
 'Jumps':[('press-hurdle1','一号 · 助跑'),('air-hurdle1','一号 · 飞越'),('air-hurdle6','六号 · 飞越'),('exit-hurdle6','六号 · 落地后跑出')]
 }
 captions={'Stands':'看台与展车','Tracks':'赛道与闸位','Park':'地下通道与内场','Through':'连续通行','Jumps':'临时置障'}
+if near:
+    captions['Near']='近景实跑'
+    images['Near']=[('near-service-out-mid-1','砂道旁服务路'),('near-hedge-out-mid-1','绿篱外草地'),
+        ('near-hedge-back-mid-2','雨天返程'),('near-lodge-out-mid-1','长屋与绿篱之间'),
+        ('near-yard-out-mid-1','围场洗马垫'),('west-depot-out-mid-2','西侧库房')]
 def url(k,name):
     p=folder(k,12)/(name+'.png')
     with p.open('rb') as f:
@@ -60,7 +66,7 @@ weathers.append((url('Tracks','overview'),'场区俯瞰'))
 weathers.extend([('Survey/stock-overview.png','原场俯瞰'),('Survey/stock-finish.png','原场直道')])
 weatherButtons=''.join(f'<button data-src="{src}">{label}</button>' for src,label in weathers)
 records=''
-for k,name in [('Tracks','赛道'),('Through','连续通行'),('Stands','看台'),('Park','通道与围场'),('Jumps','置障'),('Select','切场'),('Perf','窗口帧时间')]:
+for k,name in [('Tracks','赛道'),('Through','连续通行'),('Stands','看台'),('Park','通道与围场'),('Jumps','置障'),('Select','切场'),('Perf','窗口帧时间')]+([('Near','近景实跑')] if near else []):
     links=[]
     for api in [12,11]:
         ff=folder(k,api)
@@ -70,7 +76,10 @@ for k,name in [('Tracks','赛道'),('Through','连续通行'),('Stands','看台'
         links.append(s)
     records+='<tr><td>'+name+'</td><td>'+'</td><td>'.join(links)+'</td></tr>'
 perf=''
-for name,spot in [('终点行进','0'),('飞马馆转动镜头','5'),('围场转动镜头','22')]:
+sites=[('终点行进','0'),('飞马馆转动镜头','5'),('围场转动镜头','22')]
+if '23' in audit['DX12']['sites']:
+    sites.extend([('长屋绿篱转动镜头','23'),('马圈前庭转动镜头','24')])
+for name,spot in sites:
     line=[name]
     for api in [12,11]:
         m=audit[f'DX{api}']['sites'][spot]
@@ -112,8 +121,8 @@ td,th{border-bottom:1px solid var(--line);padding:10px 6px}th{background:#e3ebe5
 <header><div><div><small>CHUKYO　 /　 10007　　　　A COURSE</small><h1>中京竞马场</h1></div><span>实跑记录　·　2560 × 1440　·　DX12 / DX11</span></div></header>
 <main>
 <a id="hero" target="_blank" href="@FRONT@"><img id="large" src="@FRONT@" alt="主看台全貌"></a>
-<nav><button class="on" data-src="@FRONT@">主看台</button>@WEATHER@</nav>
-<div class="metrics"><div><strong>@LENGTH@ km</strong>每套图形接口的路线合计</div><div><strong>4 + 7</strong>闭合圈与起跑合流段</div><div><strong>32 × 2</strong>步行路线与往返方向</div><div><strong>@CLOSE@ cm</strong>最大整圈闭合差</div></div>
+<nav><button class="on" data-src="@FRONT@">主看台</button>@WEATHER@</nav>@NEAR@
+<div class="metrics"><div><strong>@LENGTH@ km</strong>每套图形接口的路线合计</div><div><strong>4 + 7</strong>闭合圈与起跑合流段</div><div><strong>@WALKS@ × 2</strong>步行路线与往返方向</div><div><strong>@CLOSE@ cm</strong>最大整圈闭合差</div></div>
 <section><h2><small>01　 /　 RUN LOG</small>角色走过的路线</h2>
 <div class="box"><div class="inset"><select aria-label="选择路线" id="runs"></select><span id="stats"></span></div>
 <svg viewBox="0 0 960 312" id="plan" role="img" aria-label="水平足迹，右侧为正 X，上方为正 Z">
@@ -143,9 +152,11 @@ const keys={'lap-turf':'草地 · 小跑整圈','pace-turf':'草地 · 快跑整
 'winner-parade':'归途马道至亮相圈','west-screen':'西坡道至大屏','inner-home':'内场与前场','public-park':'公园地下道','pony-pens':'小马围场',
 'media-hall':'映像厅','paddock-gallery':'环形回廊','paddock-view':'亮相圈看台','panorama-express':'展车车厢','panorama-platform':'展车站台',
 'pegasus-30-stairs':'飞马馆东楼梯','pegasus-92-stairs':'飞马馆西楼梯','pegasus-front':'飞马馆前区','pegasus-street':'飞马馆入口',
+'near-service':'砂道服务路','near-hedge':'绿篱外草地','near-lodge':'长屋墙边','near-yard':'马圈前庭','west-depot':'西侧库房',
 'twin-64-stairs':'双帽馆楼梯','winners-view':'获胜马匹通道'};
-const groups={Tracks:'跑道与合流',Through:'连续通行',Park:'内场与地下道',Stands:'看台与展车'};
+const groups={Near:'近景复测',Tracks:'跑道与合流',Through:'连续通行',Park:'内场与地下道',Stands:'看台与展车'};
 for(const k in groups){
+  if(!Object.values(data).some(r=>r.tag===k))continue;
   const g=document.createElement('optgroup'); g.label=groups[k]; runs.append(g);
   for(const [name,r] of Object.entries(data)){
     if(r.tag!==k)continue;
@@ -179,11 +190,18 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   el('hero').href=el('large').src=b.dataset.src;el('large').alt=b.textContent;
 });
 </script></html>"""
-for key,value in {'FRONT':url('Stands','view-chukyo-stand'),'WEATHER':weatherButtons,'LENGTH':f'{total/1000:.2f}',
+summary=''
+if near:
+    check=audit['Near']
+    summary=(f"<p>近景复测含 {check['run_count']} 个方向，总计 {check['horizontal_m']:.2f} 米，"
+             f"长屋和绿篱的双侧接触最大偏差 {1000*check['contacts']['max_abs_gap_m']:.2f} 毫米。"
+             "在下方选择器切换到近景路线查看足迹。</p>")
+for key,value in {'NEAR':summary,'FRONT':url('Stands','view-chukyo-stand'),'WEATHER':weatherButtons,'LENGTH':f'{total/1000:.2f}',
+        'WALKS':str(sum(r['runs'] for k,r in audit['counts'].items() if k!='Tracks')//2),
         'CLOSE':str(max(r['gap'] for name,r in data.items() if name.startswith(('lap-','pace-')))),
         'GALLERY':gallery,'PERF':perf,'LOGS':records,'VERSION':version,'TRACK':tag('Tracks',12),
         'PATHS':json.dumps(data,ensure_ascii=False,separators=(',',':'))}.items():
     html=html.replace('@'+key+'@',value)
-page=root/'中京实跑与机位.html'
+page=root/('中京实跑与机位.html' if version=='3' else f'中京实跑与机位-{version}.html')
 page.write_text(html,encoding='utf8')
 print(page,len(data),len(html))

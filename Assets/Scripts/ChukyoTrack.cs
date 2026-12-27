@@ -137,7 +137,7 @@ internal sealed class ChukyoTrack : IDisposable
         var meshes = active.ToArray();
         RailCovers(meshes);
         // There is no separate jump course or water obstacle on this site.
-        blades = new TokyoTrackGrass(root, meshes, seasonal[2], new BitArray(w*h), origin, w, Vector4.zero);
+        blades = new TokyoTrackGrass(root, meshes, seasonal[2], new BitArray(w*h), origin, w, Vector4.zero, HanshinDetail.ChukyoLawn);
         SetWeather(0,1);
         Debug.Log($"[ChukyoTrack] surfaces={count} turf={blades.TurfFaces} fixedTops={RailTops.Count} switchGroups={groups.Count}");
     }

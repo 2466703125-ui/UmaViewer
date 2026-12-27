@@ -6,6 +6,7 @@ using V=UnityEngine.Vector3;
 [Serializable] internal sealed class ChukyoLayout {
     [Serializable] internal sealed class Cap {
         public string mesh; public int count,first; public float x,y,z;
+        [NonSerialized] public float crown;
     }
     [Serializable] internal sealed class Stop {
         public string zh,en; public float x,y,z,heading;
@@ -37,6 +38,7 @@ internal sealed partial class HanshinArchitecture {
     // Write roof heights to the common canopy red channel before the GPU
     // and face-light copies diverge. The upper grass stays above this layer.
     void AddChukyoShelter(byte[] rgba){
+        AddChukyoHouseShelter(rgba);
         foreach(var path in chukyoPlan.paths){
             for(int k=1;k<path.sections.Length;k++){
                 var a=path.sections[k-1];var b=path.sections[k];
@@ -57,7 +59,10 @@ internal sealed partial class HanshinArchitecture {
             }
         }
     }
+    // The original end caps reached up to the lawn. Retain a solid lintel
+    // between that surveyed edge and the new soffit at each genuine mouth.
     void LoadChukyoLinks(){
+        int portals=0;
         foreach(var path in chukyoPlan.paths){
             var s=new Sector();
             bool park=path.@public;
@@ -68,6 +73,30 @@ internal sealed partial class HanshinArchitecture {
             var gold=Color(0xe8bd61,55);
             var top=Color(0xc3c6bc,53);
             float h=path.Rise;
+            void Portal(ChukyoLayout.Section end,ChukyoLayout.Section inside){
+                foreach(var cap in chukyoPlan.caps){
+                    if(V.Distance(end.P,new V(cap.x,cap.y,cap.z))>.05f)continue;
+                    float rise=cap.crown-end.y;
+                    if(rise<h)throw new InvalidDataException("Insufficient Chukyo portal height");
+                    var outward=V.Cross(end.R,Y).normalized;
+                    if(V.Dot(outward,inside.P-end.P)>0)outward=-outward;
+                    V w=end.R+end.R.normalized*.009f;
+                    V foot=end.P+Y*h;
+                    V ledge=end.P+Y*rise;
+                    s.view.Quad(foot-w,foot+w,ledge+w,ledge-w,wall,outward);
+                    s.wall.Quad(foot-w,foot+w,ledge+w,ledge-w,wall,outward);
+                    void Band(float bottom,float height,Color32 col){
+                        V u=foot+Y*bottom+outward*.011f,v=u+Y*height;
+                        s.view.Quad(u-w,u+w,v+w,v-w,col,outward);
+                    }
+                    Band(0,.118f,stripe);
+                    Band(.143f,.032f,gold);
+                    portals++;
+                }
+            }
+            var sections=path.sections;
+            Portal(sections[0],sections[1]);
+            Portal(sections[sections.Length-1],sections[sections.Length-2]);
             for(int k=1;k<path.sections.Length;k++){
                 var a=path.sections[k-1];var b=path.sections[k];
                 V p=a.P,q=b.P;
@@ -126,5 +155,6 @@ internal sealed partial class HanshinArchitecture {
             }
             Flush("Chukyo | "+path.name,s);
         }
+        if(portals!=6)throw new InvalidDataException("Changed Chukyo tunnel connections");
     }
 }

@@ -24,8 +24,37 @@ def audit(tool,*args):
     if p.returncode:
         raise RuntimeError(p.stderr.decode('utf8','replace')[-1000:]+p.stdout.decode('utf8','replace')[-1000:])
     return json.loads(p.stdout.decode('utf-8-sig'))
+def passage_pixels():
+    # Local regressions at the fixed 2560 x 1440 test poses. Track the median
+    # of all four yellow ribs on either side of the infield passage entrance.
+    from PIL import Image
+    import numpy as np
+    def image(group,key):
+        with Image.open(folder(group,12)/(key+'.png')) as im:
+            need(im.size==(2560,1440),key)
+            return np.array(im.convert('RGB'),dtype=np.int16)
+    apron=image('Near','view-check-apron-patch')[300:700,350:950]
+    black=int((apron.max(2)<20).sum())
+    need(black<200,'Dark patch in front apron')
+    r,g,b=image('Stands','view-winners-view')[765:].transpose(2,0,1)
+    leak=int(((r>175)&(b>201)&(b-r>17)).sum())
+    need(leak<1000,'Sky visible under B1 ramp')
+    r,g,b=image('Near','view-check-curve-to-tunnel').transpose(2,0,1)
+    gold=(r-b>67)&(g-b>38)&(r>125)
+    def edge(first,last):
+        xy=[]
+        for y in range(first,last):
+            x=np.flatnonzero(gold[y])
+            if len(x)>6: xy.append((y,float(np.median(x))))
+        need(len(xy)>.80*(last-first),'Missing tactile strip')
+        return np.polyval(np.polyfit(*np.array(xy).T,1),763)
+    shift=abs(edge(702,749)-edge(786,842))
+    need(shift<20,f'Tactile strip moved by {shift:.1f} pixels')
+    return dict(dark_pixels=black,sky_pixels=leak,tactile_offset_px=round(float(shift),2))
+
 def verify():
-    for case in ['Park','Through','Stands','Tracks','Jumps','Select','Perf']:
+    near=['Near'] if int(version)>=5 else []
+    for case in ['Park','Through','Stands','Tracks','Jumps','Select','Perf']+near:
         for api in (12,11):
             log=(root/(tag(case,api)+f'-{api}.log')).read_text(encoding='utf-8-sig',errors='replace')
             need('Finish faults=0' in log and 'Exception:' not in log and ' FAIL ' not in log,case+str(api))
@@ -38,7 +67,11 @@ def verify():
                 need('batch=False' in setup,setup)
                 raw=read(folder(case,api)/'milliseconds.csv')
                 perf=report[f'DX{api}']={'setup':setup,'sites':{}}
-                for spot in ('0','5','22'):
+                spots=('0','5','22')
+                if int(version)>=4 or len(raw)>1440:
+                    spots+=('23','24')
+                need(len(raw)==480*len(spots),f'Missing timings for DX{api}')
+                for spot in spots:
                     rr=[r for r in raw if r['spot']==spot]
                     ms=sorted(float(r['ms']) for r in rr)
                     need(len(ms)==480 and ms[0]>0,'Missing timings')
@@ -50,7 +83,14 @@ def verify():
                         slow_fps=round(1000/mean(ms[-math.ceil(len(ms)*.01):]),2),moved_m=round(moved,3))
             else:
                 need('animated=True' in log,'Missing animated runner '+case)
-    for case,plan,stations in [('Park',plans/'Links',5),('Through',root/'Stand'/'Through',0),('Stands',plans/'Stand',4)]:
+    walks=[('Park',plans/'Links',5),('Through',root/'Stand'/'Through',0),('Stands',plans/'Stand',4)]
+    if near:
+        for api in (11,12):
+            log=(root/(tag('Near',api)+f'-{api}.log')).read_text(encoding='utf-8-sig',errors='replace')
+            need('[ChukyoPaving] yard=36 ramps=9/7/3/2/4/6' in log,'Paving islands')
+            need('[ChukyoHedges] native=6402' in log,'Hedge coverage')
+        walks.append(('Near',src/'Tools'/'ChukyoPlans'/'Near',2))
+    for case,plan,stations in walks:
         probes=['--probes',str(stations)] if stations else []
         report[case]=audit(skill/'audit_links.py',plan/'links.csv',folder(case,12),'--peer',folder(case,11),*probes)
     report['Laps']=audit(skill/'audit_laps.py',root/'Track'/'lap-profile.json',folder('Tracks',12)/'avatar.csv','--peer',folder('Tracks',11)/'avatar.csv')
@@ -59,13 +99,15 @@ def verify():
                                        '--jumps',folder('Jumps',api),'--controls',folder('Jumps',api))
         stops=read(folder('Stands',api)/'stops.csv')
         need(len(stops)==23 and all(r['mask']=='0' and r['placed']=='True' for r in stops),'Bad stop')
+    if int(version)>=6:
+        report['passages']=passage_pixels()
     report['equal']={}
     for case,files in [('Tracks','avatar routes'),('Jumps','flight jumps control-flight jump-controls'),('Stands','stops')]:
         for file in files.split():
             a,b=(digest(folder(case,api)/(file+'.csv')) for api in (12,11))
             report['equal'][file]=a==b
     need(all(report['equal'].values()), 'DX11/DX12 record mismatch: '+str(report['equal']))
-    rows={k:read(folder(k,12)/'routes.csv') for k in ['Park','Through','Stands','Tracks']}
+    rows={k:read(folder(k,12)/'routes.csv') for k in ['Park','Through','Stands','Tracks']+near}
     report['counts']={k:dict(runs=len(rr),steps=sum(int(r['steps']) for r in rr),
         meters=round(sum(float(r['distance']) for r in rr),3),max_gap=round(max(float(r['endGap']) for r in rr),5),
         bad=sum(int(r['bad']) for r in rr),stall=max(int(r['stalled']) for r in rr)) for k,rr in rows.items()}

@@ -18,7 +18,7 @@ public static class ChukyoBuild {
    PlayerSettings.SetUseDefaultGraphicsAPIs(target,false);
    PlayerSettings.enableFrameTimingStats=true;
    PlayerSettings.SetGraphicsAPIs(target,new[]{GraphicsDeviceType.Direct3D11,GraphicsDeviceType.Direct3D12});
-   var report=BuildPipeline.BuildPlayer(EditorBuildSettings.scenes.Where(s=>s.enabled).Select(s=>s.path).ToArray(),output,target,BuildOptions.None);
+   var report=BuildPipeline.BuildPlayer(EditorBuildSettings.scenes.Where(s=>s.enabled).Select(s=>s.path).ToArray(),output,target,Environment.GetCommandLineArgs().Contains("-chukyo-clean")?BuildOptions.CleanBuildCache:BuildOptions.None);
    if(report.summary.result!=BuildResult.Succeeded)throw new InvalidOperationException("Native selector build: "+report.summary.result);
    Debug.Log("[ChukyoBuild] "+output);
  }finally{

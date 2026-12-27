@@ -292,6 +292,8 @@ def plantings():
     lots=area[keep]
     heights=samples(lots)
     trunks=[];leaves=[];paints=[]
+    lobes=[];tints=[]
+    canopy=np.random.default_rng(7100732)
     for (x,z),h0 in zip(lots,heights):
         h=rng.uniform(6.,12.)
         angle=rng.uniform(0,6.28)+np.arange(6)*np.pi/3
@@ -308,10 +310,33 @@ def plantings():
         high=ring(.88*h,h*.22)
         crown=np.concatenate([span(low,mid),span(mid,high),span(high,ring(h,0)),span(ring(base,0),low)])
         leaves.append(crown)
-        paints.extend([rng.choice([0x647d4b,0x4c7543,0x365f44,0x6a8050,0x547345])]*len(crown))
+        colour=rng.choice([0x647d4b,0x4c7543,0x365f44,0x6a8050,0x547345])
+        paints.extend([colour]*len(crown))
+        # Keep the original trunks and walk clearances. A separate sequence
+        # avoids moving trees when adding the low-detail side branches.
+        phase=angle[0]
+        for j in range(5):
+            a=phase+2.39996*j
+            off=canopy.uniform(.156,.204) if j<4 else .079
+            center=np.array([x+h*off*np.cos(a),z+h*off*np.sin(a),h0+h*(.546+j*.073)])
+            w=h*canopy.uniform(.151,.205)
+            r=h*canopy.uniform(.142,.181)
+            branch=dirs*canopy.uniform(.77,1.2,(6,1))*w+center
+            branch[:,2]+=canopy.uniform(-.33,.33,6)*r
+            bottom=np.tile(center-[0,0,r],(6,1))
+            bottom[:,2]=np.maximum(bottom[:,2],h0+base)
+            tip=np.tile(center+[0,0,r],(6,1))
+            collar=(branch*2+tip)/3
+            collar[:,:2]=center[:2]+(collar[:,:2]-center[:2])*1.127
+            lobe=np.concatenate([span(bottom,branch),span(branch,collar),span(collar,tip)])
+            lobes.append(lobe)
+            light=canopy.uniform(.89,1.025)+j*.029
+            rgb=np.rint(np.array([colour>>16,(colour>>8)&255,colour&255])*light).astype(int)
+            tints.extend([int(rgb@[65536,256,1])]*len(lobe))
     print('Schematic trees',len(lots),flush=True)
     batch('Toyoake trunks',np.concatenate(trunks),0x635343,0,2)
-    batch('Toyoake trees',np.concatenate(leaves),paints,31,2)
+    batch('Toyoake trees',np.concatenate(leaves),paints,32,2)
+    batch('Toyoake foliage',np.concatenate(lobes),tints,32,0)
 
 plantings()
 write()

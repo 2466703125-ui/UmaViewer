@@ -30,14 +30,17 @@ function Invoke-ChukyoTrial([string]$Name,[string]$Modes,[string]$Plan,[string]$
  $cmd='-chukyo-check -chukyo-mode '+$Modes+' -chukyo-plan "'+$Plan+'"'
  if($api -eq 12 -and $Shots){
     $cmd+=' -chukyo-shots '+$Shots
-    if($Name -in @('Park','Stands','Tracks')){$cmd=$cmd.Replace("-chukyo-mode $Modes ","-chukyo-mode $Modes,photos ")}
+    if($Name -in @('Park','Stands','Tracks','Near')){$cmd=$cmd.Replace("-chukyo-mode $Modes ","-chukyo-mode $Modes,photos ")}
  }else{$cmd+=' -motion-only'}
  & $step -NoBuild -Tag $tag -Api $api -Test "$cmd $Extra" -Window:($Name -eq 'Perf')
 }
 if(!$ReviewOnly){
- if(Get-ChildItem -LiteralPath $qa -Directory | Where-Object Name -Match "^(Park|Through|Stands|Tracks|Jumps|Select|Perf)$($Series)d1[12]$"){throw 'Choose a fresh series number'}
+ if(Get-ChildItem -LiteralPath $qa -Directory | Where-Object Name -Match "^(Park|Through|Stands|Tracks|Jumps|Select|Perf|Near)$($Series)d1[12]$"){throw 'Choose a fresh series number'}
  if(!$NoBuild){& $step -BuildOnly -Tag "Chukyo$Series"}
  foreach($api in 12,11){
+    if([int]$Series -ge 5){
+       Invoke-ChukyoTrial Near links "$PSScriptRoot\ChukyoPlans\Near" 'view-near,view-check,near-service-out-mid-1,near-yard-out-mid-1,near-lodge-out-mid-1,near-hedge-out-mid-1,near-hedge-back-mid-2,west-depot-out-mid-2'
+    }
     Invoke-ChukyoTrial Park links $park 'view-,public-park-out-mid-1,public-park-back-mid-2,pony-pens-out-start,winner-parade-out-mid-2'
     Invoke-ChukyoTrial Through links $through 'panorama-to-twin-out-mid-2,paddock-to-pegasus-back-mid-1,apron-to-roof-hall-out-end'
     Invoke-ChukyoTrial Stands 'links,spots' $stand 'view-,stop-05,stop-13,twin-seat-5-out-end,panorama-express-out-mid-1,pegasus-seat-3-out-mid-1'

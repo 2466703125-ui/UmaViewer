@@ -1,0 +1,18 @@
+Chukyo Racecourse / 10007
+Outdoor materials | Assets/Resources/Chukyo/Paving
+
+The following 2048 x 2048 JPEG texture sets are by Poly Haven contributors
+and are provided under Creative Commons CC0 1.0 Universal.
+
+Asphalt 02          Rob Tuytel            https://polyhaven.com/a/asphalt_02
+Concrete Floor 02   Rob Tuytel            https://polyhaven.com/a/concrete_floor_02
+Leafy Grass         Charlotte Baglioni    https://polyhaven.com/a/leafy_grass
+
+Each set includes the diffuse, OpenGL normal, and ambient occlusion /
+roughness / metallic maps. Only the diffuse map is imported as sRGB.
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+This notice concerns the three texture sets above. It does not grant rights
+to the viewer, other game data, or characters. See CHUKYO-GEODATA.txt for
+landscape sources and HANSHIN_LED_LICENSE.txt for the display shader.
