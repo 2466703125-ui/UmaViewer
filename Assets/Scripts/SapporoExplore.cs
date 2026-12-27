@@ -149,6 +149,7 @@ public sealed partial class CourseScene
         walker=new SapporoWalker(model,cam);
         if(HanshinNativeActive&&surface!=null)surface.SetHanshinBodyScale(model.BodyScale);
         walker.WeatherCoat?.BindFaceLight(model.FaceRenderer,RunnerFaceGain);
+        if(KyotoActive)walker.KyotoMask=hanshinClimate.MaskRunner(model.transform);
         pace.SetRunner(walker.Profile,walkSpeed);
         modeExpires=Time.unscaledTime+6;
         panel.Refresh();

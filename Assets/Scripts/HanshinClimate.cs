@@ -17,6 +17,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  readonly List<UnityEngine.Object> owned=new List<UnityEngine.Object>();
  SapporoReconstruction reconstruction; HanshinRayLight ray;bool wantsRays;string rayStatus="关闭";int exposure;
  internal HanshinRayLight Ray=>ray;
+ internal KyotoRunnerMask MaskRunner(Transform root)=>new KyotoRunnerMask(root,cam,air);
  int quality=2,aa,period=1,weather;
  Vector3 climate,target,initial; Vector4 day,dayFrom;
  float change,timeChange,frameMs; readonly Vector3[] forecast={V.zero,new V(.82f,0,0),new V(.96f,1,0),new V(.85f,0,1)};

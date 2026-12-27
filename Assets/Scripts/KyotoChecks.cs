@@ -68,13 +68,16 @@ public sealed partial class CourseScene {
             foreach(var g in Rows("Track/starts.csv").GroupBy(t=>t[0]))
                 routeSets.Add(g.Key,g.Select(a=>Vec(a,1)).ToArray());
         bool brisk=!args.Contains("-slow");
-        using(var frames=new CheckFrames(cam,true)){
+        int samples=Arg("-kyoto-msaa")=="8"?8:Arg("-kyoto-msaa")=="1"?1:4;
+        using(var frames=new CheckFrames(cam,true,samples)){
             void Shot(string n){
                 if(!photos)return;
                 Place();hanshinClimate.SyncCamera();hanshin.KyotoImmediate(cam);
                 frames.Draw();
                 var t=frames.Capture();
-                File.WriteAllBytes(Path.Combine(dir,n+".jpg"),t.EncodeToJPG(97));Destroy(t);
+                if(n.StartsWith("finish-"))File.WriteAllBytes(Path.Combine(dir,n+".png"),t.EncodeToPNG());
+                else File.WriteAllBytes(Path.Combine(dir,n+".jpg"),t.EncodeToJPG(97));
+                Destroy(t);
             }
             void Eye(string n,V p,V q,float f){
                 focus=q;V d=q-p;radius=d.magnitude;d.Normalize();
@@ -292,6 +295,8 @@ public sealed partial class CourseScene {
                             yield return KyotoBank(dir,jumps[8].p,-jumps[8].dir,Expect,Shot);
                         }
                     }
+                    if(args.Contains("-kyoto-finish-test")&&walking&&photos)
+                        yield return KyotoFinishChecks(dir,Expect,Shot);
                     if(args.Contains("-kyoto-face-pairs")&&walking&&photos)
                         yield return KyotoFacePairs(dir,Expect,Shot);
                     if(args.Contains("-surface-test")&&walking)
@@ -303,6 +308,73 @@ public sealed partial class CourseScene {
             }
         }
         Debug.Log($"[KyotoQA] Finish faults={fails}");Close();Application.Quit(fails==0?0:4);
+    }
+    // Same frozen pose and sky. The only switch between the images is
+    // runner coverage in the course composite. Save the resolved R8 as well
+    // so that arbitrary differences outside visible geometry can be tested.
+    IEnumerator KyotoFinishChecks(string dir,Action<bool,string> expect,Action<string> shot){
+        var mask=walker.KyotoMask;
+        if(mask==null){expect(false,"runner coverage unavailable");yield break;}
+        void Pair(string name,float angle,bool portrait=false){
+            var model=walker.Model;
+            focus=portrait?model.HeadBone.transform.position+V.up*(.074f*model.BodyScale):
+                feet+V.up*(1.12f*model.BodyScale);
+            cam.fieldOfView=36;radius=portrait?1.16f:2.06f;pitch=0;yaw=heading+180+angle;
+            string key="finish-"+name;
+            try{mask.Bypass=true;shot(key+"-before");}
+            finally{mask.Bypass=false;}
+            int before=mask.Draws;
+            shot(key+"-after");
+            var tex=mask.Coverage;
+            expect(mask.Draws>before && tex && tex.width==2560 && tex.height==1440 && surface.ClearBody(feet),
+                $"runner {name} opaque={mask.Draws-before} coverage={tex?.width}x{tex?.height} samples={tex?.antiAliasing}");
+            if(!tex)return;
+            RenderTexture active=RenderTexture.active;
+            var copy=RenderTexture.GetTemporary(tex.width,tex.height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear);
+            var read=new Texture2D(tex.width,tex.height,TextureFormat.RGB24,false,true);
+            try{
+                Graphics.Blit(tex,copy);RenderTexture.active=copy;
+                read.ReadPixels(new Rect(0,0,tex.width,tex.height),0,0);
+                File.WriteAllBytes(Path.Combine(dir,key+"-mask.png"),read.EncodeToPNG());
+            }finally{
+                RenderTexture.active=active;Destroy(read);RenderTexture.ReleaseTemporary(copy);
+            }
+        }
+        weather=0;hanshinClimate.SetWeather(0,true);hanshinClimate.SetTime(1,true);
+        Travel(0);yield return null;pace.ToggleMode(0);
+        // Let the avatar's LateUpdate and physics finish every pose before
+        // measuring it. A batch of locomotion steps in one render frame
+        // leaves the head and hair at the previous animation sample.
+        var origin=feet;
+        bool clear=true;
+        for(int i=1;i<=105;i++){
+            MoveWalk(Vector2.up,1f/60);
+            clear&=surface.ClearBody(feet) && surface.WingHeadClear(walker.Model.HeadBone.transform.position);
+            Place();yield return null;
+            if(i!=90 && i!=105)continue;
+            var saved=(focus,yaw,pitch,radius,cam.fieldOfView);
+            walker.Freeze(true);
+            try{
+                if(i==90){Pair("left",-56);Pair("right",43);Pair("cheek",36,true);}
+                else Pair("stride",-31);
+            }finally{
+                walker.Freeze(false);
+                (focus,yaw,pitch,radius,cam.fieldOfView)=saved;
+            }
+        }
+        expect(walkSpeed>2 && clear && V.Distance(origin,feet)>4,
+            $"Kyoto close-up in motion {walkSpeed:F2} m/s, {V.Distance(origin,feet):F2} m, 105 frames");
+        Travel(6);yield return null;walker.Freeze(true);
+        Pair("stand",-28);
+        weather=3;hanshinClimate.SetWeather(weather,true);MoveWalk(Vector2.zero,0);
+        Pair("snow",25);
+        walker.Freeze(false);
+        Travel(13);yield return null;walker.Freeze(true);
+        weather=2;hanshinClimate.SetWeather(weather,true);MoveWalk(Vector2.zero,0);
+        Pair("rain",-38,true);
+        hanshinClimate.SetTime(3,true);Pair("night",24);
+        walker.Freeze(false);
+        weather=0;hanshinClimate.SetWeather(0,true);hanshinClimate.SetTime(1,true);cam.fieldOfView=50;
     }
     // Render both versions before the next frame, with identical posture,
     // weather, sky and camera. The second draw always uses the live callback.
@@ -400,7 +472,18 @@ public sealed partial class CourseScene {
             expect(hanshinClimate.Climate.y>.98f,"rain settles");
             ToggleWalk();yield return null;
             expect(walking&&walker!=null&&walker.Animated,"walker reattached after switching");
-            StopWalk();
+            var active=walker?.KyotoMask;
+            using(var view=new CheckFrames(cam,true)){
+                Place();hanshinClimate.SyncCamera();view.Draw();
+                expect(active!=null&&active.Draws>0&&active.Coverage,"Kyoto mask after course switch");
+                StopWalk();
+                expect(active!=null&&!active.Coverage,"release Kyoto mask on exit");
+                ToggleWalk();
+                Place();hanshinClimate.SyncCamera();view.Draw();
+                expect(walker?.KyotoMask!=null&&walker.KyotoMask!=active&&walker.KyotoMask.Draws>0,
+                    "fresh Kyoto mask on reentry");
+                StopWalk();
+            }
         }
     }
     IEnumerator KyotoPerformance(string path){
