@@ -63,6 +63,14 @@ internal sealed class SapporoRunnerFaceLight : ScriptableRenderPass, IDisposable
         shade+=cloud*(.04f*Mathf.Clamp01(daylight.y)+.065f*Mathf.Clamp01(daylight.z));
         return 1-Mathf.Clamp(shade,0,.35f);
     }
+    // Kawasaki already grades skin and fabric together. Only trim the extra
+    // frontal toon light, fading out at night with the same interpolated sky.
+    internal static float KawasakiGain(Vector3 climate,Vector4 daylight)
+    {
+        float trim=.030f+.020f*climate.x+.013f*climate.z;
+        float light=Mathf.Clamp01(1f-.25f*daylight.x-.35f*daylight.y-daylight.z);
+        return 1f-trim*light;
+    }
     void Before(ScriptableRenderContext context,Camera cam)
     {
         if(disposed || cam!=owner || !adjustment || !face || !face.enabled ||
@@ -97,18 +105,19 @@ public sealed partial class CourseScene
     // Outside the enhanced courses there is no face correction at all.
     float RunnerFaceGain()
     {
-        // Kawasaki grades the entire visible character in one pass. A second
-        // gain on the face alone creates a grey seam against the neck in rain.
-        if(!walking || walker==null || KawasakiActive)return 1;
+        if(!walking || walker==null)return 1;
         if(HanshinNativeActive){
-            float air=SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
+            bool kawasaki=KawasakiActive;
+            float air=kawasaki
+                ? SapporoRunnerFaceLight.KawasakiGain(hanshinClimate.Climate,hanshinClimate.Daylight)
+                : SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
             var building=hanshin.Architecture;
             if(air>=.9999f || !building)return air;
             // The coat already sheds precipitation under a roof. The face
             // still gets the common sky grade, so keep just a small diffuse
             // correction there. Same root and jump reference as the coat.
             Vector3 head=feet+Vector3.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height);
-            return Mathf.Lerp(air,1f,.86f*building.FaceCover(head));
+            return Mathf.Lerp(air,1f,(kawasaki ? .50f : .86f)*building.FaceCover(head));
         }
         if(!NaturalPreview || !details.ClimateActive)return 1;
         var c=Shader.GetGlobalVector(ClimateId);

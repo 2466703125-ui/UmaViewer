@@ -244,6 +244,24 @@ public sealed partial class CourseScene
     // ramp. Freeze only for paired exposures, keeping the live skinned model.
     IEnumerator KawasakiPortraits(Action<string> shot,Action<bool,string> check)
     {
+        // With the skin pass bypassed, the same frozen frame reproduces
+        // the original Kawasaki grade, including weather, hair and clothing.
+        var pass=walker.WeatherCoat?.FaceLight;
+        check(pass!=null&&pass.PartCount>0,"portrait skin material");
+        if(pass==null||pass.PartCount==0)yield break;
+        void Compare(string label)
+        {
+            pass.Bypass=true;
+            try {shot("before-"+label);}
+            finally {pass.Bypass=false;}
+            int draws=pass.DrawnSlots;
+            shot(label);
+            float gain=pass.Gain;
+            bool night=hanshinClimate.Period==3;
+            check(night ? gain==1f&&pass.DrawnSlots==draws
+                        : gain>=.935f&&gain<1f&&pass.DrawnSlots>draws,
+                  $"portrait {label} skin gain={gain:F4}");
+        }
         foreach(var pose in new (string id,V point,V facing)[]{
             ("ramp",new V(-128.5f,0,8.6f),V.back),
             ("track",new V(-110,0,94),V.right),
@@ -278,7 +296,7 @@ public sealed partial class CourseScene
                 Face();
                 bool hadBlock=model.FaceRenderer.HasPropertyBlock();
                 int draws=hanshinClimate.RunnerMaskDraws;
-                shot("face-"+pose.id);
+                Compare("face-"+pose.id);
                 check(hanshinClimate.RunnerMaskDraws>draws&&model.FaceRenderer.HasPropertyBlock()==hadBlock,
                       "runner coverage and restored face "+pose.id);
                 if(pose.id=="ramp")
@@ -314,17 +332,26 @@ public sealed partial class CourseScene
                     }
                     finally {hanshinClimate.SetAA(0);}
                 }
-                foreach(var condition in new[]{(2,1,"rain"),(0,3,"night"),(3,2,"snow")})
+                foreach(var condition in new[]{(2,1,"rain"),(0,3,"night"),(3,2,"snow"),(3,1,"snow-noon")})
                 {
                     hanshinClimate.SetWeather(condition.Item1,true);
                     hanshinClimate.SetTime(condition.Item2,true);
-                    shot("face-"+pose.id+"-"+condition.Item3);
-                    if(condition.Item1==2&&pose.id=="track")
+                    var coat=walker.WeatherCoat;
+                    var original=coat.State;
+                    try
                     {
-                        focus=feet+V.up*(.94f*model.BodyScale);radius=2.71f;
-                        shot("runner-track-rain");
-                        Face();
+                        // Match the open straight after snow has settled.
+                        bool snowTrack=pose.id=="track"&&condition.Item3=="snow-noon";
+                        if(snowTrack)for(int i=0;i<12;i++)coat.State.Advance(3,.25f,0,0);
+                        Compare("face-"+pose.id+"-"+condition.Item3);
+                        if(snowTrack||condition.Item1==2&&pose.id=="track")
+                        {
+                            focus=feet+V.up*(.94f*model.BodyScale);radius=2.71f;
+                            Compare("runner-track-"+condition.Item3);
+                            Face();
+                        }
                     }
+                    finally {coat.State=original;}
                 }
             }
             finally
