@@ -188,6 +188,7 @@ public sealed partial class CourseScene : MonoBehaviour
             if(args.Contains("-tokyo-survey")) StartCoroutine(TokyoSurvey());
             else if(args.Contains("-tokyo-check")) StartCoroutine(TokyoChecks());
             else if(args.Contains("-kawasaki-survey")) StartCoroutine(KawasakiSurvey());
+            else if(KawasakiActive && args.Contains("-kawasaki-stairs")) StartCoroutine(KawasakiStairs(args.Contains("-kawasaki-check")));
             else if(args.Contains("-kawasaki-check")) StartCoroutine(KawasakiChecks());
         }
         else if (args.Contains("-sapporo-infield")) { SwitchTo("10001",0); DetailView(11); }

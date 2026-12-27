@@ -7,13 +7,15 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 public static class KawasakiBuild {
- public static void Windows(){
+ public static void Windows()=>Build("CourseViewer-Integrated-Kawasaki");
+ public static void CombinedWindows()=>Build("CourseViewer-Kawasaki-2K");
+ static void Build(string folder){
  const BuildTarget target=BuildTarget.StandaloneWindows64;
  var graphics=PlayerSettings.GetGraphicsAPIs(target);
  bool automatic=PlayerSettings.GetUseDefaultGraphicsAPIs(target);
  bool timing=PlayerSettings.enableFrameTimingStats;
  string root=Path.GetFullPath(Path.Combine(Application.dataPath,"../.."));
- string output=Path.Combine(root,"CourseViewer-Integrated-Kawasaki","UmaViewer.exe");
+ string output=Path.Combine(root,folder,"UmaViewer.exe");
  try{
    PlayerSettings.SetUseDefaultGraphicsAPIs(target,false);
    PlayerSettings.enableFrameTimingStats=true;

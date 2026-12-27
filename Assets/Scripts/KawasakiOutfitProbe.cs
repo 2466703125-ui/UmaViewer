@@ -47,6 +47,7 @@ public sealed partial class CourseScene
             case "underpass-out" when leg==2 && tick==98: label="down-passage"; return true;
             case "stand2-4f-back" when leg==6 && tick==103: label="down-stand"; return true;
             case "stand1-terrace-back" when leg==1 && tick==0: label="turn"; return true;
+            case "rear-2-2-descent-out" when leg==1: key="rear"; first=38; break;
             case "stand2-terrace-out" when leg==4: key="stairs"; first=40; break;
             case "underpass-out" when leg==6: key="tunnel"; first=160; break;
             case "underpass-out" when leg==7: key="ramp"; first=116; break;

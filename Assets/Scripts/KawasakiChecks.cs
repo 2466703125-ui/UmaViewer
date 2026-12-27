@@ -75,6 +75,17 @@ public sealed partial class CourseScene
         Application.Quit(faults==0?0:4);
     }
 
+    IEnumerator KawasakiStairs(bool verify)
+    {
+        int index=Array.FindIndex(ActiveWalkSpots,s=>s.en=="4F rear stairs");
+        if(index>=0)
+        {
+            walkSpot=index;
+            yield return BeginWalk(false);
+        }
+        if(verify)yield return KawasakiChecks();
+    }
+
     IEnumerator KawasakiSuite(string[] args,Action<bool,string> check)
     {
         string Arg(string key,string fallback="")
@@ -92,6 +103,10 @@ public sealed partial class CourseScene
         check(KawasakiActive&&selected=="10103","enhanced selector "+selected);
         check(Screen.width==2560&&Screen.height==1440,$"{Screen.width}x{Screen.height} {SystemInfo.graphicsDeviceType} {SystemInfo.graphicsDeviceName}");
         if(!KawasakiActive)yield break;
+        if(args.Contains("-kawasaki-stairs"))
+            check(walking&&walkerPlaced&&ActiveWalkSpots[walkSpot].en=="4F rear stairs"&&
+                V.Distance(feet,ActiveWalkSpots[walkSpot].point)<.1f&&Mathf.Abs(Mathf.DeltaAngle(heading,180))<1&&
+                KawasakiMask(out _)==0,$"4F stairs startup spot={walkSpot} feet={feet:F3} heading={heading:F1}");
         if(args.Contains("-test-select")){yield return KawasakiSelect(check);yield break;}
         if(args.Contains("-kawasaki-perf")){yield return KawasakiBench(dir,check);yield break;}
 
@@ -168,8 +183,17 @@ public sealed partial class CourseScene
                     }
                 }
                 if(Arg("-only")!="stops"&&Arg("-only")!="probes"&&Arg("-only")!="rails")
-                    yield return KawasakiRoutes(root,dir,Arg("-only"),Shot,check,
-                        args.Contains("-kawasaki-outfit"),photos&&args.Contains("-kawasaki-burst"));
+                {
+                    bool animate=args.Contains("-kawasaki-frame-step");
+                    float saved=Time.captureDeltaTime;
+                    try
+                    {
+                        if(animate)Time.captureDeltaTime=KawasakiDt;
+                        yield return KawasakiRoutes(root,dir,Arg("-only"),Shot,check,
+                            args.Contains("-kawasaki-outfit"),photos&&args.Contains("-kawasaki-burst"),animate);
+                    }
+                    finally { if(animate)Time.captureDeltaTime=saved; }
+                }
                 if(Arg("-only")=="probes"||Arg("-only")==""&&File.Exists(Path.Combine(root,"probes.csv")))
                     yield return KawasakiProbes(root,dir,Shot,check);
                 if(Arg("-only")=="rails"||Arg("-only")==""&&File.Exists(Path.Combine(root,"rails.csv")))
@@ -413,7 +437,7 @@ public sealed partial class CourseScene
     // Each direction is an independent run. Only the first point may place
     // the runner. All remaining points supply bearings to MoveWalk.
     IEnumerator KawasakiRoutes(string root,string dir,string only,Action<string> shot,Action<bool,string> check,
-                               bool inspectOutfit,bool burst)
+                               bool inspectOutfit,bool burst,bool animate)
     {
         int tested=0;
         var bones=walker.Model.GetHumanBones();
@@ -470,7 +494,8 @@ public sealed partial class CourseScene
                         int count=0,bad=0,covered=0,legs=0,photo=0,dirt=0;
                         float rise=0,peak=0,worst=0;
                         double distance=0;
-                        float next=lap?160:18;
+                        bool rear=name.StartsWith("rear-",StringComparison.Ordinal)&&name.Contains("-descent-");
+                        float next=lap?160:rear?2:18;
                         void Record(int leg,float step)
                         {
                             int mask=KawasakiMask(out var head);
@@ -521,6 +546,9 @@ public sealed partial class CourseScene
                                 rise=Mathf.Max(rise,Mathf.Abs(feet.y-prev.y));
                                 distance+=step;
                                 peak=Mathf.Max(peak,step);
+                                // Let the native hair, clothing and tail springs finish
+                                // their LateUpdate before sampling near a stair.
+                                if(animate)yield return null;
                                 Record(i,step);
                                 if(burst&&KawasakiBurstFrame(name,i,j,out var label))
                                 {
@@ -528,16 +556,16 @@ public sealed partial class CourseScene
                                     var t=cam.transform;
                                     V p=t.position,a=t.eulerAngles;
                                     cameras.WriteLine(FormattableString.Invariant($"{label},{p.x:F6},{p.y:F6},{p.z:F6},{a.y:F6},{a.x:F6},{cam.fieldOfView:F4},{name},{count-1},{i}"));
-                                    yield return null;
+                                    if(!animate)yield return null;
                                 }
                                 if(!burst&&distance>next)
                                 {
                                     ShotStation((++photo).ToString("00"));
-                                    next+=lap?300:70;
+                                    next+=lap?300:rear?2:70;
                                 }
                                 stalled=step<.00008f?stalled+1:0;
                                 if(stalled>40)break;
-                                if(count%220==0){Place();yield return null;}
+                                if(!animate&&count%220==0){Place();yield return null;}
                             }
                             float miss=V.Distance(feet,target);
                             worst=Mathf.Max(worst,miss);

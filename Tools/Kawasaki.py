@@ -254,4 +254,6 @@ if '--course-only' not in args:
     if '--local-only' not in args:
         import KawasakiContext
         KawasakiContext.build(g)
+    # Append after the original destinations so their hotkeys remain stable.
+    spot('四楼后廊',(-49.85,-54.03,15.154),(-49.85,-48.,12.634),'4F rear stairs')
 save()

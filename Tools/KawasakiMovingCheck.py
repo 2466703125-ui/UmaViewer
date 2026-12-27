@@ -15,9 +15,15 @@ from KawasakiSurfaceCheck import patch, read
 # Measure opaque material on each side of the runner. Avoid the rubber nosing,
 # lane stripe, handrails, character silhouette and its contact shadow.
 # Each rectangle is in Unity world metres, taken from the exported HNG2.
-def surfaces():
+def surfaces(rear=False):
     out = {}
     for side in [-1, 1]:
+        if rear:
+            # The unobstructed stone behind the anti-slip band at the
+            # fourth-floor edge. Lower treads are hidden by the upper one.
+            out.setdefault("rear", []).append(
+                patch([-70.15 + .79 * side, 15.154, 165.407], [.14, 0, 0], [0, 0, .047], 19, 29)
+            )
         # Fifth zero-based tread of stand 2, then the interior passage,
         # the 4.5 in 29 grade on its exit, grass beside the ramp and step 2.
         for name, center, across, along in [
@@ -73,7 +79,8 @@ def audit(folder):
     if not parts["Body"] or expected != observed:
         raise ValueError("Missing skin samples")
     checks = {}
-    for key, points in surfaces().items():
+    has_rear = any(row["run"] == "rear-2-2-descent-out" for row in routes)
+    for key, points in surfaces(has_rear).items():
         values = []
         for i in range(11):
             name = f"{key}-{i:02d}"

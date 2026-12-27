@@ -1,11 +1,31 @@
 # 川崎竞马场 · 10103
 
-本机按 2026 年 12 月的公开资料重建。分支 `feature/kawasaki` 从整合工程 `feature/infield-links` 的 `93ba5d33232fe385cefe9ac27973155168a06595` 分出。独立工作树为 `D:\Projects\赛马娘\Kawasaki-Integrated-Source`。本次不合并、不推送，不更换整合版默认入口。
+本机按 2026 年 12 月的公开资料重建。本地分支 `feature/kawasaki-2k` 合并了玻璃与实跑分支 `7a33f12` 和人像分支 `0c290f7`。保留旧启动入口和原有角色资源配置。
+
+## 2K 合并版
+
+- 双击 `D:\Projects\赛马娘\启动川崎合并版2K.cmd` 或运行 [Tools/StartKawasaki2K.cmd](Tools/StartKawasaki2K.cmd)。默认川崎 10103，D3D11，2560 × 1440 窗口。角色仍从本机已有资源读取。
+- 双击 `D:\Projects\赛马娘\川崎2K-直达四楼楼梯.cmd` 或给上述启动命令追加 `-kawasaki-stairs`。出生在二号看台四楼后廊，对准下行一侧，按住 W 经平台直下三楼。反向也能走。两座看台四个后廊开口各补 15 级实体踏步，解决 2.52 米落差。该段为通行设计，尺寸未实地测量。
+- 在此工作树用 PowerShell 7 运行 `.\Tools\KawasakiPlayer.ps1 -Combined -BuildOnly -Tag Build2K`。输出到同级的 `CourseViewer-Kawasaki-2K`，验收目录为 `Kawasaki-QA\Stair2K`。默认打包参数仍供旧版使用。
+
+### 四楼复测
+
+- 本次实跑包含二号看台四楼后廊、下行侧、平台、三楼、反向上楼和同一处横向通道。新增 `rear-1-1` 至 `rear-2-2` 四组路线，`descent` 检查上下楼，`below` 和 `gallery` 检查梯下和梯后横向通行。原有 21 个传送点顺序不变。
+- 用本机已有的完整模型，关闭资源缺失下载。`-kawasaki-frame-step` 让每次移动都经过一次完整的角色物理更新。`-kawasaki-outfit` 每 12 步抽查蒙皮外缘，命中需要查看 `outfit.csv` 和现场图。角色本体、支撑面、头部和相机每一步均检查。动作加速回放与逐帧复测分开保存。
+- 本机打开 `Kawasaki-QA\Stair2K\川崎2K-复测.html` 可查看同机位截图和逐项数据。以下命令在合并版源码根目录执行，每次换用新标签。
+
+```powershell
+& .\Tools\KawasakiPlayer.ps1 -Combined -NoBuild -Tag CheckWorld
+& .\Tools\KawasakiPlayer.ps1 -Combined -NoBuild -Tag CheckStart -Test '-kawasaki-check -kawasaki-stairs -motion-only -only stops'
+& .\Tools\KawasakiPlayer.ps1 -Combined -NoBuild -Tag CheckStairs -Test '-kawasaki-check -only rear-2-2-descent -kawasaki-runner 1001/00 -kawasaki-outfit -kawasaki-frame-step -view-filter shop-stairs'
+& .\Tools\KawasakiPlayer.ps1 -Combined -NoBuild -Tag CheckLight -Portrait
+```
+
+本次复用工程自带的 HNG2 导出、双骨骼解算、CySpring 和原生 Player 测试。[OpenKCC](https://github.com/nicholas-maltbie/OpenKCC) 与 [IKFootPlacement](https://github.com/plonkabartosz/IKFootPlacement) 均为 MIT，前者自带控制器，后者依赖 Animation Rigging。[UnityChanSpringBone](https://github.com/unity3d-jp/UnityChanSpringBone) 为 MIT，替换现有弹性骨骼会改变角色表现。[AltTester](https://github.com/alttester/AltTester-Unity-SDK) 为 GPLv3，需额外接入测试 SDK。当前 Unity 2022.3 和 URP 14 保持原有依赖。
 
 ## 打开与探索
 
-- 在本机双击 `D:\Projects\赛马娘\启动川崎10103.cmd`，或运行源码内的 [Tools/StartKawasaki.cmd](Tools/StartKawasaki.cmd)。启动 `CourseViewer-Integrated-Kawasaki\UmaViewer.exe`，参数为 `-course 10103 -force-d3d11 -screen-fullscreen 0 -screen-width 2560 -screen-height 1440`。依赖现有的本地资源配置。
-- 原面板中选择川崎。`V` 切换第三人称，`B` 轮换 21 个地点，`R` 开关竞跑，方向输入、换挡、空格越栏和选角仍使用原控制器。`Y` 或 `0` 切换天气，`T` 切换时段，`F8` 切换原版和重建版。自由镜头下用 `F9` 轮换看台、砂面、大屏和草坪。
+- 原面板中选择川崎。`V` 切换第三人称，`B` 轮换 22 个地点，最后一个为四楼后廊，`R` 开关竞跑，方向输入、换挡、空格越栏和选角仍使用原控制器。`Y` 或 `0` 切换天气，`T` 切换时段，`F8` 切换原版和重建版。自由镜头下用 `F9` 轮换看台、砂面、大屏和草坪。
 - 推荐从看台侧地下入口下阶，过直道下方的弯折通道，沿坡道进入内场。也可在一号看台上二楼，经过连廊到二号看台，或从亮相圈沿马道，经第一弯附近的地面开口横穿到内场。公共地下道和地面马道分开建模。
 - 浏览 `D:\Projects\赛马娘\Kawasaki-QA\川崎竞马场-精修实跑验收.html`。选择路线可查看沿途照片与标高，原版对照使用相同的相机位置、方向、视场角、天气和时段。场景范围不同，部分原版机位落在原版网格之外或墙内。
 - 在 `D:\Projects\赛马娘\Kawasaki-QA\Refine\川崎-闪烁与草地对照.html` 选择卖店、坡道或距离牌，按「播放横移」或拖动进度条。草坪和商场可切换局部与全景。左边是川崎重建初版 `4486516`，右边是本次精修。

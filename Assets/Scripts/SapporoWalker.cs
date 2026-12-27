@@ -760,6 +760,7 @@ internal sealed partial class SapporoWalker : IDisposable
     internal void Pose(Vector3 feet,float heading,float distance,float speed,float dt,float bank,float lean,
         bool coasting,int driveGait=0,bool obstructed=false,SapporoWalkSurface kawasakiSteps=null)
     {
+        if(kawasakiTail)kawasakiTail.ResetPose();
         var floor=feet;
         shadow.GroundY=floor.y;
         var rotation=Quaternion.Euler(0,heading,-bank);
@@ -889,6 +890,11 @@ internal sealed partial class SapporoWalker : IDisposable
     public void Dispose()
     {
         Freeze(false);
+        if(kawasakiTail)
+        {
+            kawasakiTail.enabled=false;
+            UnityEngine.Object.Destroy(kawasakiTail);
+        }
         WeatherCoat?.Dispose();
         shadow?.Dispose();
         if(Animated) graph.Destroy();

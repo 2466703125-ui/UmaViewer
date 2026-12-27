@@ -104,14 +104,14 @@ def build(g, du=38.5, dn=-18.):
         if sub:
             mark(x,d-sign*.094,h-.187,w*.90,.155,sub,cream,sign)
 
-    def rail(a,b,height=1.1,col=alloy,pitch=1.78):
+    def rail(a,b,height=1.1,col=alloy,pitch=1.78,embed=.02):
         # Actual handrails and uprights. Avoid a continuous collider through
         # the gap below the lower rail or across the ends of a passage.
         length=hypot(b[0]-a[0],b[1]-a[1])
         count=max(1,ceil(length/pitch))
         for i in range(count+1):
             x,d,h=(a[j]+(b[j]-a[j])*i/count for j in range(3))
-            bar((x,d,h-.02),(x,d,h+height),.065,.065,col)
+            bar((x,d,h-embed),(x,d,h+height),.065,.065,col)
         for dz,w in ((.2,.034),(.56,.04),(height,.072)):
             bar((a[0],a[1],a[2]+dz),(b[0],b[1],b[2]+dz),w,w,col)
 
@@ -154,21 +154,61 @@ def build(g, du=38.5, dn=-18.):
             edge=r+.127
         curtain(edge,b,d,h,t)
 
+    # The top rear gallery used to stop 2.52 m above the visible landing.
+    # Reserve a full-width flight within the existing footprint. Even the
+    # narrower stand keeps 1.40 m behind the top step, clear of the windows.
+    rearEdge,run,steps=31.15,.28,15
+    rearTop=rearEdge+steps*run
+    halfWidth=2.70
+    def outside_wells(a,b,cores):
+        for x in cores:
+            yield a,x-halfWidth
+            a=x+halfWidth
+        yield a,b
+
+    def rear_flight(x,middle,high,stand):
+        # Both lane centres line up with the two existing flights. The
+        # landing stays flat for the full 2.40 m and allows turning across.
+        for j in range(steps):
+            d=rearEdge+run*j
+            h=middle+(high-middle)*(j+1)/steps
+            deck(x-halfWidth,x+halfWidth,d-.018,d+run,h,stone,.30)
+            line(x-2.51,x+2.51,d-.009,h,alloy,.017)
+            line(x-2.51,x+2.51,d+.041,h,frame,.044)
+            line(x-2.51,x+2.51,d+.088,h,gold,.025)
+        for side in (-1,1):
+            # Close the exposed cross-section of the 4F slab. Its lower
+            # edge and the lowest tread clear the 3F cross aisle below.
+            u=x+side*(halfWidth-.046)
+            slab(u-.058,u+.058,rearEdge,rearTop,middle-.31,high-.012,pearl)
+            u=x+side*2.545
+            rail((u,rearEdge+.075,middle+.12),(u,rearTop,high+.01),.94,alloy,1.43)
+            u=x+side*(halfWidth+.035)
+            rail((u,23.55,high),(u,rearTop,high),1.10,alloy,1.53)
+        # Keep navigation signs at ceiling height, out of the stair lane.
+        signboard(x,rearTop+.20,high+3.46,4.4,'階段    3F','STAIRS    /    STAND '+str(stand),
+                  teal if stand==2 else indigo,-1)
+        roofBase=(21.17 if stand==1 else 21.87)-.31
+        for u in (x-1.82,x+1.82):
+            bar((u,rearTop+.20,high+3.86),(u,rearTop+.20,roofBase),.04,.04,alloy,0)
+
     def stairs(x,h,level,stand):
         """Two 15-tread runs with a 2.40 m landing and separate return."""
-        side=2.7
-        start,end,rear=23.5,28.75,31.15
+        side=halfWidth
+        start,end,rear=23.5,28.75,rearEdge
         high=h+5.04
         middle=h+2.52
-        # The wider blue end cap occupies the first 180 mm of the
-        # wall. Keep just one front face, including at the ground floor.
-        # Recess the last exposed wall crown below the fourth-floor tile.
+        # Recess the stair lining into the wall, retaining the exterior
+        # and the full-width landing. Leave room for coats beside each rail.
         crown=high-.012 if level==2 else high
-        for u in (x-side,x+side):
-            slab(u-.105,u+.105,start+.18,rear,h,crown,pearl)
-            slab(u-.121,u+.121,start,start+.18,h,crown,indigo)
-        # The rear gallery deck supplies the upper 310 mm of this wall.
-        slab(x-side,x+side,rear,rear+.15,h,high-.31,concrete)
+        for sign in (-1,1):
+            u=x+sign*(side+.045)
+            slab(u-.056,u+.056,start+.18,rear,h,crown,pearl)
+            u=x+sign*(side+.053)
+            slab(u-.064,u+.064,start,start+.18,h,crown,indigo)
+        # The highest return opens onto the new flight. Keep the backing
+        # wall below it instead of running a wall through the runner.
+        slab(x-side,x+side,rear,rear+.15,h,middle-.13 if level==2 else high-.31,concrete)
         deck(x-side,x+side,end,rear,middle,stone)
         for direction,base,p0,sgn in ((1,h,start,-1),(-1,middle,end,1)):
             centre=x+sgn*1.35
@@ -180,25 +220,27 @@ def build(g, du=38.5, dn=-18.):
                 # underside share the lip, removing an ambiguous flush edge
                 # between upper and lower treads on the return flights.
                 lip=a-direction*.018
-                deck(centre-1.335,centre+1.335,min(lip,b),max(lip,b),z,stone,.30)
+                deck(centre-1.345,centre+1.345,min(lip,b),max(lip,b),z,stone,.30)
                 line(centre-1.18,centre+1.18,lip+direction*.009,z,alloy,.017)
                 line(centre-1.18,centre+1.18,a+direction*.045,z,frame,.044)
                 line(centre-1.18,centre+1.18,a+direction*.094,z,gold,.025)
-            for u in (centre-1.20,centre+1.20):
-                rail((u,p0,base+.12),(u,p0+direction*5.25,base+2.565),.94,alloy,1.44)
+            for u in (centre-1.29,centre+1.29):
+                rail((u,p0+direction*.048,base+.12),(u,p0+direction*5.25,base+2.53),.94,alloy,1.44,embed=.065)
         # Protect the low underside of the return. A visible recessed panel
         # and wall stop the 1F approach, without an invisible stair volume.
         if level==0:
-            slab(x+.04,x+side-.121,start,start+.12,h,middle-.04,pearl)
+            slab(x+.04,x+side-.011,start,start+.12,h,middle-.04,pearl)
             slab(x+.12,x+side-.17,start-.04,start,h+.16,h+2.19,indigo)
             mark(x+1.35,start-.056,h+1.58,2,.36,'1F')
             mark(x+1.35,start-.056,h+.85,1.98,.17,'GRANDSTAND  '+str(stand),cream)
         if level==2:
             rail((x-side,start,high),(x,start,high))
-        mark(x,rear-.015,middle+1.56,3.92,.48,
-             str(level+1)+'F    /    '+str(level+2)+'F',indigo)
-        for u in (x-1.49,x+1.49):
-            slab(u-.84,u+.84,rear-.123,rear-.004,middle+2.013,middle+2.09,cream,0)
+            rear_flight(x,middle,high,stand)
+        else:
+            mark(x,rear-.015,middle+1.56,3.92,.48,
+                 str(level+1)+'F    /    '+str(level+2)+'F',indigo)
+            for u in (x-1.49,x+1.49):
+                slab(u-.84,u+.84,rear-.123,rear-.004,middle+2.013,middle+2.09,cream,0)
         signboard(x,start-.42,h+3.79,5.1,'階段    '+str(level+2)+'F',
                   'STAIRS    /    STAND '+str(stand),teal if stand==2 else indigo)
         for u in (x-2.16,x+2.16):
@@ -321,12 +363,10 @@ def build(g, du=38.5, dn=-18.):
             col=tiles if k!=2 else stone
             if k:
                 deck(a,b,17.5,23.5,h,col)
-                edge=a
-                for x in cores:
-                    deck(edge,x-2.7,23.5,31.15,h,col)
-                    edge=x+2.7
-                deck(edge,b,23.5,31.15,h,col)
-                deck(a,b,31.15,back,h,col)
+                limit=rearTop if k==3 else rearEdge
+                for left,right in outside_wells(a,b,cores):
+                    deck(left,right,23.5,limit,h,col)
+                deck(a,b,limit,back,h,col)
             for x in cores:
                 if k<3:
                     stairs(x,h,k,stand)
@@ -371,7 +411,9 @@ def build(g, du=38.5, dn=-18.):
                 if k==1 and stand==1:
                     mark(-13,back+.25,high-.22,18.6,.37,'KAWASAKI   KEIBA',white,-1)
             for d,width,colour in bands:
-                line(a+.24,b-.24,d,h,colour,width)
+                spans=outside_wells(a+.24,b-.24,cores) if k==3 and d>rearEdge else [(a+.24,b-.24)]
+                for left,right in spans:
+                    line(left,right,d,h,colour,width)
             # Structural grid stays out of every access aisle.
             columns=((-54,-46,-35,-29,-18,-12,-6,6,14,25,36,46) if stand==1
                      else (-128,-108,-95,-76))
@@ -384,8 +426,10 @@ def build(g, du=38.5, dn=-18.):
                     if d<18:
                         mark(x,d+.253,h+1.55,.32,.158,str(k+1)+'F',white,-1)
             for d in (17.,23.,31.53):
-                slab(a,b,d-.17,d+.17,high-.28,high,soffit)
-                slab(a,b,d-.202,d+.202,high-.301,high-.28,alloy,0)
+                spans=outside_wells(a,b,cores) if k==2 and d>rearEdge else [(a,b)]
+                for left,right in spans:
+                    slab(left,right,d-.17,d+.17,high-.28,high,soffit)
+                    slab(left,right,d-.202,d+.202,high-.301,high-.28,alloy,0)
 
         section(zone+'Interior strip lighting',116)
         for k,h in enumerate(floors):
@@ -394,6 +438,8 @@ def build(g, du=38.5, dn=-18.):
                 count=ceil((b-a)/5.7)
                 for j in range(count):
                     x=a+(j+.5)*(b-a)/count
+                    if k==2 and rearEdge<d<rearTop and any(abs(x-c)<halfWidth+1.82 for c in cores):
+                        continue
                     slab(x-1.82,x+1.82,d-.15,d+.15,y-.093,y+.06,frame,0)
                     slab(x-1.76,x+1.76,d-.115,d+.115,y-.114,y-.09,
                          cream if k==2 else white,0)
@@ -748,6 +794,15 @@ def build(g, du=38.5, dn=-18.):
     for stand,entry,core,aisle,d in ((1,20.,31.,20.,6.74),(2,-82.,-87.,-101.5,9.52)):
         approach=[(entry,-1.75,0.),(entry,20.,h0)]
         path('stand%d-4f'%stand,approach+climb(core,3)+[(aisle,20.,h3),(aisle,d,h3-1.12)])
+    # Approach from the gallery as well as from the previous switchback.
+    # Preserve a through route on 3F under the flight and behind it on 4F.
+    for stand,spec in enumerate((one,two),1):
+        for i,x in enumerate(spec[3]):
+            name='rear-%d-%d-'%(stand,i+1)
+            u=x-1.35
+            path(name+'descent',[(u,36.03,h3),(u,29.93,h2+2.52),(u,22.85,h2)])
+            for label,h,d in [('below',h2,32.65),('gallery',h3,36.03)]:
+                path(name+label,[(x-3.53,d,h),(x+3.53,d,h)])
     path('stand-link',[(-24.,.77,h1-1.68),(-24.,9.32,h1),(-24.,20.,h1),
                        (-57.,20.,h1),(-72.,20.,h1),(-101.5,20.,h1),(-101.5,9.01,h1)])
     path('stand-paddock',[(0.,-1.8,0.),(0.,15.,h0),(0.,34.24,h0),(0.,38.4,0.)])

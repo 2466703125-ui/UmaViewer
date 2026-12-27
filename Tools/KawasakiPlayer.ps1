@@ -5,7 +5,7 @@ param(
     [ValidateSet(11,12)][int]$Api=11,
     [string]$Test='-kawasaki-check -motion-only',
     [string]$Editor='C:\Program Files\Unity\Hub\Editor\2022.3.62f3c1\Editor\Unity.exe',
-    [switch]$NoBuild, [switch]$BuildOnly, [switch]$Window, [switch]$Surface, [switch]$Portrait
+    [switch]$NoBuild, [switch]$BuildOnly, [switch]$Window, [switch]$Surface, [switch]$Portrait, [switch]$Combined
 )
 $ErrorActionPreference='Stop'
 if($Surface -and $Portrait){throw 'Choose one camera plan.'}
@@ -13,7 +13,14 @@ $source=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $project=(Get-Item -LiteralPath "$source\..").FullName
 $output=Join-Path $project 'CourseViewer-Integrated-Kawasaki'
 $qa=Join-Path $project 'Kawasaki-QA'
+$method='KawasakiBuild.Windows'
 $existing=Join-Path $project 'CourseViewer-Integrated-InfieldLinks'
+if($Combined){
+    $method='KawasakiBuild.CombinedWindows'
+    $existing=$output
+    $output=Join-Path $project 'CourseViewer-Kawasaki-2K'
+    $qa=Join-Path $qa 'Stair2K'
+}
 if(!(Test-Path -LiteralPath $qa)){ New-Item -ItemType Directory -Path $qa | Out-Null }
 function Start-KawasakiRun([string]$program,[string]$directory,[string]$options,[string]$log){
     $p=Start-Process -FilePath $program -WorkingDirectory $directory -ArgumentList "$options -logFile ""$log""" -WindowStyle Hidden -PassThru
@@ -36,7 +43,7 @@ function Copy-KawasakiNotices {
 if(!$NoBuild){
     if(Test-Path -LiteralPath "$source\Temp\UnityLockfile"){throw "Editor is open on $source"}
     $buildLog=Join-Path $qa "$Tag-build.log"
-    Start-KawasakiRun $Editor $source "-batchmode -quit -job-worker-count 4 -projectPath ""$source"" -executeMethod KawasakiBuild.Windows" $buildLog
+    Start-KawasakiRun $Editor $source "-batchmode -quit -job-worker-count 4 -projectPath ""$source"" -executeMethod $method" $buildLog
     if(!(Select-String -LiteralPath $buildLog -SimpleMatch -Quiet -Pattern '[KawasakiBuild]')){throw "See $buildLog"}
     Copy-KawasakiNotices
     foreach($f in 'ResourceProfiles.json','Config.json'){

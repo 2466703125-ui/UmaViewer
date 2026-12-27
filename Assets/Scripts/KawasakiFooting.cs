@@ -8,6 +8,7 @@ internal sealed partial class SapporoWalker
     // Fit the soles once per selected model. Shoes in race dress, tracksuit
     // and school uniform have different lengths and heel heights.
     bool solesReady;
+    KawasakiTailContact kawasakiTail;
     void FitKawasakiSteps(SapporoWalkSurface surface,Quaternion frame,V feet,float scale)
     {
         if(!solesReady)
@@ -20,7 +21,14 @@ internal sealed partial class SapporoWalker
                 var samples=new List<V>();
                 foreach(var r in Model.GetComponentsInChildren<SkinnedMeshRenderer>())
                 {
-                    if(!r.enabled || !r.sharedMesh || !r.name.StartsWith("M_Body",StringComparison.Ordinal))continue;
+                    if(!r.enabled || !r.sharedMesh)continue;
+                    if(!kawasakiTail && r.name.StartsWith("M_Tail",StringComparison.Ordinal))
+                    {
+                        r.BakeMesh(mesh,false);
+                        mesh.GetVertices(samples);
+                        kawasakiTail=KawasakiTailContact.Bind(r,samples,scale);
+                    }
+                    if(!r.name.StartsWith("M_Body",StringComparison.Ordinal))continue;
                     r.BakeMesh(mesh,false);
                     mesh.GetVertices(samples);
                     var toWorld=r.transform.localToWorldMatrix;
@@ -37,6 +45,7 @@ internal sealed partial class SapporoWalker
         }
         leftSide.FitTread(surface,frame,feet.y,scale);
         rightSide.FitTread(surface,frame,feet.y,scale);
+        if(kawasakiTail)kawasakiTail.Fit(surface,feet.y,frame);
     }
 
     sealed partial class LimbSide
@@ -121,13 +130,17 @@ internal sealed partial class SapporoWalkSurface
     {
         // Restrict contact to nearby floors. Upper floors over the tunnel
         // and shelf-like wall details must never raise a foot.
-        if(disposed||p.y>baseY+.55f)return 0;
-        var origin=new V(p.x,baseY+.56f,p.z);
+        // At a downhill jog a trailing heel can still be four 168 mm
+        // risers up. Start ABOVE that tread plus the cast radius or PhysX
+        // ignores an initial overlap and returns a lower tread instead.
+        const float reach=.84f;
+        if(disposed||p.y>baseY+reach)return 0;
+        var origin=new V(p.x,baseY+reach,p.z);
         // The first stand's 13.2% skew can put one corner on the upper
         // step before the next 52 mm shoe section reaches the nosing.
         // Keep full support through that spacing and feather the rim.
         const float spacing=.052f,radius=.084f;
-        if(!world.SphereCast(origin,radius,V.down,out var hit,.56f,Floors,QueryTriggerInteraction.Ignore)
+        if(!world.SphereCast(origin,radius,V.down,out var hit,reach,Floors,QueryTriggerInteraction.Ignore)
             ||hit.point.y<=baseY+.01f)return 0;
         float edge=V.ProjectOnPlane(hit.point-p,V.up).magnitude;
         return Mathf.Max(0,hit.point.y-p.y+.008f)*Mathf.InverseLerp(radius,spacing,edge);
