@@ -95,6 +95,26 @@ public sealed partial class CourseScene {
                         Eye(a[0],Vec(a,1),Vec(a,4),F(a[7]));yield return null;
                     }
                 }
+                if(args.Contains("-surface-test")){
+                    // Identical locations in every weather setting, including
+                    // a view from either side of a real upper-tier pane.
+                    foreach(var state in new[]{(0,1),(0,0),(1,1),(2,1),(3,1),(0,2),(0,3)}){
+                        hanshinClimate.SetWeather(state.Item1,true);
+                        hanshinClimate.SetTime(state.Item2,true);
+                        string suffix="-"+state.Item1+"-"+state.Item2;
+                        foreach(string file in new[]{"Track","Hedges","Ground"})
+                            foreach(var a in Rows(file+"/shots.csv")){
+                                if(a[0]!="kyoto-dirt-macro"&&a[0]!="kyoto-turf-macro"&&
+                                    a[0]!="HedgeLowMound"&&a[0]!="HedgeOuter"&&a[0]!="Surface-station")continue;
+                                Eye("Light-"+a[0]+suffix,Vec(a,1),Vec(a,4),F(a[7]));
+                                yield return null;
+                            }
+                        Eye("Light-Goal"+suffix,YodoLocal(59.3f,36.05f,11.25f),YodoLocal(70,30.8f,10.98f),53);
+                        Eye("Light-Bowl"+suffix,YodoLocal(65,28.11f,11.26f),YodoLocal(69,31.01f,11.4f),63);
+                        yield return null;
+                    }
+                    hanshinClimate.SetWeather(0,true);hanshinClimate.SetTime(1,true);
+                }
                 Eye("goal-side",new V(-98,4,97),new V(-36,20,204),54);
                 Eye("station-side",new V(-286,2,168),new V(-245,17,246),58);
                 Eye("vision",new V(-55,4,131),hanshin.BoardFocus,46);
@@ -268,6 +288,8 @@ public sealed partial class CourseScene {
                             yield return KyotoBank(dir,jumps[8].p,-jumps[8].dir,Expect,Shot);
                         }
                     }
+                    if(args.Contains("-surface-test")&&walking)
+                        yield return KyotoPaneChecks(dir,Expect,Shot);
                     if(args.Contains("-field-test")&&walking)
                         yield return KyotoVaultChecks(root,dir,Expect,Shot,args.Contains("-field-rates"));
                     StopWalk();

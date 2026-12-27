@@ -44,7 +44,7 @@ def load_targets(q):
 def check_routes(d, targets):
     table = list(records(d / 'routes.csv'))
     stat = {r['run']: r for r in table}
-    require(len(table) == len(stat) == 93 and stat.keys() == targets.keys(), 'test roster')
+    require(len(table) == len(stat) == 101 and stat.keys() == targets.keys(), 'test roster')
     pending = set(targets)
     paths = {}
     for run, samples in groupby(records(d / 'avatar.csv'), lambda r: r['run']):
@@ -206,17 +206,43 @@ def inspect(q, a):
         end=float(frames[-1]['along'])
         require(end<0 if key[0] in ('EastWall','HorseWall') else end>0, key)
     require(traces==wanted, 'missing vault trace')
+    panes = list(records(d / 'windows.csv'))
+    require(len(panes)==16 and {(p['stand'],p['level'],p['side'],p['opening']) for p in panes} ==
+            {(s,h,v,t) for s in ('Goal','Station') for h in ('2','3') for v in ('1','-1')
+                       for t in ('True','False')}, 'missing pane checks')
+    for p in panes:
+        progress = float(p['along'])
+        require(int(p['frames'])>30 and p['ok']=='True' and
+                all(p[k]=='0' for k in ('body','head','camera','ground')) and
+                (progress > .95 if p['opening']=='True' else -.49 < progress < -.20), p)
+    lighting = {f'Light-{point}-{state}' for point in
+                ('Goal','Bowl','HedgeLowMound','HedgeOuter','kyoto-dirt-macro','kyoto-turf-macro','Surface-station')
+                for state in ('0-1','0-0','1-1','2-1','3-1','0-2','0-3')}
+    require(lighting == {p.stem for p in photos if p.stem.startswith('Light-')}, 'lighting coverage')
+    deck = json.loads((q/'deck.json').read_text(encoding='utf-8-sig'))
+    require(not any(deck['interiorPairs'].values()) and deck['walk'] < .02, 'coplanar surfaces')
+    grade = json.loads((d/'grade.json').read_text(encoding='utf-8-sig'))
+    require(len(grade['runs']) == 8 and all(grade[key]['maxProtrusionMm']<.1 and
+            grade[key]['maxJointErrorMm']<.1 for key in ('front','station')), 'apron crossings')
+    motion = json.loads((d/'motion.json').read_text(encoding='utf-8-sig'))
+    require(all(motion[k][v]['pairs']==13 and motion[k][v]['points']>600000
+                for k in ('deck','sand') for v in ('before','after')), 'motion sequence')
     perf = performance(q, a.perf)
     routes, paths = check_routes(d, load_targets(q))
     summary = dict(run=a.base, routes=len(routes), frames=sum(int(r['steps']) for r in routes.values()),
                    legs=sum(int(r['legs']) for r in routes.values()),
                    metres=round(sum(float(r['distance']) for r in routes.values()), 3),
                    maxEndGap=max(float(r['endGap']) for r in routes.values()), stops=len(stops),
-                   photos=len(photos), vaults=len(vaults), conditions=len(faces), approaches=dict(tag_angles), performance=perf)
+                   windowChecks=len(panes), lightingViews=len(lighting), gradeChecks=len(grade['runs']),
+                   maxGradeStepMm=max(r['maxStepMm'] for r in grade['runs'].values()),
+                   maxGradeSupportErrorMm=max(r['maxSupportErrorMm'] for r in grade['runs'].values()),
+                   motion=motion, photos=len(photos), vaults=len(vaults), conditions=len(faces), approaches=dict(tag_angles), performance=perf)
     return summary, routes, paths, photos
 
 
 ALBUMS = {
+    '玻璃与铺装': 'Light-Goal-0-1=终点侧三层通廊 Light-Bowl-0-1=从座位回望 Light-Surface-station-0-1=车站侧三层 Light-Goal-2-1=雨天幕墙 Light-Goal-0-3=入夜后 glass-Goal-3-1-pane=角色贴近玻璃 glass-Station-3--1-gate=从门洞通过 Surface-move-deck-04=二层地砖 Apron-front-grade=看台前沿接坡 Apron-station-grade=车站侧接坡 walk-Apron-front-across=前沿横穿 walk-Apron-station-strip=沿缝实跑',
+    '草地砂地与灌木': 'Light-kyoto-turf-macro-0-1=混播草皮 Light-kyoto-dirt-macro-0-1=砂面近景 Light-kyoto-turf-macro-2-1=雨中草叶 Light-kyoto-dirt-macro-2-1=湿砂与蹄印 Light-HedgeLowMound-0-1=低矮灌丛 Light-HedgeOuter-0-1=弯道高篱 Light-HedgeOuter-0-2=日落后的高篱 Light-HedgeLowMound-3-1=降雪中的低灌木 kyoto-turf-straight=终点直道 kyoto-dirt-third=砂地第三弯',
     '复核机位': 'RailWinnerTurn=胜马道内弯 RailWinnerYard=两侧横梁 RailLakeBracket=湖畔托臂 RailServiceGate=通行开口 HedgeGateEnd=斜收口 HedgeGateSlope=绿篱字牌 HedgeFlagpole=旗杆下 HedgeThird=三号障碍外侧 HedgeLowMound=近景灌木 HedgeOuter=外圈高篱 Station-lawn=车站侧草坪 Goal-end=终点侧看台端部 Apron-smart=看台前缘',
     '低栏与绿篱': 'side-lake=湖畔白绿栏 vault-green=草地护栏 vault-blue=内场栏杆 side-white=胜马道窄栏 vault-ThirdLow=矮篱 side-ThirdMid=宽篱 side-Mound=矮灌木 vault-EastWall=外场高篱阻挡',
     '场地': 'south=弁天池与南立面 above=场地与淀川水系 home=终点直道 goal-side=终点侧看台 station-side=车站侧看台 vision=草地大屏 vision-night=夜间大屏',
@@ -230,7 +256,11 @@ ALBUMS = {
 
 
 def compare(q, tag):
-    views={'RailWinnerTurn':'胜马道弯栏','RailLane':'胜马道直段','HedgeFlagpole':'旗杆旁的灌木',
+    views={'Surface-station':'车站侧三层玻璃','Surface-window':'二层通廊','Surface-outside':'从座席看玻璃',
+           'Surface-move-deck-00':'沿着二层玻璃跑动','Surface-move-sand-00':'砂地跑动','Surface-move-grass-00':'草地跑动',
+           'Apron-front-grade':'看台前沿接坡','Apron-station-grade':'车站侧接坡','kyoto-turf-macro':'混播草皮',
+           'kyoto-dirt-macro':'砂地近景','kyoto-turf-straight':'终点直道','kyoto-dirt-third':'砂地第三弯',
+           'RailWinnerTurn':'胜马道弯栏','RailLane':'胜马道直段','HedgeFlagpole':'旗杆旁的灌木',
            'HedgeGateEnd':'湖边绿篱的斜收口','HedgeGateSlope':'斜坡白字','HedgeLowMound':'单株灌木','HedgeThirdJoin':'三号障碍旁的绿篱',
            'HedgeOuter':'外圈高篱','LawnWest':'草坪上空','RoadWest':'草坪地面','Goal-end':'看台端部',
            'Apron-smart':'看台前沿','RailLakeBracket':'栏杆托臂','EastFence':'地下通道旁'}
@@ -245,16 +275,23 @@ def compare(q, tag):
     <a id="new-file" target="_blank" rel="noopener">右侧 · 修订版</a></div>
     <div class="slit"><img id="fresh" alt="修订版"><img id="prior" alt="原版"><span></span></div>
     <input type="range" min="0" max="100" value="42" id="divider" aria-label="移动分界线">
+    <div id="sequence" hidden><label for="motion">移动镜头</label>
+    <input type="range" min="0" max="13" value="0" id="motion"><output id="counter"></output></div>
     <script>
     (()=>{{
       const el=id=>document.getElementById(id), selector=el('paired'), divider=el('divider');
+      const frame=el('motion');
       const selectView=()=>{{
-        const path=selector.value+'.jpg';
+        const sweep=selector.value.startsWith('Surface-move-');
+        el('sequence').hidden=!sweep;
+        el('counter').textContent=(Number(frame.value)+1)+' / 14';
+        const path=(sweep?selector.value.slice(0,-2)+frame.value.padStart(2,'0'):selector.value)+'.jpg';
         el('fresh').src=el('new-file').href='{tag}/'+path;
         el('prior').src=el('old-file').href='Baseline/Original/'+path;
       }};
       const split=()=>el('compare').style.setProperty('--split',divider.value+'%');
-      selector.onchange=selectView;divider.oninput=split;selectView();split();
+      selector.onchange=()=>{{frame.value='0';selectView()}};
+      frame.oninput=selectView;divider.oninput=split;selectView();split();
     }})();
     </script></div>"""
 
@@ -347,7 +384,8 @@ details{{margin:24px 0}}summary{{cursor:pointer;font-weight:600}}details a{{disp
 #compare .slit img{{position:absolute;inset:0;width:100%;height:100%}}
 #prior{{clip-path:inset(0 calc(100% - var(--split)) 0 0)}}
 #compare .slit span{{position:absolute;left:var(--split);height:100%;border-left:2px solid white;box-shadow:0 0 5px #0007}}
-#divider{{width:100%;accent-color:var(--sea);cursor:ew-resize;margin:14px 0 0}}
+#motion{{width:60%;vertical-align:middle;accent-color:var(--gold)}}
+#divider{{width:100%;accent-color:var(--gold);cursor:ew-resize;margin:14px 0 0}}
 </style>
 <header><div><b>淀　/　KYOTO RACECOURSE</b><small>10008　 ·　 2025 AUTUMN　 /　 A COURSE</small></div></header>
 <main><div class="hero"><img src="{a.base}/south.jpg" alt="从南面看弁天池与两座看台"><div class="caption">
@@ -355,6 +393,13 @@ details{{margin:24px 0}}summary{{cursor:pointer;font-weight:600}}details a{{disp
 <div class="metrics"><div><b>{result['routes']}</b>条路线记录</div><div><b>{total} km</b>角色累计水平里程</div>
 <div><b>{result['frames']:,}</b>个移动与落脚样本</div><div><b>{count}</b>张 2K 实机原图</div></div>
 {compare(q,a.base)}
+<p class="note">左右拖动分界线查看同机位的两版原图。选择跑动机位后可逐帧移动镜头，每帧前移 13.7 厘米。下方的角色路线由游戏控制器独立实跑。</p>
+<div class="checks">
+<div><h3>幕墙与出入口</h3>两座看台的二层和三层，从内外两侧各做一次贴靠和通行测试，合计 {result['windowChecks']} 组。玻璃根据视角反射天空与灯带，加入防撞圆点。<a href="{a.base}/windows.csv">双向检查</a></div>
+<div><h3>两处铺装接坡</h3>在两处接缝沿线和横向往返，实测相邻脚点最大高差 {result['maxGradeStepMm']:.2f} 毫米。<a href="{a.base}/grade.json">坡面数据</a>　<a href="deck.json">楼板叠面检查</a></div>
+<div><h3>同一地面点的亮度变化</h3>按运动方向将上一帧投回地面。通廊平均绝对差从 {result['motion']['deck']['before']['mean']:.2f} 到 {result['motion']['deck']['after']['mean']:.2f}，砂地从 {result['motion']['sand']['before']['mean']:.2f} 到 {result['motion']['sand']['after']['mean']:.2f}。每处 13 对画面，亮度范围 0 至 255。纹理对比、压缩、细小石粒和视角都会影响结果。<a href="{a.base}/motion.json">原始统计</a></div>
+<div><h3>天空光与反射</h3>用赛场几何估算地面与灌木之间的一次漫反射，按时段和天气调整。7 处机位共 {result['lightingViews']} 张原图，以 Light 开头。受风摆动的草叶仅做目视对照。</div>
+</div>
 <h2>角色走过的路线</h2><div class="map">
 <div class="tools"><select aria-label="实跑路线" id="route"><option value="">全部路线</option>{''.join(options)}</select>
 <span id="stats" aria-live="polite"></span></div>

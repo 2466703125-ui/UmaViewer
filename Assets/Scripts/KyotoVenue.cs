@@ -72,6 +72,12 @@ internal sealed partial class HanshinDetail {
         kyotoTrack=new KyotoTrack(root);
         WalkRailTops.AddRange(kyotoTrack.RailTops);
         Architecture=HanshinArchitecture.MakeKyoto(this,root);
+        kyotoTrack.BindSurface(Architecture.YodoBounce,Architecture.YodoFiber);
+        foreach(var entry in yodoFinishes){
+            var material=entry.renderer.sharedMaterial;
+            material.SetTexture("_YodoBounce",Architecture.YodoBounce);
+            material.SetTexture("_YodoFiber",Architecture.YodoFiber);
+        }
         Debug.Log($"[Kyoto] cuts={yodoOriginals.Count} rails={WalkRailTops.Count} variants={movable.Count} stops={KyotoStops.Length} triangles={Architecture.Tris}");
     }
     internal void KyotoImmediate(Camera camera)=>kyotoTrack?.UpdateForCamera(camera,true);
@@ -98,9 +104,32 @@ internal sealed partial class HanshinArchitecture {
         var a=g.AddComponent<HanshinArchitecture>();a.venue=root;a.Yodo=true;a.LoadKyoto();
         return a;
     }
+    internal Texture2D YodoBounce {get;private set;}
+    internal Texture2D YodoFiber {get;private set;}
+    Texture2D LoadYodoField(string key,int width,bool compressed){
+        var file=Resources.Load<TextAsset>(key);
+        if(!file)throw new InvalidDataException(key+" not installed");
+        try{
+            byte[] data;
+            if(compressed){
+                using(var r=Open(file)){
+                    data=Bytes(r,width*width*4);
+                    if(r.BaseStream.ReadByte()!=-1)throw new InvalidDataException(key+" trailing bytes");
+                }
+            }else data=file.bytes;
+            if(data.Length!=width*width*4)throw new InvalidDataException(key+" dimensions");
+            var map=Own(new Texture2D(width,width,TextureFormat.RGBA32,!compressed,true) {
+                name=key,wrapMode=compressed?TextureWrapMode.Clamp:TextureWrapMode.Repeat,
+                filterMode=compressed?FilterMode.Bilinear:FilterMode.Trilinear,
+                anisoLevel=compressed?1:8 });
+            map.SetPixelData(data,0);
+            map.Apply(!compressed,true);
+            return map;
+        }finally{Resources.UnloadAsset(file);}
+    }
     void LoadKyoto(){
         var shader=Resources.Load<Shader>("HanshinArchitecture");
-        var glass=Resources.Load<Shader>("HanshinViewingGlass");
+        var glass=Resources.Load<Shader>("KyotoViewingGlass");
         if(!shader||!shader.isSupported||!glass||!glass.isSupported)throw new InvalidDataException("Yodo shader");
         mat=Own(new Material(shader));
         var file=Resources.Load<TextAsset>("KyotoYodo");var atlas=Resources.Load<TextAsset>("KyotoCover");
@@ -122,7 +151,17 @@ internal sealed partial class HanshinArchitecture {
                 anisoLevel=4,wrapMode=TextureWrapMode.Repeat});
             tile.SetPixelData(pixels,0);tile.Apply(true,true);
             mat.SetTexture("_YodoLeaves",tile);Resources.UnloadAsset(leaves);
+            YodoBounce=LoadYodoField("KyotoBounce",3072,true);
+            YodoFiber=LoadYodoField("KyotoFiber",1536,false);
+            mat.SetTexture("_YodoBounce",YodoBounce);
+            mat.SetTexture("_YodoFiber",YodoFiber);
             var glazing=Own(new Material(glass));
+            var sky=Resources.Load<Texture2D>("SapporoStudy/kloofendal_48d_partly_cloudy_puresky_4k");
+            if(!sky||glazing.renderQueue<=2999||glazing.renderQueue>=3042)
+                throw new InvalidDataException("Kyoto glazing must follow climate and precede rain");
+            glazing.SetTexture("_Dome",sky);
+            glazing.SetTexture("_YodoFiber",YodoFiber);
+            Debug.Log($"[KyotoLight] sky={sky.width} glassQueue={glazing.renderQueue} bounce={YodoBounce.width} microsurface={YodoFiber.width}");
             ReadDistrict(file,glazing);
         }finally{Resources.UnloadAsset(file);Resources.UnloadAsset(atlas);}
         YodoVision();

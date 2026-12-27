@@ -18,6 +18,7 @@ Shader "Course/KyotoGround" {
    #include "SapporoStudy/Cycle.hlsl"
    sampler2D _MainTex,_Grass,_Sand,_Herb,_Rake,_Rough;
    float4 _SapporoWeather;
+   #include "KyotoLight.hlsl"
    struct VS {float4 p:POSITION;float3 n:NORMAL;float2 uv:TEXCOORD0;};
    struct PS {float4 p:SV_POSITION;float3 w:TEXCOORD0;float2 uv:TEXCOORD1;float3 n:TEXCOORD2;};
    PS vert(VS i){
@@ -75,22 +76,24 @@ Shader "Course/KyotoGround" {
       float veg=dot(tex2D(_Grass,g).rgb-tex2D(_Grass,a*.727).rgb,wt);
       float2 h=tex2D(_Herb,g).rg*2-1;
       float grain=dot(h,sun.xz)*.3+veg*1.42;
-      float blade=noise2d(q*float2(85,29))*(1-smoothstep(.003,.019,pixel));
-      float3 lawn=float3(.325,.462,.18)*(1+variation+detail*clamp(grain,-.40,.42)+.19*blade);
+      float4 micro=tex2D(_YodoFiber,b/.96);
+      float blade=micro.r-.50;
+      float3 lawn=float3(.325,.462,.18)*(1+variation+detail*clamp(grain,-.40,.42)+.52*blade);
       lawn+=noise2d(b*.27)*float3(.043,.027,-.031);
-      float3 path=float3(.713,.610,.465)*(1+.51*variation+detail*clamp(1.12*gravel,-.27,.3));
+      float3 path=float3(.713,.610,.465)*(1+.51*variation+detail*clamp(1.12*gravel+.45*(micro.b-.5),-.32,.34));
       path+=glint*.086;
       float green=grass?1:smoothstep(.003,.105,tex.g-tex.r+.026*noise2d(a*1.8));
-      c=lerp(path,lawn,green);
+      c=yodoGroundLight(i.w,lerp(path,lawn,green));
      }else{
       float2 size=brick?float2(.25,.125):float2(.45,.30);
       float2 u=q/size;float2 fp=footprint/size;
       if(brick)u.x+=.5*fmod(abs(floor(u.y)),2.);
       float joint=pavingJoint(u,fp,float2(.003,.003)/size);
       float wear=hash(floor(u))-.5;
+      float speckle=tex2D(_YodoFiber,q*1.32).a-.5;
       float fadeJoints=1-smoothstep(.18,.91,max(fp.x,fp.y));
       float3 stone=brick?float3(.662,.568,.476):float3(.696,.666,.599);
-      c=stone*(1+variation*.42+detail*gravel*.61+fadeJoints*(wear*.133-joint*.245));
+      c=stone*(1+variation*.42+detail*(gravel*.49+.076*speckle)+fadeJoints*(wear*.133-joint*.245));
       c+=fadeJoints*wear*float3(.031,.002,-.037)+glint*.16;
      }
     }

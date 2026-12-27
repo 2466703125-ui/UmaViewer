@@ -41,6 +41,13 @@ def build_kyoto_apron(qa):
         # Local 1F corners correspond to U=-353/81 and N=168/315.
         corners = [
             (-200., -3., -203.6, -5., -.108),
+            # Native base_lm01 754/755, 619 mm strip at +50 mm. Give the
+            # rim a small tolerance on both sides of the surveyed footprint
+            # and feather the rise into the adjacent two metres of paving.
+            (-35.45, -3., -35.45, -5., -.108),
+            (-34.44, -3., -34.44, -5., -.090),
+            (-33.67, -3., -33.67, -5., -.090),
+            (-32.66, -3., -32.66, -5., -.108),
             (191., -3., 191., -5., -.108),
             (195., -3., 195., -3.43, -.065),
             (206., -3., 206., -3.43, -.065),
@@ -54,7 +61,13 @@ def build_kyoto_apron(qa):
             (74., 144., 74., 146.6, -.065),
             (-200., 144., -203.6, 146.6, -.065),
             (-200., 66., -203.6, 66., -.065),
-            (-200., 59., -205., 59., -.065),
+            # Native 768/769 sit at +100 mm on the station concourse.
+            # x is interpolated along the original 1:5 splayed perimeter.
+            (-200., 61.20, -204.56, 61.20, -.065),
+            (-200., 60.18, -204.764, 60.18, -.040),
+            (-200., 59.42, -204.916, 59.42, -.040),
+            (-200., 59., -205., 59., -.047),
+            (-200., 58.34, -205., 58.34, -.065),
             (-200., 28., -205., 28., -.065),
             (-200., 17., -203.6, 17., -.065),
             (-200., 3., -203.6, 3., -.065),
@@ -162,12 +175,18 @@ def build_kyoto_apron(qa):
         # its pitch. At the back the sheet already intersects the ceiling.
         if not goal:
             profile = [(8.54,37.53),(64.33,37.53),(64.33,37.98),(8.54,38.93)]
-            l, r = sorted((x,x-side*.25))
+            # The flashing laps the roof and the crown slab. Keep its
+            # outer face proud of both aluminium end caps to avoid z-fighting.
+            l, r = sorted((x+side*.018, x-side*.25))
             prism([site(l,n,h) for n,h in profile],
                   [site(r,n,h) for n,h in profile],panel,2)
 
     def paths():
         routes = {
+            'Apron-front-strip': [(-34.055, -6.6, -0.09), (-34.055, -3.38, -0.017)],
+            'Apron-front-across': [(-36.35, -4.9, -0.103), (-31.76, -4.9, -0.103)],
+            'Apron-station-strip': [(-206.5, 59.798, -0.04), (-201.0, 59.798, -0.008)],
+            'Apron-station-across': [(-204.42, 58.1, -0.057), (-204.42, 61.0, -0.063)],
             'Apron-goal': [(238.,36.4,-.06),(220.,36.4,0.)],
             'Apron-station': [(-204.,36.4,-.06),(-179.,36.4,0.)],
             'Apron-smart': [(93.,-4.76,-.095),(93.,-.83,0.),(68.,-.83,0.)],

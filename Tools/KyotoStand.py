@@ -113,7 +113,9 @@ def build_kyoto_stand(qa):
         if opaque:
             box((a+b)/2, n, (lo+hi)/2, b-a, .095, hi-lo, color, 2)
         else:
-            windows.append(((a+b)/2, n, (lo+hi)/2, b-a, .066, hi-lo, color))
+            # Bed the lite inside the sill and head. Its end faces must not
+            # coincide with the aluminium rails or the storey above it.
+            windows.append(((a+b)/2, n, (lo+hi)/2, b-a-.046, .066, hi-lo-.26, color))
         for h in (lo+.09, hi-.09):
             box((a+b)/2, n, h, b-a, .19, .18, gun, 2)
         m = max(1, ceil((b-a)/w))
@@ -216,7 +218,7 @@ def build_kyoto_stand(qa):
                 railing((x, n0, z0+.08), (x,high_n,z1+.08), .88)
         if not desk:
             # The far corners retain a full depth cheek alongside the foot-only treads.
-            for x in (a+.04,b-.04):
+            for x in (a+.02,b-.02):
                 mould(x-.04,x+.04,[(n0,floor),(high_n,floor),
                                      (high_n,z1+.09),(n0,z0+.09)], ivory)
         group('%s %dF chairs %.1f' % (tier, level, a), 380)
@@ -260,7 +262,7 @@ def build_kyoto_stand(qa):
                         ('GOAL SIDE' if G else 'STATION SIDE')+'    /    '+str(1 if n==front2 else 2)+'F',
                         -1, dark_teal if G else gun)
                 for signum in (-1,1):
-                    box(x+3.31*signum, n+2.03, h-2.40, .62, .74, 4.80, ivory, 2)
+                    box(x+3.31*signum, n+2.03, h-2.50, .62, .74, 4.60, ivory, 2)
                 for dn in (.73,2.48):
                     box(x,n+dn,h-.453,3.48,.22,.145,gun,2)
                     box(x,n+dn,h-.529,3.27,.16,.028,lamp)
@@ -299,7 +301,10 @@ def build_kyoto_stand(qa):
                             count,chairs,True,tv)
             group(name+' lobby and sills')
             slab(start,end,face,n,low,water,.32)
-            glazing(start,end,face+.11,low,floor_h[level]-.4,2.75,
+            # The station's sixth tier starts four rows below its concourse.
+            # Stop the fifth tier at the underside of this slab.
+            soffit = floor_h[5]-4*.29-.32 if level == 5 else floor_h[level]-.36
+            glazing(start,end,face+.11,low,soffit-.015,2.75,
                     g_glass if G else s_glass)
             box((start+end)/2,face+.24,low+.25,end-start,.28,.50,ivory,2)
             box((start+end)/2,face+.43,low+.532,end-start,.12,.075,walnut,2)
@@ -310,11 +315,11 @@ def build_kyoto_stand(qa):
             for x in (start,end):
                 if G and x == 103.:
                     continue
-                top = floor_h[level]-.36
+                top = soffit+.016
                 box(x,(face+back)/2,(top+low)/2,.14,back-face,top-low,ivory,2)
             for x in [start+(end-start)*(i+.5)/blocks for i in range(blocks)]:
-                box(x,face+3.4,floor_h[level]-.62,3.6,.16,.144,gun)
-                box(x,face+3.4,floor_h[level]-.70,3.4,.13,.035,lamp)
+                box(x,face+3.4,soffit-.26,3.6,.16,.144,gun)
+                box(x,face+3.4,soffit-.34,3.4,.13,.035,lamp)
 
 
     def stair_path(x,level):
@@ -356,7 +361,9 @@ def build_kyoto_stand(qa):
         # Closed lift landings; the walkable floor remains in front of the
         # threshold. Circulation between levels is via the adjacent stairs.
         n=40.3
-        box(x,n+2.14,(h+k)/2,7.25,4.27,k-h,concrete,2)
+        # Keep the shaft head inside the 360 mm slab. Its former cap
+        # shared the upper storey's walking plane.
+        box(x,n+2.14,(h+k-.20)/2,7.25,4.27,k-h-.20,concrete,2)
         box(x,n+.02,(h+k)/2,7.30,.15,k-h-.1,parquet,2)
         for s in (-1,1):
             cx=x+1.85*s
@@ -382,7 +389,7 @@ def build_kyoto_stand(qa):
         col = (sea,plum,gun,dark_teal)[i%4]
         # Counters, plinths and side cabinets have real depth. The open
         # till recess is visible from the hall on both oblique approaches.
-        box(x,n+1.98,(h+k)/2,8.18,1.43,k-h,ivory,2)
+        box(x,n+1.98,(h+k-.20)/2,8.18,1.43,k-h-.20,ivory,2)
         for s in (-1,1):
             box(x+s*3.91,n+.336,h+1.59,.34,1.99,3.18,parquet,2)
         box(x,n-.34,h+.517,7.58,.596,1.034,walnut,2)
@@ -446,7 +453,7 @@ def build_kyoto_stand(qa):
                         'PADDOCK' if G else 'STATION GATE',-1,dark_teal if G else gun)
                 placard(x,31.60,h+3.16,5.72,'馬場','TRACK   /   '+str(i+1)+'F',1,gun)
                 for s in (-1,1):
-                    box(x+s*2.2,31.46,(h+k+3.52)*.5,.046,.061,k-h-3.52,gun)
+                    box(x+s*2.2,31.46,(h+k+3.32)*.5,.046,.061,k-h-3.72,gun)
         if not G and i==3:
             # Station-Side 4F has a continuous public apron under the suites.
             railing((a+.08,l+.11,h),(b-.08,l+.11,h),1.17)
@@ -464,14 +471,14 @@ def build_kyoto_stand(qa):
             cuts=[58.,105.5,121.,175.]
         half = 4.0 if not G and i==1 else 3.4
         for left,right in openings(a,b,cuts,half):
-            glazing(left,right,rear-.18,h,k-.36,3.41,g_glass if G else s_glass)
+            glazing(left,right,rear-.18,h+.36,k-.36,3.41,g_glass if G else s_glass)
             box((left+right)/2,rear-.18,h+.20,right-left,.29,.40,ivory,2)
         for x in cuts:
             if i and not ((G and x==121.) or (not G and i==1 and x in (-153.,-96.))):
                 if not G: # balcony rails only where no external connection exists
                     railing((x-half,rear-.12,h),(x+half,rear-.12,h),1.14)
             for s in (-1,1):
-                box(x+s*(half+.11),rear-.186,(h+k)/2,.22,.55,k-h,gun,2)
+                box(x+s*(half+.11),rear-.186,(h+k-.20)/2,.22,.55,k-h-.20,gun,2)
             box(x,rear-.17,k-.488,2*half+.5,.614,.349,graphite,2)
             box(x,rear-.17,k-.681,2*half-.06,.351,.054,lamp)
             if not i or (i==1 and not G and x==-153.):
@@ -528,7 +535,7 @@ def build_kyoto_stand(qa):
                 placard(x+1.66*s,39.05,h+3.047,3.132,
                         '上り階段' if s<0 and i<last else ('下り階段' if s>0 and i>0 else '階段'),
                         str(i+1)+'F    /    STAIRS',-1,plum,.626)
-                box(x+1.66*s,39.06,(h+k+3.36)/2,.054,.069,k-h-3.36,gun)
+                box(x+1.66*s,39.06,(h+k+3.16)/2,.054,.069,k-h-3.56,gun)
 
     def wrap(u,n,bottom,top,w=1.0):
         box(u,n,(bottom+top)/2,w*.64,.84,top-bottom,ivory,2)
@@ -558,7 +565,7 @@ def build_kyoto_stand(qa):
                 for x in (left+.22,right-.22):
                     # Both ends follow the actual setback of this storey. The
                     # former fixed-width return extended beyond the slab nose.
-                    box(x,(face+rear)/2,(z0+z1)/2,.44,rear-face,z1-z0,pearl,2)
+                    box(x,(face+rear)/2,(z0+z1-.20)/2,.44,rear-face,z1-z0-.20,pearl,2)
             # Main fascia lip, shadow reveal, return panel and bevel at both ends.
             mould(left,right,[(face-1.09,z0-.96),(face+1.4,z0-1.16),
                              (face+1.4,z0-.43),(face+.36,z0-.06),(face+.36,z0+.34),(face-1.38,z0+.34)],pearl)
@@ -569,7 +576,7 @@ def build_kyoto_stand(qa):
                 box(x,face-1.29,z0+.009,.023,.194,.454,steel_g)
                 beam((x,face+.94,z0-1.24),(x,33.8,z0-.464),.133,.348,pearl,2)
         # A set-back operations floor above the long horizontal decks.
-        slab(6.,231.,3.05,67.,32.22,pearl,.96,2)
+        slab(6.,231.,3.05,65.,32.22,pearl,.96,2)
         box(118.5,3.91,31.156,225.,2.182,.412,gun,2)
         box(118.5,2.66,31.924,225.,.63,.961,pearl,2)
         box(118.5,3.626,31.034,224.68,.159,.253,gun,2)
@@ -1003,7 +1010,7 @@ def build_kyoto_stand(qa):
                 box(x,17.0,z-.607,.21,7.56,1.2,pearl,2)
         # Sloped soffit skins meet the truss in the shadow behind the lip.
         for face,left,right,z0 in ((8.8,18.,218.,13.81),(6.6,12.,225.,21.3),(5.6,8.,229.,26.76)):
-            mould(left,right,[(face+.92,z0-1.192),(33.80,z0-.393),
+            mould(left-.01,right+.01,[(face+.92,z0-1.192),(33.80,z0-.393),
                              (33.8,z0-.31),(face+.92,z0-.48)],ivory)
             for n in (face+2.31,face+6.36):
                 h=z0-1.303+(n-face-.94)*.024

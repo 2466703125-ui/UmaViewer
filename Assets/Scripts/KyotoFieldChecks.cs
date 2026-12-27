@@ -7,6 +7,52 @@ using UnityEngine;
 using V=UnityEngine.Vector3;
 
 public sealed partial class CourseScene {
+    static V YodoLocal(float u,float n,float h){
+        const float c=.98836151f,s=.15212339f;
+        return new V((u-153)*c+(n+171)*s,h+.14f,(n+171)*c-(u-153)*s);
+    }
+
+    IEnumerator KyotoPaneChecks(string dir,Action<bool,string> expect,Action<string> shot){
+        using(var report=new StreamWriter(Path.Combine(dir,"windows.csv"))){
+            report.WriteLine("stand,level,side,opening,along,frames,body,head,camera,ground,ok");
+            foreach(bool goal in new[]{true,false})
+            foreach(int level in new[]{2,3})
+            foreach(bool opening in new[]{true,false})
+            foreach(int side in new[]{1,-1}){
+                string label=goal?"Goal":"Station";
+                float h=level==2?4.8f:9.6f;
+                float row=level==2?29.28f:30.88f;
+                float u=(goal?58f:-96f)+(opening?0:7.5f);
+                V point=YodoLocal(u,row,h);
+                V heading=(YodoLocal(u,row+side,h)-point).normalized;
+                string key=$"{label}-{level}-{side}-"+(opening?"gate":"pane");
+                float half=level==2?1.04f:1.82f;
+                if(!surface.Snap(point-heading*half,out V start)||Mathf.Abs(start.y-point.y)>.04f){
+                    expect(false,"window approach "+key);continue;
+                }
+                HanshinProofPose(start,heading);
+                int frames=0,body=0,head=0,view=0,floor=0,blocked=0;
+                float along=-half;
+                while(frames<350 && blocked<18 && along<half-.04f){
+                    float previous=along;
+                    MoveWalk(Vector2.up,1f/60);Place();
+                    along=V.Dot(feet-point,heading);
+                    if(!surface.ClearBody(feet))body++;
+                    if(!surface.WingHeadClear(walker.Model.HeadBone.transform.position))head++;
+                    if(!surface.WingViewClear(focus,WalkRotation*V.back,radius))view++;
+                    if(!surface.Snap(feet,out V below)||V.Distance(feet,below)>.045f||Mathf.Abs(feet.y-point.y)>.045f)floor++;
+                    blocked=along-previous<.00007f?blocked+1:0;
+                    if((++frames%80)==0)yield return null;
+                }
+                bool ok=(opening?along>=half-.04f:blocked==18&&along<-.20f&&along>-.49f)&&body+head+view+floor==0;
+                expect(ok,$"window {key} offset={along:F3} frames={frames} body={body} head={head} camera={view} floor={floor}");
+                report.WriteLine(FormattableString.Invariant($"{label},{level},{side},{opening},{along:F4},{frames},{body},{head},{view},{floor},{ok}"));
+                shot("glass-"+key);
+                yield return null;
+            }
+        }
+    }
+
     IEnumerator KyotoVaultChecks(string root,string dir,Action<bool,string> expect,Action<string> shot,bool rates){
         float F(string t)=>float.Parse(t,CultureInfo.InvariantCulture);
         using(var csv=new StreamWriter(Path.Combine(dir,"vaults.csv")))

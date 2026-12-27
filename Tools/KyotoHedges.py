@@ -166,6 +166,11 @@ def _sprouts(record, rng, geo, tips, stems, buds):
     bed = 0 if mound else record['bed']
     tall = height>4
     bank = not mound and record['code']=='1-3780'
+    # Leave room for the player to clear even the tallest jumpable shrub.
+    # Fold new growth near the crown, without changing the physical shell.
+    crown = None
+    if height<=1.28:
+        crown = max(pt.z for pt in pts)+min(.047,1.277-height)
     for panel,(f,paint) in enumerate(zip(faceset,paints)):
         # Preserve the trimmed, lettered side without pruning the flag side,
         # the crest or the two closed cheeks of the bank.
@@ -173,41 +178,56 @@ def _sprouts(record, rng, geo, tips, stems, buds):
             continue
         a,b,c = (pts[j] for j in f[:3])
         normal = (b-a).cross(c-a)
-        area = normal.length*.5
+        # Weight the two triangles by their actual area. Outer bevels are
+        # asymmetric; a 50:50 choice piles leaves onto the narrow triangles.
+        first = area = normal.length*.5
         if len(f)>3:
-            area += .5*(c-a).cross(pts[f[3]]-a).length
+            second = (c-a).cross(pts[f[3]]-a)
+            area += .5*second.length
         if area<.00001 or normal.z<-.55*normal.length:
             continue
         normal.normalize()
         # Vary the amount of fine geometry with the scale of the planting.
         # Long distant belts rely on the world-space shader for leaf grain.
         if mound:
-            density = 11.2 + min(11.,.97/(record[4]*record[5]))
+            density = 15.1 + min(15.,1.33/(record[4]*record[5]))
         elif bed:
-            density = 3.12
+            density = 2.95
         elif tall:
-            density = .58
+            # Concentrate shoots along the shoulder and at eye height on
+            # the course face; give fewer to wide, nearly horizontal caps.
+            density = 1.04
+            if normal.z>.16 or paint[0] in palette[1:3]:
+                density *= 1.31
         else:
-            density = 6.45 if height<1.3 else 3.14
+            density = 8.35 if height<1.3 else 3.79
             if record['code'] in ('4-168','4-184','1-3780'):
                 density *= 1.66
         if normal.z>.66 and tall:
-            density *= .32
+            density *= .17
         if tall and normal.z<.35 and normal.dot(V((-a.x,-a.y,0.)))<0.:
-            density *= .41
+            density *= .29
         shade = palette.index(paint[0])
         amount = int(rng.random()+area*density)
         for _ in range(amount):
             # Barycentric point on a real face triangle, not a bounding box.
-            p,q,r = (a,b,c) if len(f)==3 or rng.random()<.5 else (a,c,pts[f[3]])
+            if len(f)==3 or rng.random()*area<first:
+                p,q,r,n = a,b,c,normal
+            else:
+                p,q,r,n = a,c,pts[f[3]],second.normalized()
             u,v = rng.random(),rng.random()
             if u+v>1:
                 u,v = 1.-u,1.-v
             root = p+(q-p)*u+(r-p)*v
-            span = rng.uniform(.071,.121) * (.978 if mound else 1.31 if tall else .958)
+            span = rng.uniform(.082,.137) * (.977 if mound else 1.23 if tall else .982)
             if height<.68:
-                span *= .77
-            tips.append((root,normal,span,palette,shade))
+                span *= .76
+            # Never grow through the lettering at the edge of the bank.
+            if bank:
+                across = (root.x+44.12389)*.158381+(root.y-40.12124)*.987378
+                if root.z>1.9047-.674*across-span*1.55 and across>-.15:
+                    continue
+            tips.append((root,n,span,palette,shade,rng.random()*2*pi,crown))
         if bed and normal.z>.66:
             for _ in range(int(area*9.2+rng.random())):
                 u,v = rng.random(),rng.random()
@@ -226,66 +246,82 @@ def _leaf_axes(n,phase):
     return axis*cos(phase)+n.cross(axis)*sin(phase)
 
 
+def _clip_tip(p,crown):
+    if crown is None or p.z<=crown-.052:
+        return p
+    # Saturating bend with a continuous tangent at the transition.
+    excess = p.z-(crown-.052)
+    return V((p.x,p.y,crown-.052*.052/(.052+excess)))
+
+
+def _blade(base,n,phase,size,shade,palette,rng,reach,young,crown):
+    """Two facets sharing one raised midrib. Skew, roll and taper vary
+    between a broad mature leaf and a smaller emerging tip."""
+    side = _leaf_axes(n,phase)
+    across = n.cross(side)
+    length = size*rng.uniform(.80,1.10)
+    # Keep a distinct shoulder for each species, and curl the tip on
+    # overwintered foliage without increasing the collision envelope.
+    broad = palette in (_PITTOSPORUM,_LAUREL)
+    shoulder = (.61 if broad else .465)+rng.uniform(-.081,.081)
+    width = length*rng.uniform(.276,.384)*(.86 if young else 1.0)
+    tilt = rng.uniform(-.33,.33)
+    ray = (side*.904+n*reach+Z*rng.uniform(.025,.286)).normalized()*length
+    mid = base + ray*shoulder+n*length*rng.uniform(.04,.126)
+    tip = base + ray + across*width*rng.uniform(-.37,.37)
+    wing = (across+n*tilt)*width
+    fold = n*width*rng.uniform(.18,.43)
+    tint = min(6,shade+rng.choice((1,1,2,2,3) if young else (0,1,1,2)))
+    leaf = [base,mid-wing-fold,tip,mid+wing*.93-fold]
+    mesh([_clip_tip(v,crown) for v in leaf],
+         [(0,1,2),(0,2,3)],
+         [(palette[tint],33),(palette[max(0,tint-1)],33)])
+
+
 def _lobes(sites,rng):
-    # Two partly overlapping leaves hug the parent. Their bases enter the
-    # actual shell. The bent blade projects well past a silhouette edge.
-    for p,n,size,palette,shade in sites:
-        phase = rng.uniform(0.,2*pi)
-        base = p-n*(size*.16)
-        for j in range(2):
-            side = _leaf_axes(n,phase+j*2.43)
-            ray = (side*.86+n*rng.uniform(.29,.65)+Z*rng.uniform(.04,.33)).normalized()
-            length = size*rng.uniform(.77,1.11)
-            width = n.cross(side)*(length*rng.uniform(.275,.405))
-            mid = base+ray*(length*.524)+n*(length*.137)
-            tip = base+ray*length+Z*(length*.062)
-            tint = min(5,shade+rng.choice((0,1,1,2)))
-            mesh([base,mid-width,tip,mid+width*.91],[(0,1,2),(0,2,3)],
-                 [(palette[tint],33),(palette[max(0,tint-1)],33)])
+    # The second tier grows through the angular gaps of this first pair.
+    for p,n,size,palette,shade,phase,crown in sites:
+        base = p-n*(size*.126)
+        _blade(base,n,phase,size,shade,palette,rng,rng.uniform(.37,.64),False,crown)
+        _blade(base,n,phase+rng.uniform(2.55,3.13),size,shade,palette,rng,
+               rng.uniform(.34,.59),False,crown)
 
 
 def _sprig(sites,rng):
-    # Occasional curved shoots reach beyond the clipped surface. Two leaf
-    # axils and the folded terminal each share an actual stem vertex.
-    for p,n,size,palette,shade in sites:
-        phase = rng.random()*pi*2
-        branch = rng.random()<.18
-        root = p-n*(size*.178)
-        if branch:
-            out = _leaf_axes(n,phase)*.26+n*.39+Z*.36
-            node = root+out*size*.54
-            end = node+(out*.61+Z*.22)*size*.76
-            width = n.cross(out).normalized()*size*.027
-            # The bent twig tapers into the terminal bud.
-            mesh([root-width,root+width,node-width*.74,node+width*.74,end],
-                 [(0,1,3,2),(2,3,4)],(0x705536,34))
-        for j in range(3 if branch else 2):
-            base = (node if j<2 else end) if branch else root
-            side = _leaf_axes(n,phase+j*2.36)
-            ray = (n*rng.uniform(.365,.71)+side*.84+Z*rng.uniform(.098,.49)).normalized()
-            length = size*rng.uniform(.673,1.107)
-            width = n.cross(side)*(length*rng.uniform(.18,.293))
-            fold = n*(length*.134)
-            mid = base+ray*(length*.459)+fold
-            tip = base+ray*length+n*(length*.062)
-            tint = min(6, shade+rng.choice((1,1,2,2,3)))
-            # A pentagonal blade with an arched shoulder, rolled tip and
-            # brighter sunward half. Cull Off renders the underside as well.
-            mesh([base,mid-width,tip-width*.48,tip+ray*length*.12,mid+width*.93-fold*.47],
-                 [(0,1,3),(1,2,3),(0,3,4)],
-                 [(palette[tint],33),(palette[tint],33),(palette[tint-1],33)])
+    # Offset leaf axils along a tapered young stem. A small proportion
+    # of longer shoots emerge above the trimmed, denser understory.
+    for p,n,size,palette,shade,phase,crown in sites:
+        phi = phase+rng.uniform(1.04,1.75)
+        root = p-n*(size*.12)
+        first = last = root
+        if rng.random()<.147:
+            side = _leaf_axes(n,phi+.91)
+            rise = (side*.26+n*.39+Z*.38)*size
+            first = root+rise*.55
+            last = first+(rise*.66+Z*(size*.129))*.68
+            w = n.cross(side)*size*.022
+            stem = [root-w,root+w,first-w*.71,first+w*.71,last]
+            mesh([_clip_tip(v,crown) for v in stem],
+                 [(0,1,3,2),(2,3,4)],(0x806444,34))
+        _blade(first,n,phi,size*.93,shade,palette,rng,rng.uniform(.48,.77),True,crown)
+        _blade(last,n,phi+rng.uniform(2.52,3.25),size*.86,shade,palette,rng,
+               rng.uniform(.49,.79),True,crown)
 
 
-def _twigs(stems, rng):
+def _twigs(stems,rng):
+    # Roots start below the soil. A tapered triangular elbow and two
+    # oblique forks return inside the skirt instead of projecting stubs.
     for a,b,n in stems:
         side = (b-a).normalized()
-        direction = V((n.x,n.y,0.)).normalized()
-        start = a.lerp(b,rng.uniform(.18,.82))+direction*.034
-        node = start+Z*rng.uniform(.116,.184)+direction*.037
-        end = node+Z*.115-direction*.094
-        tube(start,node,.032,(0x59432b,34),0,4)
-        tube(node,end,.025,(0x70543b,34),0,4)
-        tube(node,node+side*.097+Z*.083-direction*.054,.016,(0x785e45,34),0,4)
+        out = V((n.x,n.y,0.)).normalized()
+        start = a.lerp(b,rng.uniform(.18,.82))+out*.026
+        joint = start+Z*rng.uniform(.111,.17)+out*.028
+        branch = [start+side*.018,start-side*.018,start+out*.023,
+                  joint+side*.013,joint-side*.013,joint+out*.015]
+        branch.extend(joint+side*offset+Z*rng.uniform(.088,.152)-out*.108
+                      for offset in (-.069,.094))
+        mesh(branch,[(0,1,4,3),(1,2,5,4),(2,0,3,5),
+                     (3,4,6),(4,5,6),(5,3,6),(3,4,7),(4,5,7),(5,3,7)],(0x584433,34))
 
 
 def _blooms(sites,rng):

@@ -4,11 +4,11 @@
 
 ## 本机入口
 
-- 双击 [启动京都10008.cmd](../启动京都10008.cmd)，加载 `CourseViewer-Kyoto/UmaViewer.exe`，默认 DX12、窗口 2560 × 1440。普通启动脚本仍指向原整合版。上版完整客户端保存在 `D:\Projects\赛马娘\CourseViewer-Kyoto-af50c4f`，原版配置随目录保留。
+- 双击 [启动京都10008.cmd](../启动京都10008.cmd)，加载 `CourseViewer-Kyoto/UmaViewer.exe`，默认 DX12、窗口 2560 × 1440。普通启动脚本仍指向原整合版。上版完整客户端保存在 `D:\Projects\赛马娘\CourseViewer-Kyoto-2a64ab5`，原版配置随目录保留。
 - 选角后按 V 探索。使用原有移动、加减速、R 跑动和跳跃操作。B 循环 30 个位置，可在探索面板翻页。推荐淀站 → 车站门 → 站桥 → 两层连廊 → 亮相圈 → 终点侧座席。从楼梯可连续换层。
 - 走动时按 F9 切换草地内圈、外圈、砂地训练箭头和关闭。首次进入关闭，退出探索即隐藏。箭头仅提示路线，不切栏位、不转向、不修改里程。请选择匹配的起点和圈别。退出探索后 F9 仍切换相机。F8 可在本地原景和重建场景间切换。Y 切天气，T 切时段。
-- 工作树 `D:\Projects\赛马娘\Kyoto-Integrated-Source`。本次建模、测量与实机证据放在 `D:\Projects\UmaViewer-AgentProjects\Kyoto-Field-20261226`。打开 `Review.html` 查轨迹和截图，`Yodo.blend` 可在 Blender 5.2 LTS 中编辑。Blender 文件只保留新增几何和中性测量参照，原有草地、砂地等在 Unity 加载时对齐。Unity 的天气、材质和动态显示效果以 Player 为准。
-- 保留 `Survey`、`Switches`、`Track`、`Geodata`、`Stand`、`Gate`、`Horse`、`Park`、`Plaza` 和 `profile.json`。Unity 的 `Library` 是 E 盘上本分支专用的本地可重建缓存。`Baseline/Original` 保留同一机位的修订前画面，`Final2K` 保存本次验收。`Storage.md` 说明 D 盘历史目录和 E 盘归档的对应关系。
+- 工作树 `D:\Projects\赛马娘\Kyoto-Integrated-Source`。本次建模、测量与实机证据放在 `D:\Projects\赛马娘\Kyoto-Surface-QA-1227`。打开 `Review.html` 查轨迹和截图，`Yodo.blend` 可在 Blender 5.2 LTS 中编辑。Blender 文件只保留新增几何和中性测量参照，原有草地、砂地等在 Unity 加载时对齐。Unity 的天气、材质和动态显示效果以 Player 为准。
+- 保留 `Survey`、`Switches`、`Track`、`Geodata`、`Stand`、`Gate`、`Horse`、`Park`、`Plaza` 和 `profile.json`。Unity 的 `Library` 是 E 盘上本分支专用的本地可重建缓存。`Baseline/Original` 保留同一机位的修订前画面，`Final2K` 保存本次验收。本次还要保留 `Apron`、`Hedges`、`Rails`、`Ground` 和旧版 `BeforeSurface` 等对照输入。
 
 ## 基准与取舍
 
@@ -34,9 +34,17 @@
 | 胜马道及赛道 | 据原始三角形恢复 542 个梁面、76 根柱。新看台前的旧北延段以封口收尾。按实测轴线安放 1,431 个托臂、2,534 个销，保留 3.52 米服务口和各栏位切换。 |
 | 植被 | 从 288 处单片标记去掉 11 处看台内重叠，余下 277 处加上 265 株圆灌、53 段绿篱和 28 处花带，构成 623 个闭合体。40 株为保留路宽平移，中位 0.57 米，最大约 2.10 米。株形、叶色、近枝密度和具体种类属于推定。按区片显示，106 米及 42 米两级枝叶细节不承担角色碰撞。 |
 | 弁天池及三号障碍 | 依据实测侧面补齐半开放的斜绿篱，字牌面前不种枝芽。薄层叶片使用折叶法线、局部明暗及色调贴图，树冠与碰撞共用永久外壳。 |
-| 看台 | 清除 base04 的 3420 到 3596 号旧看台残面，补齐两端的柱、玻璃侧屏、板边、底面、短坡和排水收口。新增窗格、侧柱、檐条依据既有开间推定。两处旧铺带在局部坡面仍高出约 1.8 到 2.5 厘米。 |
+| 看台 | 清除 base04 的 3420 到 3596 号旧看台残面，补齐两端的柱、玻璃侧屏、板边、底面、短坡和排水收口。新增窗格、侧柱、檐条依据既有开间推定。看台前缘和车站侧两道铺带原高出约 18 和 25 毫米，已用实测标高对接短缓坡。 |
 | 地面与光照 | 保留客户端的原生漫反射图集与标志，仅在京都增强模式替换六个底层网格的材质。按保留构件和新模型重算 4096 × 2560 的顶盖及三个时段遮挡，叠加叶层局部遮蔽、草地微法线、铺装和砂砾粗糙度。属于实时光照近似，未做离线路径追踪全局光照。 |
 | 跳跃 | 497 个不高于 1.28 米的低矮实体与 126 个高实体分层。前进加空格时，只有检测到低栏或低灌木才预判腾越，连续检查鞋底、全身、地面和落区。有足够落脚空间才通过，空格单按保留原地跳。高篱保持阻挡。 |
+
+## 通廊与场地材质复查
+
+- 玻璃单独在气候合成之后、降水之前绘制。按视角、天空、灯带位置和时段估计反射强度，保留实心窗框与两排陶瓷防撞点。窗体缩入框料，门洞保持空净。反射是天空采样和灯具投影，无法反映每一位走动的角色。
+- 加高铺带两侧约一米的局部坡面，统一走面与绘制面的顶点。重做竖井、门柱、吊杆、幕墙和檐口收边。旧版公共楼板可检出约 1,204 平方米向上三角面成对重合，重算后原始合计 0.009514 平方米。对同层截面单独检查，残余细条均容不下半径 0.05 毫米的圆。上述是三角形相交统计，并非实际总建筑面积。
+- 砖缝按投影范围积算覆盖率，地砖配色在接缝处平滑衔接。砂地与草地用方向导数过滤微法线与细纹。立体砂砾按画面分辨率和镜头焦距渐隐，让过滤后的砂面接管远景。高低绿篱使用双层枝叶、折叶法线与三向投影，近处细枝会擦过碰撞壳边缘，碰撞沿实体外形计算。
+- 独立生成 3,072 × 1,536 天空遮挡与地面漫反射数据，另存同尺寸地表颜色与高度，合并在一张线性纹理中。每格 0.375 米，16 个方位各 16 个距离样本，再按天气与时段调整。该算法估计开放地表与枝叶的一次漫反射，不能代替室内多次反弹或实时路径追踪。4096 × 2560 顶盖数据仍单独控制遮雨、投影和角色面光。
+- 场地实跑与画面逐帧对照单独记录。沿玻璃通廊、砂地直道与草地各平移 14 帧，每帧 13.7 厘米。前两处平地各取 669,175 个同一地面点的亮度差，结果包含插值、JPEG 量化、粒石视差和材质对比的影响。草叶有风摆，保留人工逐帧对照。视角与时段未穷举。
 
 ## 工程与重建
 
@@ -61,31 +69,37 @@ foreach ($layer in 'Apron','Ground') {
 & $py -B Tools\KyotoRailsSurvey.py $qa
 & $py -B Tools\KyotoHedgesSurvey.py $qa
 & $py -B Tools\KyotoLeafSurface.py
+& $py -B Tools\KyotoFiber.py
+& $py -B Tools\KyotoSurfaceViews.py $qa
 & .\Tools\KyotoVisionAtlas.ps1 -Field "$qa\Track\routes.csv"
 & $bl -b --factory-startup --python-exit-code 5 --python Tools/KyotoBlender.py -- $qa "$qa\Yodo.blend" "$PWD\Assets\Resources\KyotoYodo.bytes"
 if ($LASTEXITCODE) { throw 'Yodo export failed' }
 & $py -B Tools\KyotoBake.py $qa
+& $py -B Tools\KyotoIrradiance.py $qa
+& $py -B Tools\KyotoDeckAudit.py Assets/Resources/KyotoYodo.bytes "$qa\deck.json"
 & $py -B Tools\KyotoHedgesSurvey.py $qa --audit "$PWD\Assets\Resources\KyotoYodo.bytes"
 ~~~
 
-场地按米建模。重新打开保存的 Blender 文件后导出 601 组、3,776,370 个绘制三角形，155,959 个地面三角形及 1,202,482 个实体碰撞三角形。数字包含远近层级，不代表单帧绘制量。仅替换已识别的原场景组件，5 组局部删面先检查来源。保留原生起跑闸和栏杆切换，以当前可见几何构建独立物理场景，离场还原。
+场地按米建模。重新打开保存的 Blender 文件后导出 601 组、3,784,044 个绘制三角形，155,991 个地面三角形及 1,202,514 个实体碰撞三角形。数字包含远近层级，不代表单帧绘制量。仅替换已识别的原场景组件，5 组局部删面先检查来源。保留原生起跑闸和栏杆切换，以当前可见几何构建独立物理场景，离场还原。
 
 ## 复测流程
 
-在有测量输入的目录中选用新的测试名字。以下命令使用 PowerShell 7，示例为独立复测目录中的命名。内置检查仅在指定命令行参数后执行，不会自动进入日常使用流程。先确认没有其他对话同时运行独立客户端的性能测试。
+在有测量输入的目录中选用新的测试名字。以下命令使用 PowerShell 7，示例为独立复测目录中的命名。先复制旧版对照目录 `Baseline/Original` 和 `BeforeSurface`，若重拍，则先用旧版客户端和同一份 `Ground/shots.csv` 执行 `-kyoto-check -photos-only -view-filter Surface-`。内置检查仅在指定命令行参数后执行，不会自动进入日常使用流程。先确认没有其他对话同时运行独立客户端的性能测试。
 
 ~~~powershell
 $check = '.\Tools\KyotoPlayer.ps1'
-& $check -Qa $qa -Tag Final2K -Test '-kyoto-check -sprint -starts -field-test -field-rates'
+& $check -Qa $qa -Field -Tag Final2K -Test '-kyoto-check -sprint -starts -field-test -field-rates -surface-test'
 foreach ($pass in @(@('BackJump',180),@('SkewPlus',9),@('SkewMinus',-9))) {
-    & $check -Qa $qa -NoBuild -Tag $pass[0] -Test "-kyoto-check -only jump -approach-deg $($pass[1]) -motion-only"
+    & $check -Qa $qa -Field -NoBuild -Tag $pass[0] -Test "-kyoto-check -only jump -approach-deg $($pass[1]) -motion-only"
 }
-& $check -Qa $qa -NoBuild -Tag SelectorDX12 -Test '-kyoto-check -test-select'
-& $check -Qa $qa -NoBuild -Tag PerfDX12 -Window -Test '-kyoto-check -kyoto-perf'
-$skill = Join-Path (Split-Path -Parent $PWD.Path) 'skills\umaviewer-racecourse'
+& $check -Qa $qa -Field -NoBuild -Tag SelectorDX12 -Test '-kyoto-check -test-select'
+& $check -Qa $qa -Field -NoBuild -Tag PerfDX12 -Window -Test '-kyoto-check -kyoto-perf'
+$skill = Join-Path $HOME '.codex\skills\umaviewer-racecourse'
 & $py -B "$skill\scripts\audit_laps.py" "$qa\profile.json" "$qa\Final2K\avatar.csv" | Set-Content "$qa\Final2K\laps.json" -Encoding utf8NoBOM
 & $py -B Tools\KyotoTrackChecks.py $qa Final2K
 & $py -B Tools\KyotoTrackGroves.py $qa Final2K
+& $py -B Tools\KyotoApronCheck.py $qa Assets/Resources/KyotoYodo.bytes --run Final2K | Set-Content "$qa\Final2K\grade.json" -Encoding utf8NoBOM
+& $py -B Tools\KyotoMotionAudit.py $qa Final2K
 & $py -B Tools\KyotoReview.py $qa
 ~~~
 
@@ -95,14 +109,15 @@ $skill = Join-Path (Split-Path -Parent $PWD.Path) 'skills\umaviewer-racecourse'
 
 本机构建日志 `Final2K-build.log`，Unity Player 的 `Final2K-12.log`、`Final2K/acceptance.json`、`routes.csv`、`avatar.csv` 与轨迹页属于同一构建。以已有可动画角色 Chara_1001_00 驱动原探索控制器，逐段输入方向和变速，步长为 1/60 秒。每条起点单独放置，路线中间没有传送。它是自动化角色实跑，不能代表每个观众席位、任意机位和所有角色体型均已测试。
 
-- DX12、2560 × 1440。93 条记录、4,175 段、437,960 个脚点，水平累计约 26.282 公里，包含回程与重复测线。全部跑到终点，最大终点差 0.0549 米，逐样本落地支撑、身体、头部和跟随镜头无失败。311 张 JPG 均为 2560 × 1440。
+- DX12、2560 × 1440。101 条记录、4,183 段、439,793 个脚点，水平累计约 26.314 公里，包含回程与重复测线。全部跑到终点，最大终点差 0.0549 米，逐样本落地支撑、身体、头部和跟随镜头无失败。430 张 JPG 均为 2560 × 1440。
 - 草地内、草地外、砂地分别跑过常速近栏、快速近栏和训练线，合计九圈。另测七条起跑支线、1,352.58 米内场环线、三片林带的正反方向、两组地下通道正反方向以及看台、连廊、车站和亮相圈。起跑支线覆盖到接入主跑道，各标称赛程未逐场跑完。
 - 亮相圈二层入口旧唇边卡脚，修正后 72 段全部通过。9 号土坡下旧地面误吸附已修正，能从两个方向跳上台面再落回草地。1 到 8 号分别正向、反向、左右 9° 测试无跳阻挡与主动腾越。几何探针另测 103 条阶梯走道。未将几何检查计入角色里程。
-- 新增 9 条看台及广场路径和一条栏杆服务口路径，均跑双向。低栏、矮灌木和高墙在 30、60、120 Hz 双向检查，另在 60 Hz 对低障碍加测左右 12° 助跑。Mound 靠近平行栏，栏侧两条斜向测试从距植物中心约 2 米的实际可站立位置助跑，平移 25 厘米。完整数据在 `vaults.csv` 与 `vault-frames.csv`。临近栏杆、墙面或没有落脚空间会限制跳跃。
+- 两处接坡分别沿缝和横穿跑双向，共 8 条，最大逐帧落脚高差 0.83 毫米。横穿时的最大高差分别从 12.60 和 19.95 毫米降至 0.33 和 0.51 毫米。另测看台、广场和栏杆服务口。低栏、矮灌木和高墙在 30、60、120 Hz 双向检查，另在 60 Hz 对低障碍加测左右 12° 助跑。Mound 靠近平行栏，栏侧两条斜向测试从距植物中心约 2 米的实际可站立位置助跑，平移 25 厘米。本次共 172 组，完整数据在 `vaults.csv` 与 `vault-frames.csv`。临近栏杆、墙面或没有落脚空间会限制跳跃。
+- 两座看台二、三层，玻璃两侧各测贴靠和从门洞穿行，16 组记录在 `windows.csv`。靠近实窗时脚点停在玻璃中面外约 32.6 厘米，洞口均可通过。7 处机位各拍 7 种光照，晴天含 4 个时段。通廊的同点帧间亮度平均绝对差从 1.4504 降至 0.7566，砂地从 1.9220 降至 1.5041，详见 `motion.json`。这些结果只反映选定区域。
 - 30 个定位点、晴阴雨雪、F8 和阪神、东京、札幌切换回京都均验证通过。雨天室外面光系数 0.7200，三个有顶点均为 0.9608。夜景另复查主副两屏、站桥、两座看台、地道洞口和夜间墙面过渡。初版主屏随室外环境过暗，已按实际显示平面保留发光。
-- 本机 RTX 5070 Laptop，DX12 隐藏窗口、60 帧上限、URP 4×。角色在内圈跑动，另四处旋转视角。每处先热身 120 帧，随后采 480 帧，合计 2,400 帧。中位数 16.673 ms，P95 为 16.977 ms。帧时间仅代表本机、当前配置和该组视角，未测无限帧率或多人比赛。
+- 本机 RTX 5070 Laptop，DX12 隐藏窗口、60 帧上限、URP 4×。角色在内圈跑动，另四处旋转视角。每处先热身 120 帧，随后采 480 帧，合计 2,400 帧。中位数 16.671 ms，P95 为 17.000 ms。帧时间仅代表本机、当前配置和该组视角，未测无限帧率或多人比赛。
 
-接入原启动脚本后再用 `-kyoto-check -test-select` 实测。`Entry-12.log` 记录了 DX12、2560 × 1440、F8 切换、阪神 → 东京 → 札幌 → 京都和角色重新接入，结束时错误数为 0。`published.csv` 记录新客户端及配置的 SHA-256，原版和其他受保护文件共 53 项均与整理前一致。
+接入原启动脚本后再用 `-kyoto-check -test-select` 实测。`Entry-12.log` 记录了 DX12、2560 × 1440、F8 切换、阪神 → 东京 → 札幌 → 京都和角色重新接入，结束时错误数为 0。`published.csv` 记录新客户端及配置的 SHA-256，`before.csv` 中的原版、配置和启动脚本共 7 项经过回读核对。
 
 ## GitHub 兼容性核对
 
@@ -114,6 +129,13 @@ $skill = Join-Path (Split-Path -Parent $PWD.Path) 'skills\umaviewer-racecourse'
 - [ProBuilder](https://github.com/Unity-Technologies/com.unity.probuilder) 6.1.4、[CharacterControllerSamples](https://github.com/Unity-Technologies/CharacterControllerSamples) Basic、[性能测试包](https://github.com/needle-mirror/com.unity.test-framework.performance) 3.7.0 的所查版本面向 Unity 6。后两项使用 Unity Companion License。保留 Blender 5.2 和现有 2022.3 角色、碰撞及性能记录流程。
 
 本次追加核对了 [ProceduralToolkit](https://github.com/Syomus/ProceduralToolkit)（MIT，当前包要求 Unity 6000.6）、[Procedural Plant and Foliage Generator](https://github.com/adremeaux/Procedural-Plant-and-Foliage-Generator)（GPL-3.0，Unity 2022.1 及 URP 13）、[Lightmap Switching Tool](https://github.com/laurenth-personal/lightmap-switching-tool)（MIT，2019.4，依赖既有烘焙组）。三者均未引入。沿用工程内的几何流、碰撞查询、地表纹理和 Player 测试，新增的离线生成器及叶片数据随工作树保存。
+
+本轮在 GitHub 对照了以下项目，未复制第三方实现。
+
+- [UnitySSGIURP](https://github.com/jiaozi158/UnitySSGIURP) 使用 MIT，支持 Unity 2022.3.35f1 及以上的 URP 14。考虑共用渲染管线和现有气候合成顺序，京都单独烘焙室外漫反射，避免向全场添加渲染器功能。
+- [Unity URP Mobile DrawMeshInstancedIndirect Example](https://github.com/ColinLeung-NiloCat/UnityURP-MobileDrawMeshInstancedIndirectExample) 使用 MIT，示例基于 Unity 2019.4.15f1 和 URP 7.3.1。保留按实测跑面定位的本地网格分区。
+- [Unity URP Glass Shader](https://github.com/omid3098/Unity-URP-GlassShader) 使用 MIT，依赖不透明颜色纹理，未核实和本工程 URP 14 配置的完全兼容性。改在京都绘制队列内处理玻璃。
+- [modular_tree](https://github.com/GoodPie/modular_tree) 面向 Blender 4.5 及以上版本，插件 GPL、核心 MIT。[trimesh](https://github.com/mikedh/trimesh) 使用 MIT，适用于 Python 3.10 及以上。保留现有 Blender 生成流程、HNG2 解析和 Shapely 面相交检查，未添加插件或安装依赖。
 
 ## 与其他赛场分支合并
 
@@ -127,4 +149,4 @@ $skill = Join-Path (Split-Path -Parent $PWD.Path) 'skills\umaviewer-racecourse'
 | Tools/HanshinBlender.py | 仅 08 Hedge 的 Low 和 Tall 分组对种类 32 做同顶点颜色和法线平滑。05 Garden 的旧规则继续生效 |
 | HanshinCanopy.hlsl、HanshinArchitecture.shader、HanshinClimate.shader | 当前 `_FieldActive` 的 1 为阪神，2 为东京布局，3 为京都。保留京都的顶盖坐标、四个洞口平面和两块大屏。若另一个分支也使用 3 或更高值，将京都的阈值分支及赋值一起改为互斥 ID，检查其余分支是否仍共享 2 的坐标 |
 
-合并后需要再次确认 F8 前后可见组件与碰撞一致、活动栏按圈别切换、跨场切换后能重新进探索、雨雪遮蔽和屏幕夜间发光。源文件 `Assets/Resources/KyotoYodo.bytes` 是约 96.9 MB 的压缩网格文件，构建时需保留完整内容。
+合并后需要再次确认 F8 前后可见组件与碰撞一致、活动栏按圈别切换、跨场切换后能重新进探索、雨雪遮蔽和屏幕夜间发光。源文件 `Assets/Resources/KyotoYodo.bytes` 是约 98.6 MB 的压缩网格文件，构建时需保留完整内容。

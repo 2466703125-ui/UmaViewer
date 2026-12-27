@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -17,11 +16,14 @@ internal sealed class KyotoTrack : IDisposable
     readonly List<Obj> owned = new List<Obj>();
     readonly List<GameObject> additions = new List<GameObject>();
     readonly List<(MeshFilter filter,Mesh source)> supportMeshes = new List<(MeshFilter,Mesh)>();
+    readonly List<(Renderer renderer, Material original)> trackSurfaces =
+        new List<(Renderer,Material)>(4);
     readonly Material[] seasonal = new Material[3];
     internal readonly List<(V a,V b)> RailTops = new List<(V,V)>();
-    TokyoTrackGrass grass;
+    KyotoTrackTufts grass;
     bool disposed;
     internal int ActiveBlades => grass?.ActiveBlades ?? 0;
+    internal int ActiveGrains => grass?.ActiveGrains ?? 0;
     internal int ActiveTiles => grass?.ActiveTiles ?? 0;
 
     internal KyotoTrack(Transform courseRoot)
@@ -39,15 +41,12 @@ internal sealed class KyotoTrack : IDisposable
         return value;
     }
 
-    Texture2D Field(BinaryReader reader,int width,int height,BitArray steeple)
+    Texture2D Field(BinaryReader reader,int width,int height,string name,out byte[] bytes)
     {
-        var bytes = reader.ReadBytes(width*height*4);
+        bytes = reader.ReadBytes(width*height*4);
         if (bytes.Length != width*height*4) throw new EndOfStreamException("Kyoto track field");
-        if (steeple != null)
-            for (int i=0; i<steeple.Length; i++)
-                steeple[i] = bytes[i*4]==255 && bytes[i*4+1]==255;
         var tex = Own(new Texture2D(width,height,TextureFormat.RGBA32,false,true) {
-            name = steeple==null ? "Yodo sand" : "Yodo turf",
+            name = name,
             filterMode=FilterMode.Bilinear, wrapMode=TextureWrapMode.Clamp });
         tex.LoadRawTextureData(bytes);
         tex.Apply(false,true);
@@ -76,7 +75,7 @@ internal sealed class KyotoTrack : IDisposable
         int width, height;
         Vector2Int origin;
         Texture2D turf,sand;
-        BitArray steeple;
+        byte[] turfPlan,sandPlan;
         var plan = Need<TextAsset>("KyotoTrackPlan");
         using (var input = new MemoryStream(plan.bytes,false))
         using (var reader = new BinaryReader(new GZipStream(input,CompressionMode.Decompress)))
@@ -87,18 +86,16 @@ internal sealed class KyotoTrack : IDisposable
             origin = new Vector2Int(reader.ReadInt32(),reader.ReadInt32());
             for (int i=0; i<jumps.Length; i++)
                 jumps[i] = new Vector4(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
-            // The grass sampler accepts exclusions through its existing
-            // paving pass. Read exact plan footprints for water and bank.
+            // Read exact no-growth footprints for water and bank.
             for (int i=0; i<clear.Length; i++)
                 clear[i] = new V(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
-            steeple = new BitArray(width*height);
-            turf = Field(reader,width,height,steeple);
-            sand = Field(reader,width,height,null);
+            turf = Field(reader,width,height,"Yodo turf",out turfPlan);
+            sand = Field(reader,width,height,"Yodo sand",out sandPlan);
         }
         var uv = new Vector4(1f/width,1f/height,-(float)origin.x/width,-(float)origin.y/height);
         for (int i=0;i<3;i++)
         {
-            var shader = Need<Shader>(i==2 ? "TokyoTrackBlades" : "TokyoTrackGround");
+            var shader = Need<Shader>(i==2 ? "KyotoTrackBlades" : "KyotoTrackGround");
             if (!shader.isSupported) throw new InvalidDataException("Unsupported Kyoto track shader");
             string layer = i==0 ? "grass_ground" : i==1 ? "raked_dirt" : "sward";
             var mat = seasonal[i] = Own(new Material(shader){name="Yodo " + layer});
@@ -121,14 +118,19 @@ internal sealed class KyotoTrack : IDisposable
             if (!soil && f.name!="turf_lm00" && f.name!="turf_lm01") continue;
             if (!f.sharedMesh || !f.sharedMesh.isReadable || f.sharedMesh.subMeshCount!=1)
                 throw new InvalidDataException("Unexpected Kyoto track surface " + f.name);
-            Attach(f.transform,f.sharedMesh,seasonal[soil ? 1 : 0]);
+            // One depth-writing pass on the production support. Never multiply a
+            // second, coplanar renderer over the baked pre-renovation lightmap.
+            var renderer=f.GetComponent<MeshRenderer>();
+            if(!renderer || !renderer.sharedMaterial) throw new InvalidDataException(f.name);
+            trackSurfaces.Add((renderer,renderer.sharedMaterial));
+            renderer.sharedMaterial=seasonal[soil ? 1 : 0];
             surfaces++;
         }
         if (surfaces!=4) throw new InvalidDataException("Kyoto surface count "+surfaces);
         Rails(native);
-        grass = Seed(native,steeple,origin,width,clear);
+        grass = new KyotoTrackTufts(root,native,seasonal[2],turfPlan,sandPlan,origin,width,clear);
         SetWeather(0,1);
-        Debug.Log($"[KyotoTrack] surfaces={surfaces} railTops={RailTops.Count} terrainFaces={grass.TurfFaces} field={width}x{height} KYT1");
+        Debug.Log($"[KyotoTrack] surfaces={surfaces} railTops={RailTops.Count} terrainFaces={grass.TurfFaces} sandFaces={grass.SandFaces} field={width}x{height} KYT1");
     }
 
     // Kyoto base00 uses UV rows 547, 548 and 648 in a 2048 atlas.
@@ -327,29 +329,12 @@ internal sealed class KyotoTrack : IDisposable
         filter.sharedMesh=copy;
     }
 
-    TokyoTrackGrass Seed(MeshFilter[] source,BitArray steeple,Vector2Int origin,int width,V[] clear)
+    internal void BindSurface(Texture2D light,Texture2D detail)
     {
-        // Temporary masks only. Never add renderers, colliders or persistent
-        // walk surfaces to the two exclusions. Seed caches barycentric faces
-        // synchronously. A zero water vector disables Tokyo's default extent.
-        var mask = new GameObject("base_lm00") {hideFlags=HideFlags.HideAndDontSave};
-        var mesh = new Mesh {name="Yodo grass exclusions"};
-        try
+        foreach (var mat in seasonal)
         {
-            mask.SetActive(false);
-            mask.transform.SetParent(root,false);
-            mesh.vertices=clear;
-            mesh.triangles=new[]{0,1,2,0,2,3,4,5,6,4,6,7};
-            var f=mask.AddComponent<MeshFilter>();
-            f.sharedMesh=mesh;
-            Array.Resize(ref source,source.Length+1);
-            source[source.Length-1]=f;
-            return new TokyoTrackGrass(root,source,seasonal[2],steeple,origin,width,Vector4.zero);
-        }
-        finally
-        {
-            Obj.Destroy(mesh);
-            Obj.Destroy(mask);
+            mat.SetTexture("_YodoBounce",light);
+            mat.SetTexture("_YodoFiber",detail);
         }
     }
 
@@ -373,6 +358,9 @@ internal sealed class KyotoTrack : IDisposable
         disposed=true;
         grass?.Dispose();
         grass=null;
+        foreach(var item in trackSurfaces)
+            if(item.renderer)item.renderer.sharedMaterial=item.original;
+        trackSurfaces.Clear();
         foreach (var item in supportMeshes) if (item.filter) item.filter.sharedMesh=item.source;
         supportMeshes.Clear();
         foreach (var obj in additions) if (obj) {obj.SetActive(false);Obj.Destroy(obj);}
