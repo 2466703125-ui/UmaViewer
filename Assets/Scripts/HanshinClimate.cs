@@ -12,6 +12,8 @@ internal sealed class HanshinClimate:MonoBehaviour {
  Camera cam; UniversalAdditionalCameraData data; CameraOverrideOption depth,opaque;
  HanshinDetail detail; Transform venue; GameObject originalRain,originalSky;
  HanshinVenueFinish finish; bool showAudience;
+ KawasakiRunnerMask runnerMask;
+ internal int RunnerMaskDraws=>runnerMask?.Draws??0;
  bool rainOriginal,used,menu=false,hideUi,stats,disposed;
  Material air,drops; MeshRenderer overlay,falling;
  readonly List<UnityEngine.Object> owned=new List<UnityEngine.Object>();
@@ -74,6 +76,7 @@ internal sealed class HanshinClimate:MonoBehaviour {
  MeshRenderer Part(string name,Mesh mesh,Material mat){var g=new GameObject(name);g.transform.SetParent(transform,false);g.AddComponent<MeshFilter>().sharedMesh=mesh;var r=g.AddComponent<MeshRenderer>();r.sharedMaterial=mat;r.shadowCastingMode=ShadowCastingMode.Off;r.receiveShadows=false;return r;}
  void EnableCamera(){if(used||!data||!overlay)return;used=true;depth=data.requiresDepthOption;opaque=data.requiresColorOption;data.requiresDepthOption=data.requiresColorOption=CameraOverrideOption.On;
  if(originalRain){rainOriginal=originalRain.activeSelf;originalRain.SetActive(false);}
+ if(detail.Kawasaki)runnerMask=new KawasakiRunnerMask(cam,detail.Architecture,air);
  finish?.Enable(showAudience);overlay.enabled=true;SetAA(aa);ApplyFrame();if(wantsRays)SetRays(true);}
  internal void SetWeather(int w,bool instant=false){weather=Mathf.Clamp(w,0,3);initial=climate;target=forecast[weather];change=Time.unscaledTime;if(instant)initial=climate=target;}
  internal void SetTime(int slot,bool instant=false){period=(slot+4)%4;dayFrom=day;sunFrom=sun;timeChange=Time.unscaledTime;if(instant){day=dayFrom=hours[period];sun=sunFrom=rays[period];}}
@@ -126,6 +129,6 @@ internal sealed class HanshinClimate:MonoBehaviour {
  bool audience=GUILayout.Toggle(showAudience,"  显示原版看台观众");if(audience!=showAudience)ShowAudience(audience);
  stats=GUILayout.Toggle(stats,"  帧率及帧间隔");if(stats)GUILayout.Label($"{(1000/Mathf.Max(1,frameMs)):F1} FPS   {frameMs:F1} ms",box);GUILayout.EndArea();}
  internal void Keys(){if(hideUi||!Application.isFocused)return;if(Input.GetKeyDown(KeyCode.F4))SetRays(!wantsRays);if(Input.GetKeyDown(KeyCode.P))Photo(exposure>0?0:64);if(Input.GetKeyDown(KeyCode.F10)||Input.GetKeyDown(KeyCode.F1))menu=!menu;if(Input.GetKeyDown(KeyCode.F2))stats=!stats;if(Input.GetKeyDown(KeyCode.J))SetAA((aa+1)%4);if(Input.GetKeyDown(KeyCode.T))SetTime(period+1);}
- void OnDisable(){if(!used)return;used=false;ray?.Dispose();ray=null;reconstruction?.Dispose();reconstruction=null;if(data){data.requiresDepthOption=depth;data.requiresColorOption=opaque;}if(originalRain)originalRain.SetActive(rainOriginal);finish?.Disable();if(overlay)overlay.enabled=false;}
+ void OnDisable(){if(!used)return;used=false;runnerMask?.Dispose();runnerMask=null;ray?.Dispose();ray=null;reconstruction?.Dispose();reconstruction=null;if(data){data.requiresDepthOption=depth;data.requiresColorOption=opaque;}if(originalRain)originalRain.SetActive(rainOriginal);finish?.Disable();if(overlay)overlay.enabled=false;}
  void OnDestroy(){OnDisable();if(disposed)return;disposed=true;finish?.Dispose();finish=null;foreach(var x in owned)if(x)Destroy(x);}
 }

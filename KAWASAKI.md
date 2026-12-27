@@ -10,6 +10,24 @@
 - 浏览 `D:\Projects\赛马娘\Kawasaki-QA\川崎竞马场-精修实跑验收.html`。选择路线可查看沿途照片与标高，原版对照使用相同的相机位置、方向、视场角、天气和时段。场景范围不同，部分原版机位落在原版网格之外或墙内。
 - 在 `D:\Projects\赛马娘\Kawasaki-QA\Refine\川崎-闪烁与草地对照.html` 选择卖店、坡道或距离牌，按「播放横移」或拖动进度条。草坪和商场可切换局部与全景。左边是川崎重建初版 `4486516`，右边是本次精修。
 
+## 看台玻璃与正面光照
+
+本地分支 `feature/kawasaki-portrait` 使用 `697a3d4` 精修版和 `c1650db` 的玻璃绘制顺序。双击 `D:\Projects\赛马娘\Kawasaki-QA\Glazing\川崎-幕墙和角色对照.html`，可拖动分隔线对照修复前后的 2K 截图。对照页使用与 HTML 文件同目录的 `Reference`、`Verified` 和 `Verified12` 图片文件夹。前后共 28 组对照，另有 TAA、TAA + FSR、FSR 与 DX12 的正脸原图。
+
+- 旧版幕墙先绘制，随后被只包含不透明物体的天气合成画面覆盖。川崎独立玻璃材质在天气合成后、雨雪粒子前绘制。沿用两座看台的 49 块玻璃及其碰撞体。磨砂标记只落在玻璃面上，门口仍可通行。反射用共用的天空、灯带和外廊立柱位置近似，角度随镜头变化，未计算行人的镜面倒影。
+- 近景原先把地面遮蔽、场地阴影等效果也叠在了角色的脸和衣服上。现在用与相机深度吻合的蒙皮像素区分角色与场景，保留原有眼睛、衣服、表情和轮廓。雨雪与昼夜对全身统一调色，湿衣、积雪和泥点仍由原控制器绘制。
+- 脸颊和鼻翼的亮斑在关闭天气合成后仍可复现。仅在川崎场景相机绘制脸部皮肤时，把主光方向调到头部前上方。每次相机绘制后还原原有材质属性，退出赛场时释放遮罩。原角色资源和别的赛场保持原设置。
+
+复核时在独立工作树内运行 `& .\Tools\KawasakiPlayer.ps1 -Tag GlassReview -Portrait`。已构建时加 `-NoBuild`，测 DX12 时加 `-Api 12`，每次使用新标签。脚本从 [玻璃机位](Tools/KawasakiRoutes/glass.csv) 初始化 `Kawasaki-QA\Glazing\shots.csv`，已有自定义机位会保留。测试还会把同一个本地角色放在地下通道出口、直道、看台、玻璃前和玻璃后，用行走控制器从两侧抵近玻璃，再从旁边门口双向通过。
+
+### 本次复核
+
+- 本机有多个查看器同时运行，常规入口保留原来的单实例限制。另备 `Kawasaki-QA\Glazing\川崎-并行预览.cmd`，使用相邻的 `Kawasaki-Glazing-QAPlayer`。同步副本时校验构建文件，仅在副本的 `boot.config` 中移除单实例标记。使用同一个本地角色 1001/00 完成下列测试。
+- DX11、DX12 各跑 3 圈与 29 条通道往返，每组 136,192 步，控制器累计约 9.46 km。身体净空、头部、脚底支撑及跟随相机的失败数均为零。复核文件为 `Glazing\GlassMotion-laps.json` 与 `Glazing\GlassMotion-links.json`。原版与重建版互切，经过阪神、东京和札幌再返回川崎，降雨与探索恢复通过。位置与负载记录见 `GlassMotion11`、`GlassMotion12` 和 `GlassSwitch-11.log`。
+- 正午坡口机位对比开关场地光照的两张原图，取脸部 X=1160–1399、Y=740–849 像素。每通道绝对差的第 95 百分位从 53 降到 0（8 位色）。TAA 单独使用单采样目标，绕开连续截取侧脸与正脸时复用 4× MSAA 目标留下的轮廓。最近两次构建只调整了抗锯齿验证的拍摄过程，角色移动与渲染代码保持不变。
+- 一号看台外廊两侧的实测碰撞面位于 Z=139.781 m 和 139.819 m。在 X=−118.5 m 双向抵近，按角色半径和安全间距扣除后，停止误差及持续推挤漂移四舍五入到 0.1 mm 均为零。在 X=−134.5 m 的相邻门口，双向行走均超过 3.8 m，无阻挡。只逐面验证了这个样本。
+- 窗口测试使用 RTX 5070 Laptop、DX11、2560×1440、60 FPS 上限、垂直同步关闭、URP 4× MSAA。直道移动、弯道和草坪环视各预热 120 帧后统计 480 帧，平均分别为 59.96、59.97、59.98 FPS，P99 帧时为 17.23、17.25、17.14 ms。见 `Glazing\WindowRender-11.log`，与批处理拍摄和移动步数分开记录。
+
 ## 看台、地下道与草坪修订
 
 - 二号看台楼梯靠近卖店的包边与墙面、柜台侧板与面板原来各有两层表面占据同一位置。将收口分开，地砖上的色带改为单面，交叉处按宽度切分。对两栋看台的门框、玻璃带和护墙也做了相同检查。折角处窗框严格止于转角，避免产生零宽碰撞片。
@@ -64,6 +82,8 @@
 川崎专有文件为 `Assets/Scripts/Kawasaki*.cs`、`Assets/Editor/KawasakiBuild.cs`、`Assets/Resources/Kawasaki*`、`Tools/Kawasaki*` 和 `Tools/StartKawasaki.cmd`。`Tools/TokyoBake.py` 只增加脚本入口保护，以便直接调用已有的 `project` 投影函数。打包的 Unity 资源可直接构建。原版资源、用户本地配置、Unity 缓存、可执行文件和验收截图都不进 Git。
 
 ### 复用检查
+
+- 玻璃与角色光照阶段检查了 [UnityURP-FakeRealGlass](https://github.com/Youssef-Afella/UnityURP-FakeRealGlass)（MIT，Unity 6000.3 和 URP 17.3）、[UnityURPToonLitShaderExample](https://github.com/ColinLeung-NiloCat/UnityURPToonLitShaderExample)（MIT，Unity 2022.3）和 [Unity-URP-Outlines](https://github.com/Robinseibold/Unity-URP-Outlines)（MIT，依赖额外的渲染器功能）。本工程为 Unity 2022.3、URP 14.0.12，已有天气、卡通皮肤和轮廓绘制，沿用现成的天空、雨滴函数与相机验证工具，未引入上述第三方代码。
 
 本机为 Unity 2022.3.62f3c1，仓库保留 2022.3.62f3 与 URP 14.0.12 的原始设置。未给其它工作树改插件或渲染管线。
 

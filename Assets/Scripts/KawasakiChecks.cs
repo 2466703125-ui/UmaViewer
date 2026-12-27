@@ -106,8 +106,19 @@ public sealed partial class CourseScene
                     if(!photos)return;
                     Place();
                     if(KawasakiActive)hanshinClimate.SyncCamera();
-                    frames.Draw();
-                    var photo=frames.Capture();
+                    // Temporal AA renders to a single-sample camera target.
+                    // Never resolve a previous 4x MSAA shot over its colour.
+                    using(var temporal=KawasakiActive&&hanshinClimate.Temporal?new CheckFrames(cam,true,1):null)
+                    {
+                        var target=temporal??frames;
+                        if(temporal!=null)for(int k=0;k<8;k++)target.Draw();
+                        target.Draw();
+                        SaveShot(name,target);
+                    }
+                }
+                void SaveShot(string name,CheckFrames target)
+                {
+                    var photo=target.Capture();
                     try { File.WriteAllBytes(Path.Combine(dir,KawasakiKey(name)+".png"),photo.EncodeToPNG()); }
                     finally { Destroy(photo); }
                 }
@@ -123,6 +134,12 @@ public sealed partial class CourseScene
                 check(attached,"local animated runner with race clips");
                 if(!attached)yield break;
                 Debug.Log($"[KawasakiRun] model={walker.Model.name} scale={walker.Model.BodyScale:F3} radius={surface.TokyoRadius:F3} gear1={walker.Profile.Run:F3}m/s step=1/60s");
+                if(Arg("-only")=="portrait")
+                {
+                    if(!photos)throw new ArgumentException("Portraits require photo output.");
+                    yield return KawasakiPortraits(Shot,check);
+                    yield break;
+                }
                 if(Arg("-only")==""||Arg("-only")=="stops")
                 {
                     using(var stops=new StreamWriter(Path.Combine(dir,"stops.csv")))
@@ -221,6 +238,130 @@ public sealed partial class CourseScene
         if(pair){HanshinNativeToggle();yield return null;check(KawasakiActive,"enhancement restored");}
         if(KawasakiActive){weather=0;hanshinClimate.SetWeather(0,true);hanshinClimate.SetTime(1,true);}
         cam.fieldOfView=50;
+    }
+
+    // Reproduce the walk camera in the covered arcade and at the infield
+    // ramp. Freeze only for paired exposures, keeping the live skinned model.
+    IEnumerator KawasakiPortraits(Action<string> shot,Action<bool,string> check)
+    {
+        foreach(var pose in new (string id,V point,V facing)[]{
+            ("ramp",new V(-128.5f,0,8.6f),V.back),
+            ("track",new V(-110,0,94),V.right),
+            ("hall",new V(-124,.034f,150.15f),V.left),
+            ("arcade",new V(-110.04f,.034f,138.22f),new V(-.828f,0,.56f)),
+            ("behind",new V(-118.5f,.034f,141.14f),V.back)})
+        {
+            if(!surface.Snap(pose.point,out var ground)){check(false,"portrait support "+pose.id);continue;}
+            HanshinProofPose(ground,pose.facing);
+            yield return null;
+            walker.Freeze(true);
+            try
+            {
+                MoveWalk(Vector2.zero,0);
+                var model=walker.Model;
+                check(surface.ClearBody(feet),"portrait "+pose.id+" feet="+feet.ToString("F3"));
+                void Face()
+                {
+                    focus=model.HeadBone.transform.position+V.up*(.074f*model.BodyScale);
+                    cam.fieldOfView=36;radius=1.06f;pitch=0;yaw=heading+180;
+                }
+                if(pose.id=="arcade")
+                {
+                    focus=feet+V.up*1.15f;cam.fieldOfView=37;radius=3.02f;pitch=5.45f;yaw=heading;
+                    shot("runner-arcade");
+                    continue;
+                }
+                focus=feet+V.up*(.94f*model.BodyScale);
+                cam.fieldOfView=37;radius=pose.id=="behind"?4.8f:2.71f;pitch=1;yaw=heading+180;
+                shot("runner-"+pose.id);
+                if(pose.id=="behind")continue;
+                Face();
+                bool hadBlock=model.FaceRenderer.HasPropertyBlock();
+                int draws=hanshinClimate.RunnerMaskDraws;
+                shot("face-"+pose.id);
+                check(hanshinClimate.RunnerMaskDraws>draws&&model.FaceRenderer.HasPropertyBlock()==hadBlock,
+                      "runner coverage and restored face "+pose.id);
+                if(pose.id=="ramp")
+                {
+                    var overlay=hanshinClimate.GetComponentsInChildren<MeshRenderer>().Single(r=>r.name=="Atmosphere");
+                    overlay.forceRenderingOff=true;
+                    try {shot("control-clear");}
+                    finally {overlay.forceRenderingOff=false;}
+                    hanshinClimate.SetQuality(0);
+                    shot("control-low");
+                    hanshinClimate.SetQuality(2);
+                    foreach(int angle in new[]{-38,38})
+                    {
+                        yaw=heading+180+angle;
+                        shot("profile-"+(angle>0?"right":"left"));
+                    }
+                    // A profile-to-front cut and multiple camera.Render calls
+                    // in the same tick can share old temporal history. Let URP
+                    // see the new view on distinct frames before judging AA.
+                    Face();
+                    Place();
+                    hanshinClimate.SyncCamera();
+                    yield return null;
+                    try
+                    {
+                        for(int mode=1;mode<=3;mode++)
+                        {
+                            hanshinClimate.SetAA(mode);
+                            for(int frame=0;frame<8;frame++)yield return null;
+                            shot("aa-"+mode);
+                            Debug.Log($"[KawasakiQA] AA={mode} temporal={hanshinClimate.Temporal} upscaled={hanshinClimate.Upscaled}");
+                        }
+                    }
+                    finally {hanshinClimate.SetAA(0);}
+                }
+                foreach(var condition in new[]{(2,1,"rain"),(0,3,"night"),(3,2,"snow")})
+                {
+                    hanshinClimate.SetWeather(condition.Item1,true);
+                    hanshinClimate.SetTime(condition.Item2,true);
+                    shot("face-"+pose.id+"-"+condition.Item3);
+                    if(condition.Item1==2&&pose.id=="track")
+                    {
+                        focus=feet+V.up*(.94f*model.BodyScale);radius=2.71f;
+                        shot("runner-track-rain");
+                        Face();
+                    }
+                }
+            }
+            finally
+            {
+                hanshinClimate.SetTime(1,true);
+                hanshinClimate.SetWeather(0,true);
+                walker.Freeze(false);
+            }
+        }
+        // The K03 wall is 38 mm thick. Walk at it from both sides, then
+        // walk through the nearby opening with the same controller input.
+        foreach(bool doorway in new[]{false,true})
+        foreach(int sign in new[]{-1,1})
+        {
+            var dir=V.forward*sign;
+            var origin=new V(doorway?-134.5f:-118.5f,.034f,139.8f);
+            if(!surface.Snap(origin-dir*2,out var start)){check(false,"glass approach support");continue;}
+            HanshinProofPose(start,dir);
+            string first=surface.KawasakiFirstContact(start,dir,4);
+            int invalid=0;
+            float drift=0;
+            V rest=feet;
+            for(int i=0;i<236;i++)
+            {
+                MoveWalk(Vector2.up,KawasakiDt);
+                if(KawasakiMask(out _)!=0)invalid++;
+                if(i==190)rest=feet;
+                if(i>190)drift=Mathf.Max(drift,V.Distance(rest,feet));
+                if(doorway&&V.Dot(feet-origin,dir)>1.8f)break;
+            }
+            float gap=V.Dot(origin-feet,dir)-.019f-surface.TokyoRadius-surface.TokyoSkin;
+            bool ok=doorway?V.Dot(feet-origin,dir)>1.8f&&first=="no hit":
+                first.Contains("K03")&&Mathf.Abs(gap)<.045f&&drift<.025f;
+            string motion=doorway?$"door advance={V.Dot(feet-start,dir):F3}":$"glass gap={gap:F4} drift={drift:F4}";
+            check(ok&&invalid==0,$"{motion} side={sign} from={start:F3} to={feet:F3} invalid={invalid} {first}");
+            yield return null;
+        }
     }
 
     bool KawasakiCovered(V head)=>hanshin.Architecture&&hanshin.Architecture.Sheltered(head);

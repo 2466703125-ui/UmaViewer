@@ -97,7 +97,9 @@ public sealed partial class CourseScene
     // Outside the enhanced courses there is no face correction at all.
     float RunnerFaceGain()
     {
-        if(!walking || walker==null)return 1;
+        // Kawasaki grades the entire visible character in one pass. A second
+        // gain on the face alone creates a grey seam against the neck in rain.
+        if(!walking || walker==null || KawasakiActive)return 1;
         if(HanshinNativeActive){
             float air=SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
             var building=hanshin.Architecture;

@@ -5,9 +5,10 @@ param(
     [ValidateSet(11,12)][int]$Api=11,
     [string]$Test='-kawasaki-check -motion-only',
     [string]$Editor='C:\Program Files\Unity\Hub\Editor\2022.3.62f3c1\Editor\Unity.exe',
-    [switch]$NoBuild, [switch]$BuildOnly, [switch]$Window, [switch]$Surface
+    [switch]$NoBuild, [switch]$BuildOnly, [switch]$Window, [switch]$Surface, [switch]$Portrait
 )
 $ErrorActionPreference='Stop'
+if($Surface -and $Portrait){throw 'Choose one camera plan.'}
 $source=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $project=(Get-Item -LiteralPath "$source\..").FullName
 $output=Join-Path $project 'CourseViewer-Integrated-Kawasaki'
@@ -18,6 +19,7 @@ function Start-KawasakiRun([string]$program,[string]$directory,[string]$options,
     $p=Start-Process -FilePath $program -WorkingDirectory $directory -ArgumentList "$options -logFile ""$log""" -WindowStyle Hidden -PassThru
     if(!$p.WaitForExit(1200000)){throw "Timeout, inspect PID $($p.Id) and $log"}
     if($p.ExitCode){
+        if(!(Test-Path -LiteralPath $log)){throw "$program returned $($p.ExitCode) before writing $log"}
         Select-String -LiteralPath $log -Pattern 'error CS|Shader error|Exception:|QA\] FAIL|Run\] STOP|BuildFailed|faults=' | ForEach-Object Line
         throw "$program returned $($p.ExitCode). See $log"
     }
@@ -44,6 +46,14 @@ if(!$NoBuild){
     }
 }
 if($BuildOnly){return}
+if($Portrait){
+    $qa=Join-Path $qa 'Glazing'
+    if(!(Test-Path -LiteralPath $qa)){New-Item -ItemType Directory -Path $qa | Out-Null}
+    if(!(Test-Path -LiteralPath "$qa\shots.csv")){
+        Copy-Item -LiteralPath "$PSScriptRoot\KawasakiRoutes\glass.csv" -Destination "$qa\shots.csv"
+    }
+    $Test='-kawasaki-check -only portrait -view-filter glass'
+}
 if($Surface){
     # Keep the moving surface cameras separate from the ordinary route plan.
     $qa=Join-Path $qa 'Refine'
@@ -60,7 +70,7 @@ if($Test.Contains('-kawasaki-check')){
     # A fresh worktree may not have run Blender. Seed only an empty QA plan,
     # keeping any new survey or custom test inputs in the project directory.
     $reference=Join-Path $PSScriptRoot 'KawasakiRoutes'
-    if(!$Surface -and !(Test-Path -LiteralPath "$qa\laps.csv") -and !(Test-Path -LiteralPath "$qa\links.csv")){
+    if(!$Surface -and !$Portrait -and !(Test-Path -LiteralPath "$qa\laps.csv") -and !(Test-Path -LiteralPath "$qa\links.csv")){
         Get-ChildItem -LiteralPath $reference -File | Where-Object Extension -In '.csv','.json' |
             Where-Object {!(Test-Path -LiteralPath (Join-Path $qa $_.Name))} |
             Copy-Item -Destination $qa
