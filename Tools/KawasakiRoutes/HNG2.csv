@@ -5,24 +5,24 @@ group,LOD,verts,tri,floors,solids
 05 Garden | Kawasaki main,0,23880,12640,0,3040
 05 Garden | Kawasaki rear,0,60894,32232,0,7752
 05 Garden | Kawasaki stable,0,31044,16432,0,3952
-K01 | B seats,0,64824,29692,328,18524
-K01 | Cantilever roof and control room,0,2592,1296,0,672
-K01 | Entries and stairs,0,103212,42264,424,13324
+K01 | B seats,0,60344,27452,328,18524
+K01 | Cantilever roof and control room,0,2640,1320,0,696
+K01 | Entries and stairs,0,91348,36332,424,13312
 K01 | Interior strip lighting,116,16128,8064,0,0
-K01 | Kentucky lounge,0,12006,5386,4,3904
-K01 | Orange terrace,0,66054,34574,560,26468
+K01 | Kentucky lounge,0,11806,5286,4,3904
+K01 | Orange terrace,0,58230,30662,560,26456
 K01 | Shop bays and information counters,123,71001,27531,0,3744
 K01 | Sparking light racks,0,11112,5556,0,3048
-K02 | A seats,0,34980,16200,210,10086
-K02 | Cantilever roof and control room,0,1536,768,0,408
-K02 | Entries and stairs,0,68898,28870,404,8216
-K02 | Fold-up apron seats,0,23688,12628,84,11200
+K02 | A seats,0,32100,14760,210,10086
+K02 | Cantilever roof and control room,0,1560,780,0,420
+K02 | Entries and stairs,0,57554,23198,404,8204
+K02 | Fold-up apron seats,0,22008,11788,84,11200
 K02 | Interior strip lighting,116,14784,7392,0,0
 K02 | Rosita hall and food court,0,17352,7772,6,5662
-K02 | S seats,0,40386,18738,210,10582
-K02 | Second floor link,0,4485,1719,2,566
+K02 | S seats,0,37506,17298,210,10582
+K02 | Second floor link,0,4445,1699,2,566
 K02 | Shop bays and information counters,123,43422,16490,0,2400
-K02 | Sky boxes,0,15840,8336,18,8162
+K02 | Sky boxes,0,15780,8306,18,8162
 K02 | Sparking light racks,0,6408,3204,0,1704
 K03 | Glass sky suites and walkways,0,1176,588,0,588
 KArt | stand stair and Route 409 wall,0,196926,85110,0,612
@@ -56,18 +56,12 @@ KCity | Skyline 04,0,3216,1608,0,0
 KCity | Street grids,0,4138,1944,0,0
 KCity | Walkable perimeter,0,1584,792,8,0
 KCity | West frontage,0,4608,2304,0,1152
-KCourse | distance markers,0,14637,7455,0,5616
+KCourse | distance markers,0,17233,8467,0,6628
 KCourse | photo finish and clock tower,0,7755,3941,0,444
 KDirt | left handed sand,0,1866,622,622,0
 KForecourt | apron and planters,0,12824,6500,0,768
 KForecourt | blue winner circle,0,3798,2006,6,1704
 KInfield | twin halls and plaza,0,20001,10375,276,7260
-KLeaves | lawn tufts -18,68,4230,1410,0,0
-KLeaves | lawn tufts -28,68,4230,1410,0,0
-KLeaves | lawn tufts -36,68,4230,1410,0,0
-KLeaves | lawn tufts -72,68,4230,1410,0,0
-KLeaves | lawn tufts 0,68,4230,1410,0,0
-KLeaves | lawn tufts 72,68,4230,1410,0,0
 KLights | back straight gantries,0,19260,9840,0,9840
 KLights | north and turns,0,17976,9184,0,9184
 KLink | covered public passage,0,23550,8366,4,1184
@@ -87,7 +81,7 @@ KPark | Slides and rope ladder,0,5856,3216,4,3212
 KPark | Uchibabaan,0,12048,6900,30,6668
 KPark | Uchibabaan climbing nets,145,4920,2624,0,2624
 KPark | clipped beds,0,67474,34416,0,2312
-KPark | turf and verges,0,2112,704,704,0
+KPark | turf and verges,0,2682,894,894,0
 KParking | bays and markings,0,13392,6696,0,0
 KParking | compact cars 00,0,24192,13392,0,8496
 KParking | compact cars 108,0,24192,13392,0,8496
@@ -108,4 +102,4 @@ KService | rear and perimeter streets,0,1122,374,374,0
 KStreet | forecourt streets,0,7320,3660,8,0
 KStreet | plaza and entrance,0,31338,13382,0,8616
 KVerge | rail shoulder,0,1332,444,444,0
-KWay | loop road and squares,0,1620,540,540,0
+KWay | loop road and squares,0,2136,712,712,0

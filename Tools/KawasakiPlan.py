@@ -47,6 +47,10 @@ lanes=union_all([box(-106,26,-98,183),box(-100,100,91,110),box(-100,49,-93,82),
                  box(-209,96,-202,114),box(-265,96,-259,116),box(-313,80,-291,129),
                  box(-112,47,-99,159),box(-298,155,-100,163),box(-290,43,-101,51),
                  box(-7,71,103,98),box(16,112,100,153)])
+# Continuous radii on the parking apron, footpaths and lawn inlets. Fit
+# the bend before clipping the ramp well; the opening stays exactly 6 m.
+lanes=(lanes.buffer(1.55,quad_segs=5).buffer(-3.1,quad_segs=5)
+       .buffer(1.55,quad_segs=5).simplify(.012,preserve_topology=True))
 service=field.buffer(-3.6).difference(field.buffer(-8.4))
 paving=turf.intersection(lanes.union(service)).difference(ramp)
 tri('KPark | turf and verges',turf.difference(paving).difference(ramp))

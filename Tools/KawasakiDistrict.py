@@ -161,7 +161,7 @@ def build(g):
 
     # Promenade, shopping centre (former stand 3), main gate and service wing.
     chunk('KStreet | plaza and entrance')
-    def frontage(x,y,w,d,h,name='',side=1,tone=(0xbdb9a9,7),levels=3):
+    def frontage(x,y,w,d,h,name='',side=1,tone=(0xbdb9a9,7),levels=3,*,piers=False,low_eaves=False):
         front=y+side*d/2
         # These buildings have visibly shuttered facades, no public interiors.
         box(x,y,h/2,w,d,h,tone,2)
@@ -186,13 +186,23 @@ def build(g):
             if abs(u-x)>w*.5-1.25:continue
             box(u,y,h+.8,2.22,1.45,.91,gray,2)
             box(u,y,h+1.31,2.27,1.47,.11,con,2)
+        panel_face=.495
+        if piers:
+            # Mount the lightbox on the projecting piers. The back of the
+            # enclosure seats 140 mm into them.
+            inset,depth=.38,.78
+            for j in range(21):
+                box(x-73+7.25*j,front+side*inset,10.8,2.2,depth,21.6,
+                    (0xc3b296 if j%3 else 0x855743,7),2)
+            panel_face=inset+depth/2+.23
         if name:
-            box(x,front+side*.31,h-1.9,min(28,w*.87),.37,3.3,navy,2)
-            let(name,(x,front+.53*side,h-1.95),(0,side),min(25,w*.79),2.28,ice)
-    frontage(-224,-33,156,41,22,'マーケットスクエア 川崎イースト',1,(0xbaad94,7),4)
-    for j in range(21):
-        x=-297+7.25*j
-        box(x,-12.12,10.8,2.2,.78,21.6,(0xc3b296 if j%3 else 0x855743,7),2)
+            # The one-storey halls have a projecting canopy at 3.555 m.
+            # Fit both signs into the clear fascia above it, below the roof.
+            centre,height=(h-1.35,2.4) if low_eaves else (h-1.9,3.3)
+            box(x,front+side*(panel_face-.185),centre,min(28,w*.87),.37,height,navy,2)
+            let(name,(x,front+side*(panel_face+.035),centre-.05),(0,side),
+                min(25,w*.79),1.62 if low_eaves else 2.28,ice)
+    frontage(-224,-33,156,41,22,'マーケットスクエア 川崎イースト',1,(0xbaad94,7),4,piers=True)
     for j in range(8):
         x=-291+19*j
         beam((x,-13,22.3),(x,-15,25),.29,.41,steel,2)
@@ -217,13 +227,14 @@ def build(g):
     spot('正门',(-125,-68,0),(-125,-46,4),'Main gate')
     shot('main-gate',(-109,-77,3),(-124,-47,4),50)
     shot('mall',(-116,38,12),(-204,-17,10),55)
+    shot('mall-sign',(-232,10,1.7),(-224,-11.5,20.05),40)
     frontage(137,-48,45,23,10.2,'検 量 棟',1,(0xd6d6ce,7),2)
     frontage(185,-10,52,19,8.2,'',1,(0xd1c9bc,7),2)
     frontage(-356,-47,62,33,11,'',1,(0xcad0c6,7),3)
     # Central court, service halls, grass-edge benches and park road.
     chunk('KInfield | twin halls and plaza')
-    frontage(63,84.5,67,19,6.55,'内 馬 場',1,(0xe2e0cd,7),1)
-    frontage(63,127.5,63,19,6.55,'休 憩 所',-1,(0xe2e0cd,7),1)
+    frontage(63,84.5,67,19,6.55,'内 馬 場',1,(0xe2e0cd,7),1,low_eaves=True)
+    frontage(63,127.5,63,19,6.55,'休 憩 所',-1,(0xe2e0cd,7),1,low_eaves=True)
     for n,s in [(84.5,1),(127.5,-1)]:
         for side in (-1,1):
             beam((63,n,8.02),(63,n+side*10.5,6.72),69,.19,(0x708080,3),2)
@@ -325,13 +336,9 @@ def build(g):
         hedge(u,134,6.35,1.11)
     for u in (109,120,131,142):
         tree(u,83,5.4)
-    for u,n,d in [(-72,121,25),(-28,118,26),(-36,52,17),(0,53,17),(72,160,11),(-18,157,12)]:
-        chunk('KLeaves | lawn tufts %s'%u,68)
-        for j in range(1410):
-            p=V((u+rng.uniform(-d/2,d/2),n+rng.uniform(-4,4),.001))
-            q=V((rng.random()*.026,rng.random()*.016,0))
-            c=rng.choice((0x719148,0x4d7631,0x819f51,0x86a64b))
-            mesh([T(p-q),T(p+q),T(p+Z*rng.uniform(.045,.124)+V((.025,.02,0)))],[(0,1,2)],(c,18))
+    # Near grass is drawn over planted ground by KawasakiGrass. No baked
+    # tufts on the paved paths. Keep street decoration on its own seed.
+    rng=random.Random(10103409)
     # Street paving and legible laneways at the rear of the grandstands.
     chunk('KStreet | forecourt streets')
     for u,n,w,d in [(-120,-122,690,14),(-119,246,693,13),(210,67,15,320),(-455,63,14,317)]:

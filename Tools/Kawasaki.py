@@ -80,11 +80,27 @@ def drawplan():
             if (b-a).length<d:d-=(b-a).length;continue
             v=(b-a).normalized();side=V((-v.y,v.x,0));m=a+v*d+side*1.11;break
         tint=red if km%2==0 else blue
-        for step in range(8):tube(m+Z*(.43*step),m+Z*(.43*(step+1)),.249,tint if step%2==0 else ice,2,12)
-        for j in (-1,1):
-            front=(v*j-side*.46).normalized()
-            tube(m+Z*3.85,m+Z*3.85+front*.10,1.08,tint,2,20)
-            let(str(km),m+Z*3.85+front*.12,(front.x,front.y),.81,.69,lit)
+        # One striped shaft and one shared sign, with the approaching face
+        # turned slightly towards the racing line. The reverse is parallel.
+        # Two separate angled disks used to slice through one another's type.
+        poleN=20
+        rings=[site(*(m+V((.1245*cos(j*2*pi/poleN),.1245*sin(j*2*pi/poleN),k*3.30/8))))
+               for k in range(9) for j in range(poleN)]
+        faces=[];paints=[]
+        for k in range(8):
+            for j in range(poleN):
+                l=k*poleN+j;r=k*poleN+(j+1)%poleN
+                faces.append((l,r,r+poleN,l+poleN))
+                paints.append(tint if k%2==0 else ice)
+        faces.extend([tuple(range(poleN-1,-1,-1)),tuple(range(8*poleN,9*poleN))])
+        mesh(rings,faces,paints+[tint,steel],2)
+        tube(m+Z*3.29,m+Z*3.395,.096,steel,2,14)
+        face=(-v-side*.46).normalized()
+        centre=m+Z*3.85
+        tube(centre-face*.064,centre+face*.064,1.08,tint,2,48)
+        for s in (-1,1):
+            f=face*s
+            let(str(km),centre+f*.075,(f.x,f.y),.795,.67,lit)
     # Service markers outside the running surface.
     for u,n,s in [(-406,-.98,'1600'),(-206,-.98,'1400'),(88,211.4,'2100')]:
         side=1 if n<0 else -1
@@ -115,7 +131,9 @@ def crossing():
         box(u,n,-4.68,w,d,.36,floor,1)
         box(u,n,-.23,w,d,.41,wall,2)
     for u,n,w,d in [(-10.65,-9.14,44.7,.28),(-13.75,-2.86,38.5,.28),(5.36,35.5,.28,77),(11.64,32.5,.28,83)]:
-        box(u,n,-2.25,w,d,4.5,wall,2)
+        # The walls terminate inside the ceiling slab. The topmost 90 mm
+        # belongs to the track, paving and continuous turf above the passage.
+        box(u,n,-2.295,w,d,4.41,wall,2)
         for h,c,size in [(-4.27,gray,.34),(-3.32,sky,.17),(-3.12,blue,.04)]:
             box(u,n,h,w+.022,d+.022,size,c)
     for x in range(-31,11,4):
@@ -136,7 +154,9 @@ def crossing():
     chunk('KLink | west stair and return')
     flight((-33,-6,-4.5),(-45,-6,0),5.82,28,1.6)
     for n in [-9.14,-2.86]:
-        box(-39,n,-2.25,12,.28,4.5,wall,2)
+        # Only the open stair and ramp wells have a proud coping under
+        # the guardrails. Keep the approaches flush and clear at each end.
+        box(-39,n,-2.22,12,.28,4.56,wall,2)
         guard((-45,n,0),(-33,n,0),1.13)
     guard((-33,-9,0),(-33,-3,0))
     for n in [-9.21,-2.79]:
@@ -150,7 +170,7 @@ def crossing():
     prism([v-Z*.3 for v in top],top,floor,3)
     beam((8.5,74,-4.488),(8.5,103,.012),.32,.019,yellow)
     for x,s in [(5.36,1),(11.64,-1)]:
-        box(x,88.5,-2.25,.28,29,4.5,wall,2)
+        box(x,88.5,-2.22,.28,29,4.56,wall,2)
         guard((x,74,0),(x,103,0),1.15)
         for h in [.82,1.05]:
             tube((x+s*.23,74,h-4.5),(x+s*.23,103,h),.071,rail,2)
@@ -168,6 +188,17 @@ def crossing():
     shot('stair',(-48,-6,1.8),(-32,-6,-3.15),61)
     shot('subway',(8.5,18,-2.94),(8.5,39,-2.59),68,2,1)
     shot('park-exit',(8.5,90,-.24),(8.5,105,1),66,2,1)
+    shot('shop-stairs',(-78.32,-30.76,2.02),(-76.59,-34.43,1.15),49.53)
+    shot('ramp-lawn',(-4,61.15,6.95),(6,74.15,.72),49)
+    shot('five-hundred',(-285,190.15,3.15),(-295.116,181.254,3.11),39)
+    shot('marker-side',(-295.116,189.15,3.85),(-295.116,181.254,3.85),29)
+    shot('grass-detail',(-2,114.15,.47),(-15,124.15,.8),54)
+    shot('grass-rain',(-2,114.15,.47),(-15,124.15,.8),54,2,1)
+    shot('grass-snow',(-2,114.15,.47),(-15,124.15,.8),54,3,1)
+    shot('grass-night',(-2,114.15,.47),(-15,124.15,.8),54,0,3)
+    # The two walls under the lawn continue to either side of the walkway.
+    route('ramp-lawn',[(-9,66,0),(1.5,66,0),(8.5,66,0),(18,66,0)])
+    route('shop-aisle',[(-77,-38,.034),(-69,-38,.034),(-61,-38,.034),(-51,-38,.034)])
 
 def board():
     chunk('KScreen | 72 metre back straight display')

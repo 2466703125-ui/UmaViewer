@@ -7,7 +7,27 @@
 - 在本机双击 `D:\Projects\赛马娘\启动川崎10103.cmd`，或运行源码内的 [Tools/StartKawasaki.cmd](Tools/StartKawasaki.cmd)。启动 `CourseViewer-Integrated-Kawasaki\UmaViewer.exe`，参数为 `-course 10103 -force-d3d11 -screen-fullscreen 0 -screen-width 2560 -screen-height 1440`。依赖现有的本地资源配置。
 - 原面板中选择川崎。`V` 切换第三人称，`B` 轮换 21 个地点，`R` 开关竞跑，方向输入、换挡、空格越栏和选角仍使用原控制器。`Y` 或 `0` 切换天气，`T` 切换时段，`F8` 切换原版和重建版。自由镜头下用 `F9` 轮换看台、砂面、大屏和草坪。
 - 推荐从看台侧地下入口下阶，过直道下方的弯折通道，沿坡道进入内场。也可在一号看台上二楼，经过连廊到二号看台，或从亮相圈沿马道，经第一弯附近的地面开口横穿到内场。公共地下道和地面马道分开建模。
-- 浏览 `D:\Projects\赛马娘\Kawasaki-QA\川崎竞马场-实跑验收.html`。选择路线可查看沿途照片与标高，原版对照使用相同的相机位置、方向、视场角、天气和时段。场景范围不同，部分原版机位落在原版网格之外或墙内。
+- 浏览 `D:\Projects\赛马娘\Kawasaki-QA\川崎竞马场-精修实跑验收.html`。选择路线可查看沿途照片与标高，原版对照使用相同的相机位置、方向、视场角、天气和时段。场景范围不同，部分原版机位落在原版网格之外或墙内。
+- 在 `D:\Projects\赛马娘\Kawasaki-QA\Refine\川崎-闪烁与草地对照.html` 选择卖店、坡道或距离牌，按「播放横移」或拖动进度条。草坪和商场可切换局部与全景。左边是川崎重建初版 `4486516`，右边是本次精修。
+
+## 看台、地下道与草坪修订
+
+- 二号看台楼梯靠近卖店的包边与墙面、柜台侧板与面板原来各有两层表面占据同一位置。将收口分开，地砖上的色带改为单面，交叉处按宽度切分。对两栋看台的门框、玻璃带和护墙也做了相同检查。折角处窗框严格止于转角，避免产生零宽碰撞片。
+- 地下道墙顶原先与地面同高，移动时在草坪和路面上闪出两道白线。有顶段的墙顶下收 90 mm，接入顶板。敞口段的矮墙保留在栏杆下方。停车区与步道转角改为圆角，出入口净宽和坡道不变。
+- 距离牌现为单块双面圆牌。正反面的文字相互平行，避免侧视时牌体切过数字。商场灯箱面比立柱最外沿向外多伸出 230 mm，内场两处招牌也避开了檐口。
+- 仅川崎启用的 `KawasakiGrass` 从地面三角形生成 4,224 × 1,408 的单通道种植范围图。近景的两组草叶固定在世界坐标，按距离渐隐。共 123,312 个候选三角形，按地面和视距裁去不需要的部分，不加入物理场景。脚下的草叶会压低，风、雨雪和阴影沿用原有系统。中远景用札幌已有的草色与法线贴图，在相邻纹理层级间插值。未改动共享纹理的导入设置。
+
+### 跑动时的闪烁复核
+
+在同一台机器上用相同的 2K 镜头横移，两组各 15 帧。每处固定 639 个世界坐标，从相机记录投影到每帧，比较相邻帧，共 8,946 次。任一 RGB 通道变化超过 32/255 算一次明显变色。旧版在六处都超过预设的 1% 阈值。测试区包含面板内部、原墙顶和两处参照，未测建筑轮廓与所有角度。镜头对照与下方实际角色跑动分别采集。
+
+| 取样区 | 重建初版 DX11 | 精修 DX11、DX12 |
+| --- | ---: | ---: |
+| 楼梯右侧与左侧包边 | 20.55%、52.24% | 均为 0% |
+| 卖店侧板 | 46.67% | 0% |
+| 地下道两侧墙顶 | 41.48%、57.43% | 均为 0% |
+| 墙顶延伸到的路面 | 42.32% | 0% |
+| 柜台正面、相邻草地参照 | 0%、0.01% | 均为 0% |
 
 ## 重建依据与取舍
 
@@ -38,7 +58,7 @@
 | `CourseScene.cs`、`CoursePanel.cs`、`SapporoExplorePanel.cs` | 仍通过 `SwitchTo` 选择原 ID。保留 `-kawasaki-check`、`-kawasaki-survey`、实际场景远裁剪与中英文选角和探索标题。 |
 | `HanshinCourse.cs`、`HanshinCommonExplore.cs`、`SapporoExplore.cs` | 让每场各有独立 F8 状态，川崎分支调用 `MakeKawasaki` 与 `KawasakiView`。保留第三人称、21 个独立传送位置、18 项分页和精确落地。仅东京重置东京车辆。 |
 | `HanshinDetail.cs`、`HanshinNigawa.cs`、`HanshinWalkSurface.cs` | 关闭时恢复原渲染器的启用状态。选择川崎的玻璃、遮雨和物理流。实际地板、实体、栏顶分别进入私有 PhysX 场景，原版终点门和起跑架继续走 `AddGate`。不要把隐藏的原版地形叠入碰撞。 |
-| `HanshinClimate.cs`、`HanshinClimate.shader`、`HanshinArchitecture.shader` | 川崎的 `_FieldActive=2` 只选择与东京相同的高度图规格。材质实例上的 `_KawasakiSite=1` 单独控制砂面、照明、蓝毯和人工草坪，避免与京都的值 3 冲突。川崎土壤、草地和硬化路面使用种类 63、64、65。合并时保留各自的地表坐标和夜间照明逻辑。 |
+| `HanshinClimate.cs`、`HanshinClimate.shader`、`HanshinArchitecture.shader` | 川崎的 `_FieldActive=2` 只选择与东京相同的高度图规格。材质实例上的 `_KawasakiSite=1` 单独控制砂面、照明、蓝毯和人工草坪，避免与京都的值 3 冲突。川崎土壤、草地和硬化路面使用种类 63、64、65。合并时保留各自的地表坐标和夜间照明逻辑，保留川崎地面材质对 `KawasakiGrass.hlsl` 的引用。 |
 | `HanshinVenueFinish.cs`、`HanshinVision.cs` | 原地面禁用后跳过旧阴影接收器，保留新地板接收器。川崎复用动态计时，避免调用阪神专用换线。 |
 
 川崎专有文件为 `Assets/Scripts/Kawasaki*.cs`、`Assets/Editor/KawasakiBuild.cs`、`Assets/Resources/Kawasaki*`、`Tools/Kawasaki*` 和 `Tools/StartKawasaki.cmd`。`Tools/TokyoBake.py` 只增加脚本入口保护，以便直接调用已有的 `project` 投影函数。打包的 Unity 资源可直接构建。原版资源、用户本地配置、Unity 缓存、可执行文件和验收截图都不进 Git。
@@ -51,10 +71,11 @@
 - 看台阶段查看了 [seat-view](https://github.com/sesamehut/seat-view) 和 [stadium-3d](https://github.com/Simd3v/stadium-3d)。两者为 MIT 的非 Unity 方案，缺少本工程分离的地板、实体与遮蔽数据，实际使用 [HanshinBlender.py](Tools/HanshinBlender.py) 的建模和二进制导出接口。
 - 着色阶段核对了 [Unity Graphics 的 2022.3 分支](https://github.com/Unity-Technologies/Graphics/tree/2022.3/staging/Packages/com.unity.render-pipelines.universal)及本地包的 Unity Companion License。复用现有 URP 相机、深度和材质实例机制，使用已有的 [LED MIT 声明](HANSHIN_LED_LICENSE.txt) 与 [札幌第三方许可](Assets/ThirdParty/Sapporo)。砂土和草地复用工程内 [Raked Dirt](https://polyhaven.com/a/raked_dirt) 和 [Grass Ground](https://polyhaven.com/a/grass_ground)，均为 [Poly Haven CC0](https://polyhaven.com/license)。
 - 验收阶段核对了 [Unity Test Framework 1.1.33](https://github.com/needle-mirror/com.unity.test-framework/tree/1.1.33)，沿用工程已有的 Unity Companion License 包。角色、资产和镜头的端到端检查放在 Windows Player 内运行。检查工具依赖原工程的面板和动画角色，无新增网络服务。
+- 此次修订核对了 [unity-zfight-finder](https://github.com/AetherAllan/unity-zfight-finder) 与 [URP Grass Geometry Shader](https://github.com/Cyanilux/URP_GrassGeometryShader)，均为 MIT。前者以渲染器和子网格为单位，川崎出现问题的表面可在同一合批网格内部。后者使用细分和几何着色阶段。这里直接修改建模脚本，沿用札幌的草地材质和风场接口，用一批普通三角形绘制近草。检查还看过 [img-comparison-slider](https://github.com/sneas/img-comparison-slider)（MIT，浏览器组件），为同步播放两组横移图，沿用本地报告的独立 HTML 输出，不加载外部脚本。
 
 ## 实机结果
 
-`Final` 为 DX11 实跑，`Final12` 为 DX12 实跑，`FinalViews` 为带截图的 DX11 复跑。角色为本机加载的 `Chara_1001_00`，体型比例 0.983，碰撞半径约 0.275 m。每条路线在指定起点定位，随后按 1/60 秒步长用方向、换挡和起跳输入推动原 `MoveWalk`，未逐航点传送。两种图形接口及带截图复跑共 9 类 CSV 逐字节一致，包含角色轨迹、通道、地点、接触、几何、跳栏、空中过程、汇总和输入哈希。完整路线的累计里程只统计一轮。
+`Finish` 为 DX11 实跑，`Finish12` 为 DX12 实跑，`FinishViews` 为带截图的 DX11 复跑。角色为本机加载的 `Chara_1001_00`，体型比例 0.983，碰撞半径约 0.275 m。每条路线在指定起点定位，随后按 1/60 秒步长用方向、换挡和起跳输入推动原 `MoveWalk`，未逐航点传送。两种图形接口及带截图复跑共 9 类 CSV 逐字节一致，包含角色轨迹、通道、地点、接触、几何、跳栏、空中过程、汇总和输入哈希。完整路线的累计里程只统计一轮。
 
 | 整圈路线 | 航段 | 采样数 | 水平里程 | 回到起点的误差 |
 | --- | ---: | ---: | ---: | ---: |
@@ -62,12 +83,18 @@
 | 内栏外 21 m，雨天竞跑 | 335 | 6,753 | 1,338.21 m | 9.09 cm |
 | 内栏外 8 m，雨天反向慢跑 | 314 | 13,249 | 1,256.35 m | 1.30 cm |
 
-- 3 圈均全程命中砂地。雨天跑完时湿润与积泥状态均达 1.0。另有 27 条连接路线，每条去回各一次，共 54 次、107,661 个移动采样、5,540.10 m。两项共 9,350.23 m、133,801 个记录点，其中 3 个整圈起点是静止样本。实跑覆盖 1,400 / 1,600 / 2,100 m 的起点连接段，三个完整比赛赛程没有分别计时。
-- 单次通道前进最大约 0.0951 m，最大单步升降 0.168 m。检查体积、脚下支撑、头部和跟随镜头，最终 57 条路线的异常数为 0。检查上方跑道与下方通道时分别通过，地下通道去回各约 171.46 m。
+- 3 圈均全程命中砂地。雨天跑完时湿润与积泥状态均达 1.0。另有 29 条连接路线，包括新增的二号看台卖店走廊和地下道上方草坪。每条去回各一次，共 58 次、110,052 个移动采样。按路线汇总距离计算，通道共 5,645.91 m，三圈加通道共 9,456.07 m、136,192 个记录点，其中 3 个整圈起点是静止样本。实跑覆盖 1,400 / 1,600 / 2,100 m 的起点连接段，三个完整比赛赛程没有分别计时。
+- 单次通道前进最大约 0.0951 m，最大单步升降 0.168 m。检查体积、脚下支撑、头部和跟随镜头，最终 61 条路线的异常数为 0。检查上方跑道与下方通道时分别通过，地下通道去回各约 171.46 m。
 - 21 个快速地点全部成功着地。5 处截面双向的 10 次角色挡停，停距最大绝对偏差 0.00002 m。这个数表示碰撞面与模型预期面的差距。每侧再用 0.036、0.18、0.72 m 三种步长完成共 30 次几何探测。
 - 直道、对面直道、两端弯道各双向，共 8 次先正向挡停再按空格越栏并继续跑动。栏顶 0.80 m，越过横梁中心的脚底基准最小净距 0.30338 m。1,264 条记录同时检查身体、支撑、头部、镜头和两只脚尖的 25 mm 扫掠。未穷举所有服装、尾发、角色体型、自由角度和建筑边角。
-- `FinalSwitch` 从独立启动脚本进入，真实面板走过川崎 → 阪神 → 东京 → 札幌 → 川崎。6 组终点门、8 次起点选择、4 种天气原地切换、F8 恢复、旧物理场景释放和回场重载角色均通过，面板点击丢失 0 次。`FinalViews` 额外拍摄晴、阴、雨、雪各清晨、正午、黄昏、夜场，共 16 种组合。
-- `FinalBench` 为 DX11 窗口实测，RTX 5070 Laptop，2560×1440，垂直同步关闭，限 60 FPS，URP MSAA 4。每段预热 120 帧后取 480 帧。直道移动平均 59.98 FPS，P99 17.09 ms，1% Low 57.96 FPS。一二弯环视平均 59.90 FPS，P99 17.24 ms，1% Low 50.85 FPS，该段最长一帧 26.36 ms。两段各约 8 秒，未做长期压力测试或 DXR 性能验收。DX12 检查的是角色和碰撞一致性。
+- `FinishSwitch` 用独立查看器的真实面板走过川崎 → 阪神 → 东京 → 札幌 → 川崎。6 组终点门、8 次起点选择、4 种天气原地切换、F8 恢复、旧物理场景释放和回场重载角色均通过，面板点击丢失 0 次。`FinishViews` 额外拍摄晴、阴、雨、雪各清晨、正午、黄昏、夜场，共 16 种组合。
+- `FinishBench` 在 RTX 5070 Laptop 上以 DX11 窗口运行，2560×1440，关闭垂直同步，限 60 FPS，URP MSAA 4。各机位预热 120 帧，随后记录 480 帧，约 8 秒。未做长时间压力测试或 DXR 性能验收。DX12 检查了移动镜头、角色轨迹与碰撞一致性。
+
+| 角色机位 | 平均 FPS | P99 帧时 | 1% Low |
+| --- | ---: | ---: | ---: |
+| 直道移动 | 59.99 | 17.08 ms | 58.13 FPS |
+| 一二弯环视 | 59.99 | 17.24 ms | 57.84 FPS |
+| 内场游乐区草坪环视 | 59.99 | 17.11 ms | 58.19 FPS |
 
 ### 曾经失败的样本
 
@@ -101,6 +128,24 @@ $checks = Join-Path $HOME '.codex\skills\umaviewer-racecourse\scripts'
 & $py -B -X utf8 "$checks\audit_links.py" "$qa\MotionA\plan\links.csv" "$qa\MotionA" --probes 5 --peer "$qa\MotionB"
 ```
 
+### 复测材质
+
+此检查使用 OpenCV 和 NumPy。`Refine` 的镜头清单单独生成。先按上面的步骤构建 Player，使用全新标签运行。需要前后对照时保留两版分别输出的目录，名称可替换。相机位置、角度、天气或时段不匹配会中止生成对照页。
+
+```powershell
+& $py -B -X utf8 .\Tools\KawasakiSurfaceCheck.py "$qa\Refine" --plan
+& .\Tools\KawasakiPlayer.ps1 -NoBuild -Surface -Tag SurfaceA
+& $py -B -X utf8 .\Tools\KawasakiSurfaceCheck.py "$qa\Refine\SurfaceA"
+& .\Tools\KawasakiPlayer.ps1 -NoBuild -Surface -Tag SurfaceB -Api 12
+& $py -B -X utf8 .\Tools\KawasakiSurfaceCheck.py "$qa\Refine\SurfaceB"
+```
+
+本机此前已在 `Original` 留存重建初版的相同镜头。精修版两次输出为 `FixB` 和 `FixB12`。生成对照时使用 DX11 的两组截图。
+
+```powershell
+& $py -B -X utf8 .\Tools\KawasakiSurfaceReview.py "$qa\Refine\Original" "$qa\Refine\FixB" "$qa\Refine\川崎-闪烁与草地对照.html"
+```
+
 ### 重新建模
 
 只有改动模型时才需要从下列命令开始，再运行上面的构建流程。实测环境为 Blender 5.2.6 LTS、NumPy 1.26.4、SciPy 1.13.1、Shapely 2.1.2、Numba 0.60.0 及 Windows 上的 Yu Gothic Bold 和 Arial Bold。重新生成将更新同名模型、资源和测线。改变场地时同步审阅 `Tools/KawasakiRoutes` 内独立验收输入的差异。
@@ -113,8 +158,10 @@ $blender = 'D:\Xiaoqi\Tools\Blender-5.2.6-LTS\blender-5.2.6-windows-x64\blender.
 & .\Tools\KawasakiVisionAtlas.ps1 -Field "$qa\laps.csv"
 ```
 
-Blender 源场景保存在 `Kawasaki-QA\Kawasaki.blend`。保存重开前后分别导出并检查场景字节哈希。最终 110 个分区、1,114,232 个显示三角形、5,578 个地板三角形、517,734 个实体三角形、1,128 段栏顶。烘焙脚本核对索引、有限性、地板方向和退化碰撞面，另写出 4096 × 2560 的遮蔽与光照图。最终 `KawasakiGrounds.bytes` 的 SHA-256 为 `1703bff9f3674e9a3c9770944c0fedc3e0ef5556bab5f81536c2fcc17e2e2620`。
+Blender 源场景保存在 `Kawasaki-QA\Kawasaki.blend`。保存重开前后分别导出并检查场景字节哈希。精修版 HNG2 共 104 个分区、1,085,556 个显示三角形、5,940 个地板三角形、518,746 个实体三角形、1,128 段栏顶。烘焙脚本核对索引、有限性、地板方向和退化碰撞面，另写出 4096 × 2560 的遮蔽与光照图。最终 `KawasakiGrounds.bytes` 的 SHA-256 为 `80ad53976867d923f323211207ed207c10706f6841d2f62eb9d3a9d7cb3c92f1`。
 
 ### 本机验收文件
 
-`Kawasaki-QA` 中有 `Final_laps.json`、`Final_links.json`、Player 日志、逐步记录与 HTML。最终页含 318 张场景和实跑图、40 组同机位对照，合计 398 张 2560×1440 原图。图集和对照通过 `FinalViews` 与 `FinalPair` 两个目录联接访问 `E:\UmaViewer-UnityCache\Kawasaki-93ba5d3-Captures`。保留这两个目录，移动验收页时要连同图片和记录一起复制。工作树的 Unity `Library` 单独联接到 `E:\UmaViewer-UnityCache\Kawasaki-93ba5d3`，与其它赛场隔离。
+`Kawasaki-QA` 中的 `Finish_laps.json`、`Finish_links.json`、`Finish*` 日志、逐步记录与精修实跑报告使用同一批次。精修实跑页含 339 张场景和实跑图、46 组同机位对照，合计 431 张 2560×1440 原图。对照两侧分别是通过 F8 切换的原生场景和川崎重建版。`Refine` 下的横移对照页单独比较两次川崎重建。
+
+移动页面时保留各自的相对目录。`FinalViews` 与 `FinalPair` 是重建初版的图片目录联接，仍指向 `E:\UmaViewer-UnityCache\Kawasaki-93ba5d3-Captures`。工作树的 Unity `Library` 单独联接到 `E:\UmaViewer-UnityCache\Kawasaki-93ba5d3`，与其它赛场隔离。

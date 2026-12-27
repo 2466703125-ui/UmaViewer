@@ -55,6 +55,7 @@ float hoof(float2 p,float2 forward,float pixel,float pressure){
   #include "TokyoConcourse.hlsl"
   #include "HorsePassage.hlsl"
   #include "InfieldFinish.hlsl"
+  #include "KawasakiGrass.hlsl"
   float4 frag(Out i):SV_Target{
    float3 n=normalize(i.n),c=i.col.rgb;float kind=round(i.col.a*255.0);
    float3 v=normalize(_WorldSpaceCameraPos-i.w);float3 sun=courseSun();
@@ -88,10 +89,7 @@ float hoof(float2 p,float2 forward,float pixel,float pressure){
        +nearGrain*(grain*.40+coarse*.32)-.132*smoothstep(.68,.87,tracks)*(1-smoothstep(.025,.11,pixel));
     c+=.037*pow(1.-saturate(v.y),3.);
    }else if(_KawasakiSite>.5 && kind==64){
-    float mow=.035*sin(i.w.x*.81);
-    c*=.77+.72*tex2D(_KawasakiLawn,uv*.32).g;
-    c*=.69+.18*fieldNoise(uv*.35)+.24*fieldNoise(uv*.064)+mow+.17*fieldNoise(uv*5.2)
-       +.35*(fieldNoise(uv*58.)-.5)*(1-smoothstep(.004,.04,pixel));
+    c=KawasakiMownGrass(c,i.w.xz,v,pixel);
    }else if(_KawasakiSite>.5 && kind==65){
     c*=.88+.17*fieldNoise(uv*.64)+.10*fieldNoise(uv*9.)+.18*(fieldNoise(uv*48.)-.5)*(1-smoothstep(.02,.1,pixel));
    }else if(kind==1){

@@ -5,7 +5,7 @@ param(
     [ValidateSet(11,12)][int]$Api=11,
     [string]$Test='-kawasaki-check -motion-only',
     [string]$Editor='C:\Program Files\Unity\Hub\Editor\2022.3.62f3c1\Editor\Unity.exe',
-    [switch]$NoBuild, [switch]$BuildOnly, [switch]$Window
+    [switch]$NoBuild, [switch]$BuildOnly, [switch]$Window, [switch]$Surface
 )
 $ErrorActionPreference='Stop'
 $source=(Get-Item -LiteralPath "$PSScriptRoot\..").FullName
@@ -44,6 +44,14 @@ if(!$NoBuild){
     }
 }
 if($BuildOnly){return}
+if($Surface){
+    # Keep the moving surface cameras separate from the ordinary route plan.
+    $qa=Join-Path $qa 'Refine'
+    if(!(Test-Path -LiteralPath "$qa\shots.csv")){
+        throw "Generate the camera path first with KawasakiSurfaceCheck.py --plan ""$qa"""
+    }
+    $Test='-kawasaki-check -photos-only'
+}
 $mode=if($Window){''}else{'-batchmode'}
 $log=Join-Path $qa "$Tag-$Api.log"
 $folder=Join-Path $qa $Tag
@@ -52,7 +60,7 @@ if($Test.Contains('-kawasaki-check')){
     # A fresh worktree may not have run Blender. Seed only an empty QA plan,
     # keeping any new survey or custom test inputs in the project directory.
     $reference=Join-Path $PSScriptRoot 'KawasakiRoutes'
-    if(!(Test-Path -LiteralPath "$qa\laps.csv") -and !(Test-Path -LiteralPath "$qa\links.csv")){
+    if(!$Surface -and !(Test-Path -LiteralPath "$qa\laps.csv") -and !(Test-Path -LiteralPath "$qa\links.csv")){
         Get-ChildItem -LiteralPath $reference -File | Where-Object Extension -In '.csv','.json' |
             Where-Object {!(Test-Path -LiteralPath (Join-Path $qa $_.Name))} |
             Copy-Item -Destination $qa

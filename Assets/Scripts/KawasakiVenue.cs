@@ -92,10 +92,12 @@ internal sealed partial class HanshinArchitecture {
             }
             mat.SetTexture("_KawasakiSand",Resources.Load<Texture2D>("SapporoStudy/raked_dirt_diff_1k"));
             mat.SetTexture("_KawasakiLawn",Resources.Load<Texture2D>("SapporoStudy/grass_ground_diff_1k"));
+            mat.SetTexture("_KawasakiLawnNormal",Resources.Load<Texture2D>("SapporoStudy/grass_ground_nor_gl_1k"));
             mat.SetTexture("_FieldDepth",Roof);mat.SetFloat("_FieldActive",2);
             mat.SetFloat("_KawasakiSite",1);
             ReadDistrict(field,Own(new Material(glass)));
             if(FieldTreads==0||FieldWalls==0)throw new InvalidDataException("Kawasaki collision streams");
+            KawasakiGrass();
             KawasakiVision();
         }finally{Resources.UnloadAsset(field);Resources.UnloadAsset(depth);}
         Debug.Log($"[Kawasaki] sections={FieldSections} tris={Tris} treads={FieldTreads} solids={FieldWalls} LOD={fieldDetail.Count}");

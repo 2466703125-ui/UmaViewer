@@ -25,6 +25,14 @@ underpass,-128.5,0.0,9.15
 underpass,-128.5,0.0,4.15
 above-passage,-102.0,0.0,98.15
 above-passage,-139.0,0.0,98.15
+ramp-lawn,-111.0,0.0,46.15
+ramp-lawn,-121.5,0.0,46.15
+ramp-lawn,-128.5,0.0,46.15
+ramp-lawn,-138.0,0.0,46.15
+shop-aisle,-43.0,0.034,150.14999
+shop-aisle,-51.0,0.034,150.14999
+shop-aisle,-59.0,0.034,150.14999
+shop-aisle,-69.0,0.034,150.14999
 stand1-terrace,-134.5,0.0,127.15
 stand1-terrace,-134.5,0.034,150.14999
 stand1-terrace,-116.15,0.034,150.14999

@@ -551,7 +551,8 @@ public sealed partial class CourseScene
         using(var file=new StreamWriter(Path.Combine(dir,"milliseconds.csv")))
         {
             file.WriteLine("spot,frame,ms,x,y,z,yaw");
-            foreach(int k in new[]{0,Math.Min(1,count-1)}.Distinct())
+            // Test the grass at the play park as well as the track cameras.
+            foreach(int k in new[]{0,1,14}.Where(i=>i<count))
             {
                 Travel(k);
                 yield return null;

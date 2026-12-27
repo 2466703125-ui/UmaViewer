@@ -80,8 +80,18 @@ def build(g, du=38.5, dn=-18.):
         # Support top and solid underside. There is no wall across a tread.
         slab(a,b,d,e,h-th,h,col,3,soffit)
 
+    def paint(a,b,d,e,h,col):
+        # Paint has one visible face. A closed, millimetre-thick box made
+        # its underside and edges shimmer across the floor at grazing angles.
+        if a<0<b:
+            paint(a,0,d,e,h,col)
+            paint(0,b,d,e,h,col)
+        else:
+            g['mesh']([T(at(x,y,h+.007)) for x,y in ((a,e),(b,e),(b,d),(a,d))],
+                      [(0,1,2,3)],col,0)
+
     def line(a,b,d,h,col=gold,w=.06):
-        slab(a,b,d-w/2,d+w/2,h+.001,h+.007,col,0)
+        paint(a,b,d-w/2,d+w/2,h,col)
 
     def mark(x,d,h,w,t,txt,ink=white,sign=1):
         normal=(-.132*sign if x>0 else 0,sign)
@@ -89,7 +99,7 @@ def build(g, du=38.5, dn=-18.):
 
     def signboard(x,d,h,w,title,sub,tint=indigo,sign=1):
         slab(x-w/2,x+w/2,d-.08,d+.08,h-.405,h+.405,tint)
-        slab(x-w/2,x+w/2,d-sign*.083-.004,d-sign*.083+.004,h-.383,h-.34,gold,0)
+        slab(x-w/2+.012,x+w/2-.012,d-sign*.083-.004,d-sign*.083+.004,h-.383,h-.34,gold,0)
         mark(x,d-sign*.094,h+.123,w*.91,.34,title,white,sign)
         if sub:
             mark(x,d-sign*.094,h-.187,w*.90,.155,sub,cream,sign)
@@ -113,9 +123,11 @@ def build(g, du=38.5, dn=-18.):
             curtain(0,b,d,h,t,gap)
             return
         count=ceil((b-a)/gap)
+        # Use the exact endpoints at the mitre. Rounding a jamb a fraction
+        # beyond x=0 would split off a zero-width collider in slab().
         for i in range(count+1):
-            x=a+.048+(b-a-.096)*i/count
-            slab(x-.046,x+.046,d-.089,d+.089,h,t,alloy)
+            left=a+(b-a-.092)*i/count
+            slab(left,b if i==count else left+.092,d-.089,d+.089,h,t,alloy)
         for z in (h+.047,t-.047):
             slab(a+.09,b-.09,d-.079,d+.079,z-.046,z+.046,frame)
         if g.get('standGlass'):
@@ -129,15 +141,17 @@ def build(g, du=38.5, dn=-18.):
         for x,width in sorted(doors):
             l,r=x-width*.5,x+width*.5
             assert l>edge and r<b
-            curtain(edge,l,d,h,t)
+            # Butt the glazing and lintel against the door jambs. Leave
+            # the original clear opening between the two projecting feet.
+            curtain(edge,l-.127,d,h,t)
             for u in (l,r):
-                slab(u-.127,u+.127,d-.18,d+.18,h,t,col)
+                slab(u-.127,u+.127,d-.18,d+.18,h+.29,t,col)
                 slab(u-.147,u+.147,d-.19,d+.19,h,h+.29,alloy)
-            slab(l,r,d-.174,d+.174,h+2.91,t,pearl)
-            slab(l,r,d-.185,d+.185,h+2.82,h+2.97,col)
+            slab(l+.127,r-.127,d-.174,d+.174,h+2.97,t,pearl)
+            slab(l+.127,r-.127,d-.185,d+.185,h+2.82,h+2.97,col)
             slab(x-.42,x+.42,d-.201,d+.201,h+3.015,h+3.24,(0x40ae72,9),0)
             line(l+.12,r-.12,d+(.38 if back else -.38),h,gold,.14)
-            edge=r
+            edge=r+.127
         curtain(edge,b,d,h,t)
 
     def stairs(x,h,level,stand):
@@ -146,10 +160,15 @@ def build(g, du=38.5, dn=-18.):
         start,end,rear=23.5,28.75,31.15
         high=h+5.04
         middle=h+2.52
+        # The wider blue end cap occupies the first 180 mm of the
+        # wall. Keep just one front face, including at the ground floor.
+        # Recess the last exposed wall crown below the fourth-floor tile.
+        crown=high-.012 if level==2 else high
         for u in (x-side,x+side):
-            slab(u-.105,u+.105,start,rear,h,high,pearl)
-            slab(u-.121,u+.121,start,start+.18,h,high,indigo)
-        slab(x-side,x+side,rear,rear+.15,h,high,concrete)
+            slab(u-.105,u+.105,start+.18,rear,h,crown,pearl)
+            slab(u-.121,u+.121,start,start+.18,h,crown,indigo)
+        # The rear gallery deck supplies the upper 310 mm of this wall.
+        slab(x-side,x+side,rear,rear+.15,h,high-.31,concrete)
         deck(x-side,x+side,end,rear,middle,stone)
         for direction,base,p0,sgn in ((1,h,start,-1),(-1,middle,end,1)):
             centre=x+sgn*1.35
@@ -170,8 +189,8 @@ def build(g, du=38.5, dn=-18.):
         # Protect the low underside of the return. A visible recessed panel
         # and wall stop the 1F approach, without an invisible stair volume.
         if level==0:
-            slab(x+.04,x+side,start,start+.12,h,middle-.04,pearl)
-            slab(x+.12,x+side-.08,start-.04,start,h+.16,h+2.19,indigo)
+            slab(x+.04,x+side-.121,start,start+.12,h,middle-.04,pearl)
+            slab(x+.12,x+side-.17,start-.04,start,h+.16,h+2.19,indigo)
             mark(x+1.35,start-.056,h+1.58,2,.36,'1F')
             mark(x+1.35,start-.056,h+.85,1.98,.17,'GRANDSTAND  '+str(stand),cream)
         if level==2:
@@ -259,15 +278,15 @@ def build(g, du=38.5, dn=-18.):
         deck(a,b,front-1.6,front,bottom,stone)
         return bottom
 
-    def sideguard(a,b,d,z,top,colour,glass=False):
+    def sideguard(a,b,d,z,top,colour,jamb=0.):
         slab(a,b,d,d+.152,z,z+.352,pearl)
-        slab(a,b,d-.053,d+.043,z+.027,z+.188,colour)
-        if glass:
-            curtain(a,b,d+.079,z+.35,top)
+        slab(a+.012,b-.012,d-.053,d+.043,z+.027,z+.188,colour)
+        if jamb:
+            curtain(a+jamb,b-jamb,d+.079,z+.352,top)
         else:
             rail((a+.07,d+.085,z+.353),(b-.07,d+.085,z+.353),.817,alloy)
-        slab(a,b,d-.089,d+.16,z-.29,z-.004,concrete)
-        slab(a,b,d-.129,d+.175,z-.15,z-.046,frame,0)
+        slab(a+.012,b-.012,d-.089,d+.16,z-.29,z-.004,concrete)
+        slab(a+.024,b-.024,d-.129,d+.175,z-.15,z-.046,frame,0)
 
     # Public floors, portals, superstructure. The rear stair wells are real
     # openings in each floor plate, on both sides of the second-floor bridge.
@@ -324,29 +343,35 @@ def build(g, du=38.5, dn=-18.):
                         slab(u-.10,u+.10,17.5,22.59,h,high,pearl)
                     else:
                         slab(u-.125,u+.125,17.5,22.59,h+3.31,high,pearl)
+            bands=((17.83,.104,theme),(18.245,.043,gold),(21.742,.043,gold),
+                   (22.15,.104,theme),(32.28,.104,theme))
             if k==0:
                 facade(a,b,gate,h,high,[(x,4.45) for x in doors],theme)
                 facade(a,b,back,h,high,[(x,4.97) for x in doors],theme,True)
+                # Crosswise bands own every junction. The entrance
+                # lines end at their edges, with no overlapping paint.
                 for x in doors:
                     for offset in (-1.36,1.36):
-                        slab(x+offset-.057,x+offset+.057,gate+.8,back-.64,h+.003,h+.008,
-                             theme,0)
+                        u=x+offset
+                        start=gate+.8
+                        for d,width,_ in bands:
+                            paint(u-.057,u+.057,start,d-width/2,h,theme)
+                            start=d+width/2
+                        paint(u-.057,u+.057,start,back-.64,h,theme)
                 for x in doors:
                     signboard(x,back+.27,h+3.48,4.63,
                               ('パドック' if stand==1 else 'ロジータホール'),
                               'PADDOCK' if stand==1 else 'ROSITA HALL',theme,-1)
             else:
-                slab(a,b,back-.08,back+.08,h,h+.64,pearl)
+                slab(a,b,back-.08,back+.08,h+.069,h+.64,pearl)
                 curtain(a,b,back,h+.64,high-.52,2.18 if stand==1 else 2.83)
                 slab(a,b,back-.16,back+.16,high-.52,high,pearl)
-                slab(a,b,back+.148,back+.236,high-.42,high-.245,theme)
+                slab(a,b,back+.16,back+.236,high-.42,high-.245,theme)
                 slab(a,b,back-.246,back+.244,h-.31,h+.069,soffit)
                 if k==1 and stand==1:
                     mark(-13,back+.25,high-.22,18.6,.37,'KAWASAKI   KEIBA',white,-1)
-            for d in (17.83,22.15,32.28):
-                line(a+.24,b-.24,d,h,theme,.104)
-            for d in (18.245,21.742):
-                line(a+.24,b-.24,d,h,gold,.043)
+            for d,width,colour in bands:
+                line(a+.24,b-.24,d,h,colour,width)
             # Structural grid stays out of every access aisle.
             columns=((-54,-46,-35,-29,-18,-12,-6,6,14,25,36,46) if stand==1
                      else (-128,-108,-95,-76))
@@ -421,7 +446,7 @@ def build(g, du=38.5, dn=-18.):
         h=floors[3]
         bottom=terrace(a,b,7.49,14.93,h,[(x,.84) for x in gaps],4,counts,ocean,True)
         totals['1-4F-B']=sum(counts)*4
-        sideguard(a,b,5.89,bottom,20.86,indigo,True)
+        sideguard(a,b,5.89,bottom,20.86,indigo,.105)
         deck(a,b,14.93,17.5,h,stone)
         for u in (a,b):
             slab(u-.105,u+.105,5.89,17.5,bottom,20.86,pearl)
@@ -498,9 +523,9 @@ def build(g, du=38.5, dn=-18.):
             totals['2-'+str(k+1)+'F']=sum(counts)*4
             assert sum(counts)*4==(152 if k==2 else 180)
             top=(floors[3]-.31 if k==2 else 21.56)
-            sideguard(a,b,front-1.6,bottom,top,indigo,True)
+            sideguard(a,b,front-1.6,bottom,top,indigo,.16)
             for u in (a,b):
-                slab(u-.16,u+.16,front-1.6,17.5,bottom,top,pearl)
+                slab(u-.16,u+.16,front-1.6,17.512,bottom,top,pearl)
             for x in (-117.,-86.):
                 signboard(x,17.18,h+3.31,7.35,'特別観覧席  '+'SA'[k-2],
                           'RESERVED    /    '+str(k+1)+'F',indigo,-1)
@@ -529,9 +554,12 @@ def build(g, du=38.5, dn=-18.):
                     continue
                 tone=(zone,mahogany,teal,indigo,wine)[(i+2*k)%5]
                 slab(x-w,x+w,27.17,27.45,h,h+3.17,stone)
+                # Each jamb ends at the rear wall. The counter fills
+                # only the space between them, so no side or front skin
+                # competes with another colour on exactly the same plane.
                 for u in (x-w+.094,x+w-.094):
-                    slab(u-.094,u+.094,23.85,27.23,h,h+3.041,mahogany if k==1 else alloy)
-                slab(x-w,x+w,23.85,24.46,h,h+1.054,tone)
+                    slab(u-.094,u+.094,23.85,27.17,h,h+3.041,mahogany if k==1 else alloy)
+                slab(x-w+.188,x+w-.188,23.85,24.46,h,h+1.054,tone)
                 slab(x-w-.096,x+w+.096,23.62,24.58,h+1.054,h+1.15,teak)
                 slab(x-w-.12,x+w+.12,23.38,27.46,h+2.78,h+3.13,stone)
                 for j in range(2):
@@ -622,9 +650,12 @@ def build(g, du=38.5, dn=-18.):
         section(zone+'Cantilever roof and control room')
         slab(a-.23,b+.23,edge,back+.4,y-.31,y,soffit,2,pearl)
         # Double fascia, recessed dark band and lower lip form the silhouette.
-        for dz,z1,ox,c in ((-.327,.64,.1,pearl),(.48,.59,.186,frame),
-                           (-.376,-.241,.259,alloy),(.591,.73,.174,pearl)):
-            slab(a-.33,b+.33,edge-ox,edge+.123,y+dz,y+z1,c)
+        for dz,z1,front,rear,c in ((-.327,.59,-.1,.123,pearl),
+                                   (.48,.59,-.186,-.1,frame),
+                                   (-.376,-.327,-.259,.123,alloy),
+                                   (-.327,-.241,-.259,-.1,alloy),
+                                   (.59,.73,-.174,.123,pearl)):
+            slab(a-.33,b+.33,edge+front,edge+rear,y+dz,y+z1,c)
         for x in (a,b):
             slab(x-.278,x+.278,edge,back+.45,y-.38,y+.567,pearl)
             slab(x-.298,x+.298,edge,back+.47,y+.48,y+.622,alloy)

@@ -110,9 +110,9 @@ def bench(folder):
         ordered = sorted(times)
         tail = ordered[-math.ceil(len(times) * .01):]
         result.append(dict(spot=int(spot), frames=len(times), seconds=round(sum(times) / 1000, 2),
-                           avg=round(1000 * len(times) / sum(times), 1),
+                           avg=round(1000 * len(times) / sum(times), 2),
                            p99=round(ordered[math.ceil(len(times) * .99) - 1], 2),
-                           low=round(1000 * len(tail) / sum(tail), 1),
+                           low=round(1000 * len(tail) / sum(tail), 2),
                            line=[round(t, 2) for t in times]))
     return result
 
@@ -462,6 +462,8 @@ const titles={overview:'全场鸟瞰',finish:'终点直道',sand:'砂地纹理',
  'ceremony':'颁奖区','green-terrace':'亮相圈观赛台','horse-chute':'亮相圈马道','ring-back':'亮相圈后段','main-entrance':'正门通道',
  'infield-avenue':'内场主路','park-lane':'停车区通道','blue-carpet':'蓝毯颁奖区','paddock':'亮相圈','chute':'入场马道','main-gate':'正门',
  'mall':'商业街','infield-hall':'内场广场','parking':'内场停车区','park-lawn':'公园草地','infield-night':'夜场全景','stands-rain':'雨中看台',
+ 'mall-sign':'商场长招牌','shop-stairs':'二号看台卖店与楼梯','ramp-lawn':'地下道上方草坪','shop-aisle':'二号看台卖店通道',
+ 'five-hundred':'500 米标牌','marker-side':'500 米标牌侧视','grass-detail':'草叶近景','grass-rain':'雨中草地','grass-snow':'雪中草地','grass-night':'夜间草地',
  'step-art':'地下道阶梯彩绘',route409:'国道 409 号装饰墙','front-street':'场前道路','city-sidewalk':'街区人行道',
  'photo-finish':'终点标志','city-night':'街区夜景','city-tama':'多摩川沿岸','city-minatocho':'港町站周边',
  'passage-west':'地下西段','cross-home':'直道下方','park-side':'内场侧','ramp':'坡道扶手','course':'跑道护栏',
