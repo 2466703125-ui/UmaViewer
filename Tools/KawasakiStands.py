@@ -253,7 +253,7 @@ def build(g, du=38.5, dn=-18.):
                 return [T(at(u,d+v,h+z)) for v,z in reversed(profile)]
             prism(cap(x-w),cap(x+w),c,2)
 
-    def terrace(a,b,front,back,top,aisles,rows,counts,palette,desk=False,monitor=False):
+    def terrace(a,b,front,back,top,aisles,rows,counts,palette,desk=False,monitor=False,aisleDepth=1.6):
         """Terraced rows and their independent intermediate aisle treads."""
         pitch=(back-front)/rows
         assert len(aisles)==len(counts)+1
@@ -275,7 +275,7 @@ def build(g, du=38.5, dn=-18.):
                 deck(l,r,d,d+pitch/2,z,stone,.335)
                 line(l+.048,r-.048,d+.058,z,frame,.05)
                 line(l+.048,r-.048,d+.114,z,gold,.031)
-        deck(a,b,front-1.6,front,bottom,stone)
+        deck(a,b,front-aisleDepth,front,bottom,stone)
         return bottom
 
     def sideguard(a,b,d,z,top,colour,jamb=0.):
@@ -407,12 +407,15 @@ def build(g, du=38.5, dn=-18.):
         gaps=[a,-50,-41,-33,-24,-16,-8,0,6.7,13.35,20,27.3,34.65,42,b]
         aisle=[(x,.84 if i<=7 else .77) for i,x in enumerate(gaps)]
         counts=[12,12,12,12,12,12,12,9,9,9,10,10,10,10]
-        bottom=terrace(a,b,1.6,8.62,floors[1],aisle,6,counts,orange)
+        # Allow room for a turn with long hair on the first row. Extend
+        # the walkable slab together with its guard and end returns.
+        lip=-.16
+        bottom=terrace(a,b,1.6,8.62,floors[1],aisle,6,counts,orange,aisleDepth=1.6-lip)
         totals['1-2F']=sum(counts)*6
-        sideguard(a,b,0,bottom,0,indigo)
+        sideguard(a,b,lip,bottom,0,indigo)
         deck(a,b,8.62,17.5,floors[1],stone)
         for u in (a,b):
-            rail((u,0,bottom),(u,1.6,bottom))
+            rail((u,lip,bottom),(u,1.6,bottom))
             rail((u,1.6,bottom),(u,8.62,floors[1]))
             slab(u-.1,u+.1,8.62,17.5,floors[1],floors[2]-.31,pearl)
         facade(a,b,11.42,floors[1],floors[2]-.31,[(x,4.12) for x in one[-1]],indigo)

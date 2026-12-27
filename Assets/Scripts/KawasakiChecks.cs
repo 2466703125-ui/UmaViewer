@@ -117,11 +117,17 @@ public sealed partial class CourseScene
                     check(photos,"photo output enabled");
                     yield break;
                 }
-                if(CanUseLocalRunnerForProof())ToggleWalk();
+                string appearance=Arg("-kawasaki-runner");
+                if(CanUseLocalRunnerForProof())
+                {
+                    if(appearance!="")yield return KawasakiLoadRunner(appearance);
+                    if(!walking)ToggleWalk();
+                }
                 yield return null;
                 bool attached=walking&&walker!=null&&walker.Animated&&walker.CanRace&&surface!=null;
                 check(attached,"local animated runner with race clips");
                 if(!attached)yield break;
+                if(appearance!="")KawasakiVerifyRunner(dir,appearance);
                 Debug.Log($"[KawasakiRun] model={walker.Model.name} scale={walker.Model.BodyScale:F3} radius={surface.TokyoRadius:F3} gear1={walker.Profile.Run:F3}m/s step=1/60s");
                 if(Arg("-only")==""||Arg("-only")=="stops")
                 {
@@ -145,7 +151,8 @@ public sealed partial class CourseScene
                     }
                 }
                 if(Arg("-only")!="stops"&&Arg("-only")!="probes"&&Arg("-only")!="rails")
-                    yield return KawasakiRoutes(root,dir,Arg("-only"),Shot,check);
+                    yield return KawasakiRoutes(root,dir,Arg("-only"),Shot,check,
+                        args.Contains("-kawasaki-outfit"),photos&&args.Contains("-kawasaki-burst"));
                 if(Arg("-only")=="probes"||Arg("-only")==""&&File.Exists(Path.Combine(root,"probes.csv")))
                     yield return KawasakiProbes(root,dir,Shot,check);
                 if(Arg("-only")=="rails"||Arg("-only")==""&&File.Exists(Path.Combine(root,"rails.csv")))
@@ -237,7 +244,8 @@ public sealed partial class CourseScene
 
     // Each direction is an independent run. Only the first point may place
     // the runner. All remaining points supply bearings to MoveWalk.
-    IEnumerator KawasakiRoutes(string root,string dir,string only,Action<string> shot,Action<bool,string> check)
+    IEnumerator KawasakiRoutes(string root,string dir,string only,Action<string> shot,Action<bool,string> check,
+                               bool inspectOutfit,bool burst)
     {
         int tested=0;
         var bones=walker.Model.GetHumanBones();
@@ -248,10 +256,13 @@ public sealed partial class CourseScene
             check(false,"animated toes and active weather coat required");yield break;
         }
         var requested=new HashSet<string>(only.Split(','));
+        using(var outfit=inspectOutfit?new KawasakiOutfitProbe(this,dir):null)
+        using(var cameras=burst?new StreamWriter(Path.Combine(dir,"burst.csv")):null)
         using(var laps=new StreamWriter(Path.Combine(dir,"avatar.csv")))
         using(var links=new StreamWriter(Path.Combine(dir,"travel.csv")))
         using(var summary=new StreamWriter(Path.Combine(dir,"routes.csv")))
         {
+            cameras?.WriteLine("name,x,y,z,yaw,pitch,fov,run,frame,leg");
             laps.WriteLine("run,frame,leg,u,n,height,distance,speed,clear,supported,headClear,viewClear,follow,headY,gear,weather,mud,wet,coatMud,toeLY,toeRY");
             links.WriteLine("run,frame,leg,x,y,z,step,mask,covered,headY,follow,weather");
             summary.WriteLine("run,legs,planned,samples,distance,peakStep,rise,gap,worstWaypoint,invalid,covered,passed");
@@ -284,8 +295,10 @@ public sealed partial class CourseScene
                         HanshinProofPose(start,V.ProjectOnPlane(path[1]-start,V.up).normalized);
                         if(lap){if(jog)pace.Shift(0);else pace.ToggleMode(0);}
                         yield return null;
-                        ShotStation("start");
+                        // Keep the burst directory small. Always capture faults.
+                        if(!burst)ShotStation("start");
                         void ShotStation(string tag)=>shot(name+"-"+tag);
+                        int suspects=0;
                         int count=0,bad=0,covered=0,legs=0,photo=0,dirt=0;
                         float rise=0,peak=0,worst=0;
                         double distance=0;
@@ -293,6 +306,8 @@ public sealed partial class CourseScene
                         void Record(int leg,float step)
                         {
                             int mask=KawasakiMask(out var head);
+                            if(outfit!=null&&count%12==0&&outfit.Sample(name,count)>0&&++suspects<=2)
+                                ShotStation("inspect-"+count);
                             bool roof=KawasakiCovered(head);
                             if(roof)covered++;
                             if(mask!=0&&++bad<=2)
@@ -339,7 +354,15 @@ public sealed partial class CourseScene
                                 distance+=step;
                                 peak=Mathf.Max(peak,step);
                                 Record(i,step);
-                                if(distance>next)
+                                if(burst&&KawasakiBurstFrame(name,i,j,out var label))
+                                {
+                                    shot(label);
+                                    var t=cam.transform;
+                                    V p=t.position,a=t.eulerAngles;
+                                    cameras.WriteLine(FormattableString.Invariant($"{label},{p.x:F6},{p.y:F6},{p.z:F6},{a.y:F6},{a.x:F6},{cam.fieldOfView:F4},{name},{count-1},{i}"));
+                                    yield return null;
+                                }
+                                if(!burst&&distance>next)
                                 {
                                     ShotStation((++photo).ToString("00"));
                                     next+=lap?300:70;
@@ -370,7 +393,7 @@ public sealed partial class CourseScene
                         summary.WriteLine(FormattableString.Invariant($"{name},{legs},{path.Length-1},{count},{distance:F5},{peak:F5},{rise:F5},{gap:F5},{worst:F5},{bad},{covered},{ok}"));
                         summary.Flush();laps.Flush();links.Flush();
                         check(ok,$"{name} legs={legs}/{path.Length-1} steps={count} distance={distance:F3} peakStep={peak:F5} rise={rise:F5} gap={gap:F4} worst={worst:F4} maskFailures={bad} roof={covered}");
-                        ShotStation("end");
+                        if(!burst)ShotStation("end");
                         yield return null;
                     }
                 }

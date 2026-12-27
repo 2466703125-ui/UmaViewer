@@ -149,8 +149,8 @@ def crossing():
                 box(x,n,-2.38,.028,1.63,1.1,blue)
                 let('川 崎',(x+.023*side,n,-2.38),(side,0),1.3,.44,lit)
     for x,n,w,d in [(-12.25,-6,41.5,.32),(8.5,34.08,.32,79.84)]:box(x,n,-4.488,w,d,.021,yellow)
-    sign(8.5,4,-1.62,4,.9,'芝生広場   ↑','INFIELD PARK',(0,-1),blue,True)
-    sign(-14,-6,-1.62,4,.9,'スタンド   ↑','GRANDSTANDS',(1,0),blue,True)
+    sign(8.5,4,-1.62,4,.9,'芝生広場   ↑','INFIELD PARK',(0,-1),blue,True,letterOffset=.094)
+    sign(-14,-6,-1.62,4,.9,'スタンド   ↑','GRANDSTANDS',(1,0),blue,True,letterOffset=.094)
     chunk('KLink | west stair and return')
     flight((-33,-6,-4.5),(-45,-6,0),5.82,28,1.6)
     for n in [-9.14,-2.86]:
@@ -163,7 +163,7 @@ def crossing():
         for x in [-44.7,-39,-33.32]:post(x,n,0,3.45,.19,steel)
     box(-39,-6,3.59,13,7.24,.28,sky,2)
     box(-39,-6,3.42,12.95,7.14,.07,ice,2)
-    sign(-45.65,-6,3.09,5.8,.88,'内馬場  地下通路','INFIELD   •   UNDERPASS',(-1,0),navy,True)
+    sign(-45.65,-6,3.09,5.8,.88,'内馬場  地下通路','INFIELD   •   UNDERPASS',(-1,0),navy,True,letterOffset=.094)
     chunk('KLink | lawn ramp')
     # Sloped concrete top, side retaining walls, rails and the pitched exit roof.
     top=[site(*p) for p in [(5.5,74,-4.5),(11.5,74,-4.5),(11.5,103,0),(5.5,103,0)]]
@@ -179,7 +179,7 @@ def crossing():
             box(x+s*.20,n,(n-103)*4.5/29+.94,.21,.04,.05,gray,2)
         beam((x-s*.65,88.5,3.24),(8.5,88.5,4.15),30.6,.17,ice,2)
     guard((5.5,74,0),(11.5,74,0))
-    sign(8.5,103,2.81,5.1,.93,'スタンド・正門','MAIN GATE',(0,1),blue,True)
+    sign(8.5,103,2.81,5.1,.93,'スタンド・正門','MAIN GATE',(0,1),blue,True,letterOffset=.094)
     route('underpass',[(-49,-6,0),(-45,-6,0),(-33,-6,-4.5),(-19,-6,-4.5),(8.5,-6,-4.5),(8.5,31,-4.5),(8.5,74,-4.5),(8.5,103,0),(8.5,108,0)])
     route('above-passage',[(-18,14,0),(19,14,0)])
     spot('地下入口',(-49,-6,0),(-36,-6,-4),'Passage')

@@ -770,7 +770,7 @@ public sealed partial class CourseScene
             obstructed=true;
         }
         walker.Pose(feet,heading,distance,poseSpeed,photoActive && walkSpeed<.001f?0:dt,
-            turnBank,torsoLean,pace.Coasting,driveGait,obstructed);
+            turnBank,torsoLean,pace.Coasting,driveGait,obstructed,KawasakiActive?surface:null);
         if(HanshinNativeActive&&hanshin.Architecture)hanshin.Architecture.VisionAdvance(distance,dt,walkSpeed);
         int atBody=DisplayWeather;
         if(atBody>=2&&HanshinNativeActive&&hanshin.Architecture&&hanshin.Architecture.Sheltered(feet+V.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height)))

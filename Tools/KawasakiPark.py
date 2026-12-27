@@ -70,11 +70,15 @@ def build(g):
     layer('Exciting Zone')
     x0, x1, front, rear, height = -82., -16., 35.8, 40.8, .60
     xc, length = (x0+x1)*.5, x1-x0
-    box(xc, (front+rear)*.5, height*.5, length, rear-front, height,
-        pad, 4, concrete)
-    box(xc, front+.045, .302, length, .09, .61, mint, 2)
+    # The green end caps and fascia own these three outside faces. Keep the
+    # full tread and rear riser, without drawing concrete through the trim.
+    corners = [(x0, front), (x1, front), (x1, rear), (x0, rear)]
+    mesh([T((x, n, h)) for h in (0., height) for x, n in corners],
+         [(3, 2, 1, 0), (4, 5, 6, 7), (2, 3, 7, 6)],
+         [concrete, pad, concrete], [0, 1, 0])
+    box(xc, front+.045, .302, length-.18, .09, .61, mint, 2)
     for x in (x0+.045, x1-.045):
-        box(x, (front+rear)*.5, .302, .09, rear-front, .61, mint, 2)
+        box(x, (front+rear+.008)*.5, .302, .09, rear-front+.008, .61, mint, 2)
     for row in range(3):
         h = height - .15*(row+1)
         n = rear + (row+.5)*.48
@@ -115,9 +119,9 @@ def build(g):
     layer('Uchibabaan')
     xmid = -97.0
     box(xmid, 69., .005, 15.4, 23.4, .038, sand, 4)
-    for x in (-104.66, -89.34):
+    for x in (-104.669, -89.331):
         box(x, 69., .028, .08, 23.38, .022, burnt)
-    for n in (57.34, 80.66):
+    for n in (57.331, 80.669):
         box(xmid, n, .028, 15.18, .08, .022, burnt)
     for j, x in enumerate((-99.6, -94.4)):
         for k in range(7):
