@@ -235,11 +235,22 @@ public sealed partial class CourseScene {
     // Return part of the ambient weather loss on the skin pass alone.
     // Snow reflects more diffuse light at the apron. Under a canopy the
     // old gain already approached 1, so reduce the remaining loss gently.
-    static float KyotoFaceGain(float air,float cover,float snow,float night){
+    static float KyotoBaseFaceGain(float air,float cover,float snow,float night){
         float fill=(.25f+.06f*Mathf.Clamp01(snow))*(1f-.30f*Mathf.Clamp01(night));
         // Bound the relative boost even during a dusk or weather blend.
         float open=Mathf.Min(air*1.098f,Mathf.Lerp(air,1f,fill));
         return Mathf.Lerp(open,1f,.89f*Mathf.Clamp01(cover));
+    }
+
+    static float KyotoFaceGain(float air,float cover,Vector3 climate,Vector4 daylight){
+        float snow=Mathf.Clamp01(climate.z);
+        float gain=KyotoBaseFaceGain(air,cover,snow,daylight.z);
+        // The face has its own weather attenuation in addition to the shared
+        // sky grade. Soften only that residual loss in diffuse daylight.
+        // Rain, overhead cover and fading daylight smoothly remove the fill.
+        float diffuse=(1f-Mathf.Clamp01(climate.y))*(1f-Mathf.Clamp01(cover))*(1f-Mathf.Clamp01(daylight.w));
+        float lift=Mathf.Min((1f-gain)*Mathf.Lerp(.31f,.37f,snow),.065f*gain);
+        return gain+lift*diffuse;
     }
 
     bool enhancedKyoto=true;

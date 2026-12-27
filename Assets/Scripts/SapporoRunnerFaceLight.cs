@@ -107,7 +107,7 @@ public sealed partial class CourseScene
             // correction there. Same root and jump reference as the coat.
             Vector3 head=feet+Vector3.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height);
             float cover=building.FaceCover(head);
-            if(building.Yodo)return KyotoFaceGain(air,cover,hanshinClimate.Climate.z,hanshinClimate.Daylight.z);
+            if(building.Yodo)return KyotoFaceGain(air,cover,hanshinClimate.Climate,hanshinClimate.Daylight);
             return Mathf.Lerp(air,1f,.86f*cover);
         }
         if(!NaturalPreview || !details.ClimateActive)return 1;

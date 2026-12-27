@@ -75,7 +75,7 @@ public sealed partial class CourseScene {
                 Place();hanshinClimate.SyncCamera();hanshin.KyotoImmediate(cam);
                 frames.Draw();
                 var t=frames.Capture();
-                if(n.StartsWith("finish-"))File.WriteAllBytes(Path.Combine(dir,n+".png"),t.EncodeToPNG());
+                if(n.StartsWith("finish-")||n.StartsWith("portrait-"))File.WriteAllBytes(Path.Combine(dir,n+".png"),t.EncodeToPNG());
                 else File.WriteAllBytes(Path.Combine(dir,n+".jpg"),t.EncodeToJPG(97));
                 Destroy(t);
             }
@@ -275,9 +275,11 @@ public sealed partial class CourseScene {
                                     int startDraws=pass.DrawnSlots;Shot($"face-{k}-{w}");
                                     int draws=pass.DrawnSlots-startDraws;
                                     f.WriteLine($"{k},{w},{covered},{pass.Gain:F4},{air:F4},{draws}");
-                                    float legacy=covered?Mathf.Lerp(air,1f,.86f):air;
-                                    bool bounded=w==0?pass.Gain==1&&draws==0:
-                                        draws>0&&pass.Gain>legacy&&pass.Gain<1f&&pass.Gain<=legacy*(covered?1.02f:1.10f);
+                                    float prior=KyotoBaseFaceGain(air,covered?1f:0f,hanshinClimate.Climate.z,hanshinClimate.Daylight.z);
+                                    bool lift=!covered&&(w==1||w==3);
+                                    bool bounded=draws==(w==0?0:1) && (lift?
+                                        pass.Gain>prior && pass.Gain<=prior*1.0651f && pass.Gain<1f:
+                                        Mathf.Abs(pass.Gain-prior)<.0001f);
                                     Expect(covered==(k!=0)&&bounded,"face "+k+" "+w+" "+pass.Gain);
                                 }
                                 walker.Freeze(false);
@@ -383,27 +385,34 @@ public sealed partial class CourseScene {
         var face=walker.Model.FaceRenderer;
         using(var csv=new StreamWriter(Path.Combine(dir,"face-pairs.csv"))){
             csv.WriteLine("place,weather,hour,cover,sky,previous,current,draws");
-            foreach(bool indoor in new[]{false,true}){
-                string place=indoor?"gallery":"apron";
-                V point=indoor?YodoLocal(65.5f,33.8f,9.6f):YodoLocal(74,-.8f,0);
+            foreach(string place in new[]{"apron","gallery","turf"}){
+                bool indoor=place=="gallery",turf=place=="turf";
+                V point=turf?ActiveWalkSpots[0].point:indoor?YodoLocal(65.5f,33.8f,9.6f):YodoLocal(74,-.8f,0);
                 if(!surface.Snap(point,out V start)||Mathf.Abs(start.y-point.y)>.04f){
                     expect(false,place+" standing height");continue;
                 }
                 V aim=indoor?YodoLocal(65.5f,34.8f,9.6f):YodoLocal(73.7f,-1.8f,0);
-                HanshinProofPose(start,aim-point);
+                if(turf)Travel(0);else HanshinProofPose(start,aim-point);
                 yield return null;
                 walker.Freeze(true);
-                foreach(var state in new[]{(0,1),(1,1),(2,1),(3,1),(3,2),(2,3)}){
+                foreach(var state in new[]{(0,1),(1,1),(2,1),(3,1),(3,2),(3,3),(2,3)}){
                     weather=state.Item1;
                     hanshinClimate.SetWeather(weather,true);hanshinClimate.SetTime(state.Item2,true);
+                    if(turf){
+                        // Let the real wet/snow overlay settle before comparing
+                        // face gain, so clothing, arms and hair are in frame.
+                        for(int i=0;i<180;i++){MoveWalk(Vector2.zero,1f/60);yield return null;}
+                        if(weather==3)expect(coat.State.Snow>.99f,"snow coat settled");
+                    }
                     MoveWalk(Vector2.zero,0);
-                    focus=walker.Model.HeadBone.transform.position+V.up*(.074f*walker.Model.BodyScale);
-                    cam.fieldOfView=36;radius=1.14f;pitch=0;yaw=heading+180;
+                    focus=turf?feet+V.up*(1.10f*walker.Model.BodyScale):
+                        walker.Model.HeadBone.transform.position+V.up*(.074f*walker.Model.BodyScale);
+                    cam.fieldOfView=36;radius=turf?2.26f:1.14f;pitch=0;yaw=heading+180;
                     V head=feet+V.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height);
                     float cover=hanshin.Architecture.FaceCover(head);
                     float air=SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
-                    float before=Mathf.Lerp(air,1f,.86f*cover);
-                    string key=$"{place}-{weather}-{state.Item2}";
+                    float before=KyotoBaseFaceGain(air,cover,hanshinClimate.Climate.z,hanshinClimate.Daylight.z);
+                    string key=$"portrait-{place}-{weather}-{state.Item2}";
                     try{
                         coat.BindFaceLight(face,()=>before);
                         shot(key+"-before");
@@ -411,8 +420,9 @@ public sealed partial class CourseScene {
                     shot(key+"-after");
                     var pass=coat.FaceLight;
                     float gain=pass.Gain;
-                    bool bounded=weather==0?gain==1f&&pass.DrawnSlots==0:
-                        gain>before&&gain<1f&&gain<=before*(indoor?1.02f:1.10f)&&pass.DrawnSlots>0;
+                    bool lift=!indoor&&(weather==1||weather==3)&&state.Item2!=3;
+                    bool bounded=pass.DrawnSlots==(weather==0?0:1) && (lift?
+                        gain>before && gain<=before*1.0651f && gain<1f:Mathf.Abs(gain-before)<.0001f);
                     expect(bounded&&Mathf.Abs(cover-(indoor?1:0))<.01f&&surface.ClearBody(feet),
                         $"face pair {key} cover={cover:F3} {before:F4} to {gain:F4}");
                     csv.WriteLine(FormattableString.Invariant($"{place},{weather},{state.Item2},{cover:F4},{air:F4},{before:F4},{gain:F4},{pass.DrawnSlots}"));

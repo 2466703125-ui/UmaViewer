@@ -4,7 +4,7 @@
 
 ## 本机入口
 
-- 双击 [启动京都10008.cmd](../启动京都10008.cmd)，加载 `CourseViewer-Kyoto/UmaViewer.exe`，默认 DX12、窗口 2560 × 1440。普通启动脚本仍指向原整合版。上版完整客户端保存在 `D:\Projects\赛马娘\CourseViewer-Kyoto-67aa0b0`，原版配置随目录保留。
+- 双击 [启动京都10008.cmd](../启动京都10008.cmd)，加载 `CourseViewer-Kyoto/UmaViewer.exe`，默认 DX12、窗口 2560 × 1440。普通启动脚本仍指向原整合版。上版完整客户端保存在 `D:\Projects\赛马娘\CourseViewer-Kyoto-e34fa6c`，原版配置随目录保留。
 - 选角后按 V 探索。使用原有移动、加减速、R 跑动和跳跃操作。B 循环 30 个位置，可在探索面板翻页。推荐淀站 → 车站门 → 站桥 → 两层连廊 → 亮相圈 → 终点侧座席。从楼梯可连续换层。
 - 走动时按 F9 切换草地内圈、外圈、砂地训练箭头和关闭。首次进入关闭，退出探索即隐藏。箭头仅提示路线，不切栏位、不转向、不修改里程。请选择匹配的起点和圈别。退出探索后 F9 仍切换相机。F8 可在本地原景和重建场景间切换。Y 切天气，T 切时段。
 - 工作树 `D:\Projects\赛马娘\Kyoto-Integrated-Source`。本次建模、测量与实机证据放在 `D:\Projects\赛马娘\Kyoto-Surface-QA-1227`。打开 `Review.html` 查轨迹和截图，`Yodo.blend` 可在 Blender 5.2 LTS 中编辑。Blender 文件只保留新增几何和中性测量参照，原有草地、砂地等在 Unity 加载时对齐。Unity 的天气、材质和动态显示效果以 Player 为准。
@@ -105,7 +105,17 @@ $skill = Join-Path $HOME '.codex\skills\umaviewer-racecourse'
 
 整圈使用技能的闭环审计。其余路线保留实际世界坐标、逐步净空、目标段和反向记录，由 `KyotoReview.py` 读取输入路线独立复算。它检查段序、步长、支撑、身体、头部、跟随相机、路径长度及终点。障碍独立复核地面接触、跨越、落地和原始飞行记录。报告还要求四种天气的室内外面光、30 个落点、2K 图片尺寸和夜间两块屏幕的亮度采样通过。
 
-## 京都探索角色的近景光照
+## 阴天与雪天的面部亮度
+
+仅京都增强探索模式的脸部皮肤调整。保留 e34fa6c 的基础系数，在露天阴天和雪天分别补回剩余面光衰减的 31% 和 37%，最多比上版高 6.5%。随着进入遮蔽、降雨或入夜逐渐收回。晴天、稳定雨天、夜间及完全遮蔽处沿用上版数值。正午露天阴天从 0.8650 调至约 0.9069，雪天从 0.8517 调至约 0.9065。头发、衣物、身体、角色积雪、地面及气候合成材质均保持原样。
+
+对照保存在 `Kyoto-Surface-QA-1227\CloudSnow\Compare.html`。使用 `-kyoto-check -focus-test -only face,Goal-gate-3,back-Goal-gate-3,Apron-smart,back-Apron-smart -no-jump -kyoto-face-pairs -surface-test -kyoto-msaa 8`。在 2560 × 1440 的 DX12 Player 中用本机角色 `Chara_1001_00` 对草地、看台前和三层通廊分别录制 7 组同帧对照。草地每组先推进 180 帧，使雪天的头发和衣服积雪达到稳定状态，再对比面部系数。检查 `Face2K/face-pairs.csv`、`Face2K/portrait-*.png` 和 `Face2K/pixel-stats.json`。
+
+草地正面两侧脸颊取样灰度中位数，阴天为 197 → 206，雪天为 193 → 206。相同画面的头发、手臂及紫色虹膜取样区无变化，衣服取样区单通道最大差异为 1/255。仅针对该角色该机位。另复测 16 个天气和地点组合、30 个定位点、16 组窗边通行及 4 条路线的 3,575 个角色采样点。
+
+本轮复查了 [UnityURPToonLitShaderExample](https://github.com/ColinLeung-NiloCat/UnityURPToonLitShaderExample) 的 MIT 许可和 Unity 2022.3 LTS 的 URP 适配。工程已有按深度匹配的面部乘色通道，调整京都参数即可，未引入外部着色器。
+
+## 京都探索角色的近景光照（e34fa6c）
 
 晴天跑道近景的鼻梁、手臂和白袖原来会出现颗粒、条纹和三角分块。场地合成从相机深度求表面方向，接触暗部、日照和地面积水等也落到了已经完成卡通着色的角色上。仅在京都增强场景进入探索时，`KyotoRunnerMask` 才会对同一相机、同一姿势的不透明蒙皮子网格做深度相等测试。轮廓按 MSAA 实际覆盖比例混合。离开探索或换角时解除绑定并释放纹理，不改角色原始材质和资源包。
 
