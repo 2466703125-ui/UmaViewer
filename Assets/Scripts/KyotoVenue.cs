@@ -24,12 +24,13 @@ internal sealed partial class HanshinDetail {
     // The source bundles and the original render/collision meshes remain intact.
     // Only use the signed list of faces if the source agrees with the local survey.
     [Serializable] sealed class YodoTrim { public string mesh;public int count;public int[] spans;public float[] anchor; }
-    [Serializable] sealed class YodoMap { public Stop[] places;public YodoTrim[] trim; }
+    [Serializable] sealed class YodoMap { public Stop[] places;public YodoTrim[] trim,rails; }
     void OpenKyoto(Transform root){
         Kyoto=true;
         var config=Resources.Load<TextAsset>("KyotoBinding");
         var binding=JsonUtility.FromJson<YodoMap>(config.text);
         Resources.UnloadAsset(config);
+        foreach(var r in binding.rails)YodoRails.Add(r.mesh,(r.count,r.spans));
         KyotoStops=binding.places.Select(p=>(p.zh,p.en,new V(p.x,p.y,p.z),p.heading)).ToArray();
         var filters=root.GetComponentsInChildren<MeshFilter>(true);
         foreach(var cut in binding.trim){
@@ -55,7 +56,7 @@ internal sealed partial class HanshinDetail {
         foreach(var f in filters){
             string n=f.name;
             if(n=="monitor_a_screen"||n=="monitor_b_screen"||n.StartsWith("tree",StringComparison.Ordinal)||
-               n.StartsWith("audience",StringComparison.Ordinal)||n.StartsWith("pond_")||n.EndsWith("_far")){
+               n.StartsWith("grass",StringComparison.Ordinal)||n.StartsWith("audience",StringComparison.Ordinal)||n.StartsWith("pond_")||n.EndsWith("_far")){
                 var r=f.GetComponent<Renderer>();if(r){yodoHidden.Add((r,r.enabled));r.enabled=false;}
             }
         }
@@ -67,6 +68,7 @@ internal sealed partial class HanshinDetail {
         ArrangeKyoto(false,0);
         StandFocus=new V(-50,19,207);RailFocus=new V(21,1.25f,112);
         BoardFocus=new V(-78.67435f,8.96323f,49.61893f);TreeFocus=new V(-121,3,-13);
+        ResurfaceKyoto(filters);
         kyotoTrack=new KyotoTrack(root);
         WalkRailTops.AddRange(kyotoTrack.RailTops);
         Architecture=HanshinArchitecture.MakeKyoto(this,root);
@@ -80,6 +82,7 @@ internal sealed partial class HanshinDetail {
     }
     void RestoreKyoto(){
         kyotoTrack?.Dispose();kyotoTrack=null;
+        RestoreYodoSurfaces();YodoRails.Clear();
         foreach(var item in movable)if(item.obj)item.obj.SetActive(item.on);
         foreach(var item in yodoHidden)if(item.r)item.r.enabled=item.on;
         foreach(var item in yodoOriginals)if(item.f)item.f.sharedMesh=item.m;
@@ -111,6 +114,14 @@ internal sealed partial class HanshinArchitecture {
                 Roof.LoadRawTextureData(tex);Roof.Apply(false,true);
                 mat.SetTexture("_FieldDepth",Roof);mat.SetFloat("_FieldActive",3);
             }
+            var leaves=Resources.Load<TextAsset>("KyotoLeaves");
+            var pixels=leaves?leaves.bytes:null;
+            if(pixels==null||pixels.Length!=1024*1024*4)throw new InvalidDataException("Kyoto folded leaf map");
+            var tile=Own(new Texture2D(1024,1024,TextureFormat.RGBA32,true,true){
+                name="Yodo | folded leaf normals and occlusion",filterMode=FilterMode.Trilinear,
+                anisoLevel=4,wrapMode=TextureWrapMode.Repeat});
+            tile.SetPixelData(pixels,0);tile.Apply(true,true);
+            mat.SetTexture("_YodoLeaves",tile);Resources.UnloadAsset(leaves);
             var glazing=Own(new Material(glass));
             ReadDistrict(file,glazing);
         }finally{Resources.UnloadAsset(file);Resources.UnloadAsset(atlas);}
@@ -154,8 +165,12 @@ internal sealed partial class HanshinArchitecture {
 }
 
 internal sealed partial class SapporoWalkSurface {
-    void KyotoBuilding(MeshFilter f){
+    void KyotoBuilding(MeshFilter f,HanshinDetail detail){
         var mesh=f.sharedMesh;var v=mesh.vertices;var t=mesh.triangles;
+        var rail=new List<int>();
+        bool split=detail.YodoRails.TryGetValue(f.name,out var spans);
+        if(split&&spans.count*3!=t.Length)throw new InvalidDataException("Kyoto parade rail "+f.name);
+        int cursor=0;
         var matrix=f.transform.localToWorldMatrix;var ground=new List<int>();var fixedParts=new List<int>();
         for(int i=0;i<t.Length;i+=3){
             V a=matrix.MultiplyPoint3x4(v[t[i]]),b=matrix.MultiplyPoint3x4(v[t[i+1]]),c=matrix.MultiplyPoint3x4(v[t[i+2]]);
@@ -163,7 +178,9 @@ internal sealed partial class SapporoWalkSurface {
             // Split upward-facing paving, walkways and terrace tops. A roof,
             // raised equipment or foliage cannot become a ground-plane bridge.
             bool floor=normal.y>.82f && Mathf.Max(a.y,Mathf.Max(b.y,c.y))<2.35f;
-            var list=floor?ground:fixedParts;
+            while(split&&cursor<spans.indices.Length&&i/3>spans.indices[cursor+1])cursor+=2;
+            bool beam=split&&cursor<spans.indices.Length&&i/3>=spans.indices[cursor];
+            var list=beam?rail:floor?ground:fixedParts;
             list.Add(t[i]);list.Add(t[i+1]);list.Add(t[i+2]);
         }
         void Part(List<int> ids,string label,int layer){
@@ -171,6 +188,7 @@ internal sealed partial class SapporoWalkSurface {
             var m=Own(new Mesh{name="Kyoto "+f.name+label,indexFormat=mesh.indexFormat});
             m.vertices=v;m.SetTriangles(ids,0);Node(m.name,f.transform,layer).AddComponent<MeshCollider>().sharedMesh=m;
         }
+        Part(rail," parade rail",RailLayer);
         Part(ground," terraces",FloorLayer);Part(fixedParts," structures",WallLayer);
     }
 }

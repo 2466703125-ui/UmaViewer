@@ -26,7 +26,7 @@ def records(path):
 def load_targets(q):
     targets = {}
     for prefix in ('Track/routes', 'Gate/routes', 'Stand/routes', 'Park/routes', 'Horse/routes',
-                   'Plaza/routes', 'Track/starts', 'Track/official', 'Track/groves'):
+                   'Plaza/routes', 'Apron/routes', 'Rails/routes', 'Track/starts', 'Track/official', 'Track/groves'):
         incoming = defaultdict(list)
         for row in records(q / (prefix + '.csv')):
             incoming[row['run']].append(tuple(float(row[k]) for k in 'xyz'))
@@ -44,7 +44,7 @@ def load_targets(q):
 def check_routes(d, targets):
     table = list(records(d / 'routes.csv'))
     stat = {r['run']: r for r in table}
-    require(len(table) == len(stat) == 73 and stat.keys() == targets.keys(), 'test roster')
+    require(len(table) == len(stat) == 93 and stat.keys() == targets.keys(), 'test roster')
     pending = set(targets)
     paths = {}
     for run, samples in groupby(records(d / 'avatar.csv'), lambda r: r['run']):
@@ -177,17 +177,48 @@ def inspect(q, a):
         with Image.open(d / (stem + '.jpg')) as im:
             values = sorted(max(im.getpixel((x, y))) for y in range(650, 775, 2) for x in range(963, 1597, 2))
         require(values[int(.99*len(values))] > 128, stem+' night display too dim')
+    vaults = list(records(d / 'vaults.csv'))
+    wanted = set()
+    for layer in ('Hedges','Rails'):
+        for obj in records(q / layer / 'jumps.csv'):
+            for side in ('1','-1'):
+                for rate in ('30','60','120'):
+                    gaits = ['stop']
+                    if obj['role']=='jump':
+                        gaits.append('jog')
+                        if rate=='60':
+                            gaits.extend(('left','right'))
+                    for gait in gaits:
+                        wanted.add((obj['id'],side,rate,gait))
+    actual = {(r['target'],r['side'],r['hz'],r['mode']) for r in vaults}
+    require(len(vaults)==len(actual) and actual==wanted and len(actual)>=172, 'vault roster')
+    for r in vaults:
+        require(all(r[k]=='True' for k in ('accepted','grounded','ok')) and
+                all(r[k]=='0' for k in ('body','head','view')), r)
+    traces=set()
+    for key, series in groupby(records(d/'vault-frames.csv'), lambda row: tuple(row[k] for k in ('target','side','hz','mode'))):
+        require(key not in traces, key)
+        traces.add(key)
+        frames=list(series)
+        check_frames(frames)
+        require(len(frames)>12 and max(float(r['jump']) for r in frames)>1., key)
+        require(float(frames[-1]['jump'])==0., key)
+        end=float(frames[-1]['along'])
+        require(end<0 if key[0] in ('EastWall','HorseWall') else end>0, key)
+    require(traces==wanted, 'missing vault trace')
     perf = performance(q, a.perf)
     routes, paths = check_routes(d, load_targets(q))
     summary = dict(run=a.base, routes=len(routes), frames=sum(int(r['steps']) for r in routes.values()),
                    legs=sum(int(r['legs']) for r in routes.values()),
                    metres=round(sum(float(r['distance']) for r in routes.values()), 3),
                    maxEndGap=max(float(r['endGap']) for r in routes.values()), stops=len(stops),
-                   photos=len(photos), conditions=len(faces), approaches=dict(tag_angles), performance=perf)
+                   photos=len(photos), vaults=len(vaults), conditions=len(faces), approaches=dict(tag_angles), performance=perf)
     return summary, routes, paths, photos
 
 
 ALBUMS = {
+    '复核机位': 'RailWinnerTurn=胜马道内弯 RailWinnerYard=两侧横梁 RailLakeBracket=湖畔托臂 RailServiceGate=通行开口 HedgeGateEnd=斜收口 HedgeGateSlope=绿篱字牌 HedgeFlagpole=旗杆下 HedgeThird=三号障碍外侧 HedgeLowMound=近景灌木 HedgeOuter=外圈高篱 Station-lawn=车站侧草坪 Goal-end=终点侧看台端部 Apron-smart=看台前缘',
+    '低栏与绿篱': 'side-lake=湖畔白绿栏 vault-green=草地护栏 vault-blue=内场栏杆 side-white=胜马道窄栏 vault-ThirdLow=矮篱 side-ThirdMid=宽篱 side-Mound=矮灌木 vault-EastWall=外场高篱阻挡',
     '场地': 'south=弁天池与南立面 above=场地与淀川水系 home=终点直道 goal-side=终点侧看台 station-side=车站侧看台 vision=草地大屏 vision-night=夜间大屏',
     '赛道': 'practice-inner=可开关的内圈训练线 kyoto-third-fork=第三弯分岔 kyoto-outer-rise=淀之坂上行 kyoto-outer-descent=外圈下坡 kyoto-fourth-merge=第四弯合流 kyoto-rail=内栏 kyoto-turf-macro=草皮近景 kyoto-dirt-macro=砂面近景 gate-dirt1400=砂地1400米起点',
     '看台': 'Goal-2F=终点侧二层 Goal-seats=观赛席 Goal-glass=玻璃幕墙 Public-stands=公共座席 Station-stairs=车站侧楼梯 Station-7F=七层包间 Station-crown=车站侧屋面 stop-13=电梯厅 walk-Link-3F=三层连接廊 Roof-service=屋顶设备 Paddock-open=亮相圈 Paddock-eaves=木格檐下',
@@ -198,13 +229,43 @@ ALBUMS = {
 }
 
 
+def compare(q, tag):
+    views={'RailWinnerTurn':'胜马道弯栏','RailLane':'胜马道直段','HedgeFlagpole':'旗杆旁的灌木',
+           'HedgeGateEnd':'湖边绿篱的斜收口','HedgeGateSlope':'斜坡白字','HedgeLowMound':'单株灌木','HedgeThirdJoin':'三号障碍旁的绿篱',
+           'HedgeOuter':'外圈高篱','LawnWest':'草坪上空','RoadWest':'草坪地面','Goal-end':'看台端部',
+           'Apron-smart':'看台前沿','RailLakeBracket':'栏杆托臂','EastFence':'地下通道旁'}
+    pairs=[(code,desc) for code,desc in views.items() if
+           all((q/folder/(code+'.jpg')).is_file() for folder in ['Baseline/Original',tag])]
+    if not pairs:
+        return ''
+    menu=''.join(f'<option value="{k}">{v}</option>' for k,v in pairs)
+    return f"""<h2>同机位对照</h2><div class="map" id="compare">
+    <div class="tools"><select id="paired" aria-label="机位">{menu}</select>
+    <a id="old-file" target="_blank" rel="noopener">左侧 · 原版</a>
+    <a id="new-file" target="_blank" rel="noopener">右侧 · 修订版</a></div>
+    <div class="slit"><img id="fresh" alt="修订版"><img id="prior" alt="原版"><span></span></div>
+    <input type="range" min="0" max="100" value="42" id="divider" aria-label="移动分界线">
+    <script>
+    (()=>{{
+      const el=id=>document.getElementById(id), selector=el('paired'), divider=el('divider');
+      const selectView=()=>{{
+        const path=selector.value+'.jpg';
+        el('fresh').src=el('new-file').href='{tag}/'+path;
+        el('prior').src=el('old-file').href='Baseline/Original/'+path;
+      }};
+      const split=()=>el('compare').style.setProperty('--split',divider.value+'%');
+      selector.onchange=selectView;divider.oninput=split;selectView();split();
+    }})();
+    </script></div>"""
+
+
 def build_page(q, a, result, routes, paths, photos):
     def group(k):
         if k.startswith(('lap-', 'pace-', 'measure-')):
             return '整圈'
         if k.startswith(('turf', 'dirt')):
             return '起跑'
-        if k.removeprefix('back-').startswith(('EastCut', 'LakeCut', 'Bank', 'Benten', 'Infield')):
+        if k.removeprefix('back-').startswith(('EastCut', 'LakeCut', 'Bank', 'Benten', 'Infield', 'RailService')):
             return '内场'
         if k.removeprefix('back-').startswith(('grove', 'Yodo', 'Hidamari', 'Garden', 'South')):
             return '入场与林带'
@@ -282,12 +343,18 @@ nav{{margin:14px 0 22px;gap:9px}}button[aria-pressed=true]{{background:var(--sea
 .album img{{display:block;width:100%;height:auto}}.album span{{padding:10px 16px;display:flex;justify-content:space-between;align-items:center}}.album small{{color:#4b6a5a}}
 details{{margin:24px 0}}summary{{cursor:pointer;font-weight:600}}details a{{display:inline-block;margin-right:18px;font-size:14px}}footer{{padding:30px 0;border-top:1px solid #c1c8bc}}
 @media(max-width:700px){{.album,.checks{{grid-template-columns:1fr}}.metrics{{grid-template-columns:1fr 1fr}}.map{{padding:13px}}header>div{{font-size:14px}}header small{{display:none}}}}
+#compare .slit{{position:relative;aspect-ratio:16/9;overflow:hidden}}
+#compare .slit img{{position:absolute;inset:0;width:100%;height:100%}}
+#prior{{clip-path:inset(0 calc(100% - var(--split)) 0 0)}}
+#compare .slit span{{position:absolute;left:var(--split);height:100%;border-left:2px solid white;box-shadow:0 0 5px #0007}}
+#divider{{width:100%;accent-color:var(--sea);cursor:ew-resize;margin:14px 0 0}}
 </style>
 <header><div><b>淀　/　KYOTO RACECOURSE</b><small>10008　 ·　 2025 AUTUMN　 /　 A COURSE</small></div></header>
 <main><div class="hero"><img src="{a.base}/south.jpg" alt="从南面看弁天池与两座看台"><div class="caption">
 <em>UNITY PLAYER　 /　 2560 × 1440</em><h1>京都竞马场</h1><p>从京阪淀站到终点直道　·　改建后秋季场景</p></div></div>
 <div class="metrics"><div><b>{result['routes']}</b>条路线记录</div><div><b>{total} km</b>角色累计水平里程</div>
 <div><b>{result['frames']:,}</b>个移动与落脚样本</div><div><b>{count}</b>张 2K 实机原图</div></div>
+{compare(q,a.base)}
 <h2>角色走过的路线</h2><div class="map">
 <div class="tools"><select aria-label="实跑路线" id="route"><option value="">全部路线</option>{''.join(options)}</select>
 <span id="stats" aria-live="polite"></span></div>
@@ -300,6 +367,7 @@ details{{margin:24px 0}}summary{{cursor:pointer;font-weight:600}}details a{{disp
 <p class="note">模型一米线从内栏顶梁中轴向外偏移 1 米，缺口处插值。近栏实跑目标离栏约 1.10 米。训练线独立调节偏移以接近标准里程，无法据此推断真场测绘精度。按 V 进入探索，B 切换位置，F9 轮换训练线，Y 切换天气。</p>
 <div class="checks">
 <div><h3>碰撞与通行</h3>逐一检查 {result['legs']:,} 段路径的地面、身体、头部与相机。最大终点偏差 {result['maxEndGap']*100:.2f} 厘米。完成两座看台楼梯、连廊、亮相圈、两条地下通道及站前桥的实跑。电梯厅为静态场景，地道走向为推定。</div>
+<div><h3>低栏与绿篱</h3>在 30、60、120 Hz 下检查两个方向的起跳和落地，60 Hz 加测左右 12° 斜向助跑，高篱检查阻挡。共 {result['vaults']} 组。<a href="{a.base}/vaults.csv">逐项结果</a>　<a href="{a.base}/vault-frames.csv">逐帧数据</a></div>
 <div><h3>八处障碍与一处土坡</h3>沿正向、反向和左右各 9° 进行贴靠与腾越。第九处另行双向测试起跳、坡顶着地和从高处回到地面。<a href="{a.base}/flight.csv">腾越记录</a>　<a href="{a.base}/bank.csv">坡顶记录</a></div>
 <div><h3>赛场与天气</h3>验证京都、阪神、东京、札幌及原景切换。对照四种天气下的赛道、室内座席、电梯厅和淀站面光，检查 30 个定位点。<a href="{a.base}/faces.csv">采样表</a>　<a href="{a.selector}-12.log">切换日志</a></div>
 <div><h3>窗口帧时间</h3>本机 DX12 隐藏窗口，限制 60 帧，5 处各取 480 帧。中位 {fps['medianMs']:.2f} ms，P95 为 {fps['p95Ms']:.2f} ms。场景为一段跑动与四处原地环视。<a href="{a.perf}/milliseconds.csv">查看数据</a></div>

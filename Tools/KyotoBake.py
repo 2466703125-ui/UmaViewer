@@ -3,9 +3,10 @@ from pathlib import Path
 import numpy as np, sys, csv, gzip, struct, json, collections
 from numba import njit
 qa=Path(sys.argv[1])
-dst=Path(__file__).resolve().parents[1]/'Assets'/'Resources'
+dst=qa if '--stage' in sys.argv else Path(__file__).resolve().parents[1]/'Assets'/'Resources'
 def records(file):
     with file.open(encoding='utf-8-sig',newline='') as f:return list(csv.DictReader(f))
+retained=[]
 def rebuild_binding():
     places=[]
     def mark(zh,en,x,y,z,heading):
@@ -41,6 +42,7 @@ def rebuild_binding():
         if source.exists() and not '--track-only' in sys.argv:
             for r in records(source):mark(**r)
     trim=[]
+    rails=[]
     for name in ('base01','base02','base03','base04','alpha'):
         a=np.loadtxt(qa/'Survey'/(name+'-triangles.csv'),delimiter=',',skiprows=1)[:,1:].reshape(-1,3,5)[:,:,:3]
         x,y,z=a.transpose(2,0,1)
@@ -54,16 +56,36 @@ def rebuild_binding():
             contact=(U>-357)&(U<87)&(N>167.9)&(y.max(1)>.121)
             for ids in groups(np.stack([u,n,y],axis=2)):
                 if np.any(contact[ids]):remove[ids]=True
-            for layer in ('Park','Horse'):
+            # The parade rail bends back through the old stand selection.
+            # Restore only surveyed spans. Explicit removals still take priority.
+            white=np.zeros(len(a),dtype=bool)
+            for r in records(qa/'Rails'/'keep.csv'):
+                if r['mesh']==name:
+                    start,end=int(r['from']),int(r['inclusiveEnd'])
+                    assert 0<=start<=end<len(a)
+                    white[start:end+1]=True
+            remove[white]=False
+            for layer in ('Park','Horse','Hedges','Apron','Rails'):
+                if layer=='Rails' and not (qa/layer/'old-beams.csv').exists(): continue
                 for r in records(qa/layer/'old-beams.csv'):
                     if r['mesh']==name:remove[int(r['from']):int(r['inclusiveEnd'])+1]=True
+            if white.any():
+                flags=white[~remove]
+                spans=np.flatnonzero(np.diff(np.r_[False,flags,False])).reshape(-1,2)
+                spans[:,1]-=1
+                rails.append(dict(mesh=name,spans=spans.flatten().tolist(),count=len(flags)))
+        if name!='alpha':
+            # Only retained raised meshes can occlude the revised ground.
+            # The racecourse shell and its pre-renovation UV2 are never baked.
+            props=a[~remove & (y.max(1)>.24)]
+            retained.append(props.reshape(-1,3).astype('<f4'))
         if remove.any():
             spans=np.flatnonzero(np.diff(np.r_[False,remove,False])).reshape(-1,2)
             anchors=a[spans[:,0],0].round(4)
             spans[:,1]-=1
             trim.append(dict(mesh=name,spans=spans.flatten().tolist(),count=len(a),anchor=anchors.flatten().tolist()))
             print('TRIM',name,remove.sum(),len(spans))
-    (dst/'KyotoBinding.json').write_text(json.dumps(dict(places=places,trim=trim),ensure_ascii=False,indent=1),encoding='utf8')
+    (dst/'KyotoBinding.json').write_text(json.dumps(dict(places=places,trim=trim,rails=rails),ensure_ascii=False,indent=1),encoding='utf8')
     print('YODO_BIND',len(places),flush=True)
 def groups(x):
     coord={}
@@ -102,9 +124,11 @@ def project(out,v,ix):
                         if q>out[j,i,k]:out[j,i,k]=q
 def bake():
     atlas=np.zeros((2560,4096,4),dtype=np.uint8)
+    for v in retained:
+        project(atlas,v,np.arange(len(v),dtype=np.int32).reshape(-1,3))
     with gzip.open(dst/'KyotoYodo.bytes','rb') as file:
         head,n=struct.unpack('<4si',file.read(8))
-        assert head==b'HNG2'
+        assert head==b'HNG2' and 0<n<=1024
         log=[]
         for section in range(n):
             nl,r,nv,ni,na=struct.unpack('<5i',file.read(20));name=file.read(nl).decode()

@@ -31,7 +31,7 @@ def build(layer,func):
     load(src,d)
     d[func](qa);d['flush']()
     return d
-for part in ('Vision','Gate','Stand','Park','Crossing','Plaza','Groves','Context'):
+for part in ('Vision','Gate','Stand','Park','Crossing','Plaza','Groves','Context','Hedges','Apron'):
     if only and part not in only:continue
     d=build('Kyoto'+part+'.py','build_kyoto_'+part.lower())
 bpy.context.view_layer.update()

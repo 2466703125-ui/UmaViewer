@@ -8,7 +8,7 @@ using V=UnityEngine.Vector3;
 // geometry, not any of SapporoWalkStand's surveyed coordinates.
 internal sealed partial class SapporoWalkSurface {
  public SapporoWalkSurface(HanshinDetail detail,GameObject finish,GameObject stalls,float bodyScale=1){
- hanshinCollision=true;SetHanshinBodyScale(bodyScale);
+ hanshinCollision=true;yodoVault=detail.Kyoto;SetHanshinBodyScale(bodyScale);
  scene=SceneManager.CreateScene((detail.Kyoto?"Kyoto walk ":detail.Tokyo?"Tokyo walk ":"Hanshin walk ")+(++serial),new CreateSceneParameters(LocalPhysicsMode.Physics3D));
  try{
  world=scene.GetPhysicsScene();int ground=0,buildings=0,rails=0;
@@ -25,7 +25,7 @@ internal sealed partial class SapporoWalkSurface {
    bool building=n=="base01"||n=="base02"||n=="base03"||n=="base04";
    if(rail){Node(n,f.transform,RailLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;rails++;}
    else if(building){
-      if(detail.Kyoto)KyotoBuilding(f);
+      if(detail.Kyoto)KyotoBuilding(f,detail);
       else if(detail.Tokyo)TokyoBuilding(f);
       else if(f.sharedMesh.isReadable)HanshinSplitBuilding(f,n=="base04");
       else Node(n,f.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=f.sharedMesh;
@@ -37,7 +37,10 @@ internal sealed partial class SapporoWalkSurface {
  if(detail.Nature&&detail.Nature.Wood)
     Node(detail.Nature.Wood.name,detail.Nature.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=detail.Nature.Wood;
  if(detail.Architecture)foreach(var item in detail.Architecture.WalkMeshes){
-   var part=Node(item.mesh.name,detail.Architecture.transform,item.floor?FloorLayer:WallLayer).AddComponent<MeshCollider>();
+   int layer=item.floor?FloorLayer:WallLayer;
+   if(detail.Kyoto&&!item.floor&&item.mesh.name.StartsWith("Kyoto | 08 Hedge | Low ",StringComparison.Ordinal))
+       layer=BushLayer;
+   var part=Node(item.mesh.name,detail.Architecture.transform,layer).AddComponent<MeshCollider>();
    part.sharedMesh=item.mesh;
    if(detail.Kyoto&&item.floor&&item.mesh.name.Contains("Kyoto bank 09 table"))yodoTable=part;
  }

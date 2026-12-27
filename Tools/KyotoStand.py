@@ -547,15 +547,18 @@ def build_kyoto_stand(qa):
                 # Private levels use continuous closed perimeter panes, not
                 # a fictitious public staircase to the hospitality rooms.
                 slab(left,right,face,rear,z0,slate,.53,2)
-                glazing(left+.5,right-.5,face+3.68,z0,z1-.48,2.4,g_glass,True)
-                glazing(left+.5,right-.5,59.42,z0,z1-.48,3.3,g_glass,True)
+                glazing(left+.42,right-.42,face+3.68,z0,z1-.48,2.4,g_glass,True)
+                glazing(left+.42,right-.42,59.42,z0,z1-.48,3.3,g_glass,True)
                 railing((left+.15,face+.19,z0),(right-.15,face+.19,z0),1.16)
+                railing((left+.15,rear-.19,z0),(right-.15,rear-.19,z0),1.16)
                 for j in range(23):
                     x=left+(right-left)*(j+.5)/23
                     wrap(x,face+3.44,z0,z1-.36)
                     box(x,face+2.73,z1-.72,3.81,.21,.067,warm)
                 for x in (left+.22,right-.22):
-                    box(x,31.57,(z0+z1)/2,.44,55.92,z1-z0,pearl,2)
+                    # Both ends follow the actual setback of this storey. The
+                    # former fixed-width return extended beyond the slab nose.
+                    box(x,(face+rear)/2,(z0+z1)/2,.44,rear-face,z1-z0,pearl,2)
             # Main fascia lip, shadow reveal, return panel and bevel at both ends.
             mould(left,right,[(face-1.09,z0-.96),(face+1.4,z0-1.16),
                              (face+1.4,z0-.43),(face+.36,z0-.06),(face+.36,z0+.34),(face-1.38,z0+.34)],pearl)
@@ -652,9 +655,12 @@ def build_kyoto_stand(qa):
         group('Station terraces and curved metal crown')
         a,b,rear,_,_=station
         # This is the refitted Station Side, with a distinct silver long-span roof.
-        for n,z in ((18.4,15.84),(13.2,19.27),(13.2,25.60),(20.8,32.22)):
-            box((a+b)/2,n-.29,z-.38,b-a,1.604,.82,pearl,2)
-            box((a+b)/2,n-.95,z-.785,b-a,.22,.165,gun,2)
+        # Turn each fascia back at its own gallery wall. The two set-back
+        # suites have different spans and cannot carry full-width trim.
+        for n,z,l,r in ((18.4,15.84,a,b),(13.2,19.27,-190.,-17.),
+                        (13.2,25.60,-190.,-29.),(20.8,32.22,a,b)):
+            box((l+r)/2,n-.29,z-.38,r-l,1.604,.82,pearl,2)
+            box((l+r)/2,n-.95,z-.785,r-l,.22,.165,gun,2)
         slab(a,b,9.85,rear,37.78,pearl,.51,2)
         for band in range(18):
             x0=a+band*(b-a)/18

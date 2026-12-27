@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Qa,
     [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Tag='YodoRun',
     [switch]$NoBuild,
+    [switch]$Field,
     [string]$Test='-kyoto-check -sprint -starts',
     [ValidateSet(11,12)][int]$Api=12,
     [switch]$Window,
@@ -14,15 +15,17 @@ $ErrorActionPreference='Stop'
 $src=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $qa=(Resolve-Path -LiteralPath $Qa).Path
 $dir=Split-Path -Parent $src
-$out=Join-Path $dir 'CourseViewer-Kyoto'
+$folder=if($Field){'CourseViewer-Kyoto-Field'}else{'CourseViewer-Kyoto'}
+$method=if($Field){'KyotoBuild.Field'}else{'KyotoBuild.Windows'}
+$out=Join-Path $dir $folder
 if(!$ProfileDirectory){$ProfileDirectory=Join-Path $dir 'CourseViewer-Integrated-InfieldLinks'}
 if(!$BuildOnly -and (Test-Path -LiteralPath "$qa\$Tag")){throw 'Use a new pass name. Inputs and old recordings are preserved.'}
 if(!$NoBuild){
     if(Test-Path -LiteralPath "$src\Temp\UnityLockfile"){throw 'Unity project locked'}
     $log="$qa\$Tag-build.log"
-    $p=Start-Process -FilePath $unity -WorkingDirectory $src -ArgumentList "-batchmode -quit -projectPath `"$src`" -executeMethod KyotoBuild.Windows -logFile `"$log`"" -WindowStyle Hidden -PassThru
+    $p=Start-Process -FilePath $unity -WorkingDirectory $src -ArgumentList "-batchmode -quit -projectPath `"$src`" -executeMethod $method -logFile `"$log`"" -WindowStyle Hidden -PassThru
     if(!$p.WaitForExit(900000)){throw "Editor timeout $($p.Id)"}
-    if ($p.ExitCode -or !(Select-String -LiteralPath $log -Quiet -SimpleMatch -Pattern '[KyotoBuild]')){Select-String -LiteralPath $log -Pattern "error CS|Shader error|Exception:|error |failed" |Select-Object -Last 12|ForEach-Object Line;throw 'failed'}
+    if ($p.ExitCode -or (Select-String -LiteralPath $log -Quiet -Pattern 'Shader error in|error CS[0-9]+') -or !(Select-String -LiteralPath $log -Quiet -SimpleMatch -Pattern '[KyotoBuild]')){Select-String -LiteralPath $log -Pattern "error CS|Shader error|Exception:|error |failed" |Select-Object -Last 12|ForEach-Object Line;throw 'failed'}
     foreach($f in 'ResourceProfiles.json','Config.json'){
         if(!(Test-Path -LiteralPath "$out\$f") -and (Test-Path -LiteralPath "$ProfileDirectory\$f")){
             Copy-Item -LiteralPath "$ProfileDirectory\$f" -Destination "$out\$f"

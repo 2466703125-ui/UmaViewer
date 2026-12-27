@@ -16,6 +16,7 @@ internal sealed class KyotoTrack : IDisposable
     readonly Transform root;
     readonly List<Obj> owned = new List<Obj>();
     readonly List<GameObject> additions = new List<GameObject>();
+    readonly List<(MeshFilter filter,Mesh source)> supportMeshes = new List<(MeshFilter,Mesh)>();
     readonly Material[] seasonal = new Material[3];
     internal readonly List<(V a,V b)> RailTops = new List<(V,V)>();
     TokyoTrackGrass grass;
@@ -131,6 +132,7 @@ internal sealed class KyotoTrack : IDisposable
     }
 
     // Kyoto base00 uses UV rows 547, 548 and 648 in a 2048 atlas.
+    // Another 12 short ivory bends and return pieces use row 645.
     // Separate cyan, green and ivory crowns. Parent switches are never
     // promoted to fixed rails. Native posts and gaps remain authoritative.
     void Rails(MeshFilter[] filters)
@@ -158,7 +160,7 @@ internal sealed class KyotoTrack : IDisposable
                 int a=ix[i],b=ix[i+1],c=ix[i+2];
                 float top=Mathf.Max(uv[a].y,Mathf.Max(uv[b].y,uv[c].y));
                 int row=Mathf.RoundToInt(top*2048f);
-                int paint=row==547 ? 1 : row==548 ? 0 : row==648 ? 2 : -1;
+                int paint=row==547 ? 1 : row==548 ? 0 : (row==648 || row==645) ? 2 : -1;
                 if (paint<0) continue;
                 float ab=(v[a]-v[b]).sqrMagnitude,bc=(v[b]-v[c]).sqrMagnitude,ca=(v[c]-v[a]).sqrMagnitude;
                 if (bc<ab && bc<=ca) (a,b,c)=(b,c,a);
@@ -174,7 +176,8 @@ internal sealed class KyotoTrack : IDisposable
                 if (!diag.TryGetValue(diagonal,out var start)) {diag.Add(diagonal,end);continue;}
                 diag.Remove(diagonal);
                 float length=V.Distance(start,end);
-                if (length<.35f || length>12 || seen.Contains((end,start)) || !seen.Add((start,end))) continue;
+                // The longest native downhill span on fence05_H is 14.464 m.
+                if (length<.35f || length>14.5f || seen.Contains((end,start)) || !seen.Add((start,end))) continue;
                 const float radius=.049f;
                 var crown=V.up*.002f;
                 RailTops.Add((root.TransformPoint(start+crown),root.TransformPoint(end+crown)));
@@ -189,8 +192,139 @@ internal sealed class KyotoTrack : IDisposable
             var mat=Own(new Material(shader){name="Yodo running rail "+i});
             mat.SetFloat("_Type",i);
             runs[i].Bake(mesh=>Attach(root,Own(mesh),mat));
+            if (i==2) CloseWinnerEnd(mat);
         }
-        Debug.Log($"[KyotoRails] crowns={RailTops.Count} unpaired={misses}");
+        int arms=0,pins=0;
+        foreach (var f in filters)
+        {
+            var n=f.name;
+            if (n.Length==7 && n.StartsWith("fence0",StringComparison.Ordinal) && n[6]>='1' && n[6]<='8')
+                SeatSupports(f,ref pins,ref arms);
+        }
+        Debug.Log($"[KyotoRails] crowns={RailTops.Count} unpaired={misses} arms={arms} pins={pins}");
+    }
+
+    // The old north continuation would run through the new grandstand.
+    // Close just its surveyed cross-section (base04 faces 2527 and 2634).
+    void CloseWinnerEnd(Material ivory)
+    {
+        var cap=Own(new Mesh {name="Yodo winner rail end"});
+        cap.vertices=new[] {new V(78.03407f,.69288f,158.9096f),new V(78.12627f,.69288f,158.9047f),
+                            new V(78.12625f,.83507f,158.9046f),new V(78.03404f,.83507f,158.9096f)};
+        cap.triangles=new[] {0,1,2,0,2,3};
+        var profile=new Vector4(1,1,0,-.046f);
+        cap.SetUVs(0,new[] {profile,profile,profile,profile});
+        cap.RecalculateNormals();
+        Attach(root,cap,ivory);
+    }
+
+    // Look only for the nearby fixed beam. Never extend a rail across a
+    // switch or an opening. RailTops uses the same world space as walking.
+    V SeatOffset(V tip)
+    {
+        V delta=V.zero;
+        float best=.20f*.20f;
+        foreach (var (a,b) in RailTops)
+        {
+            if (tip.x<Mathf.Min(a.x,b.x)-.2f || tip.x>Mathf.Max(a.x,b.x)+.2f ||
+                tip.z<Mathf.Min(a.z,b.z)-.2f || tip.z>Mathf.Max(a.z,b.z)+.2f) continue;
+            var d=b-a; d.y=0;
+            var p=a+d*Mathf.Clamp01(V.Dot(tip-a,d)/d.sqrMagnitude)-tip;
+            if (p.y<.02f || p.y>.11f) continue;
+            p.y=0;
+            if (p.sqrMagnitude<best) {best=p.sqrMagnitude;delta=p;}
+        }
+        // Keep the open end buried inside the 92 mm native beam.
+        return delta.sqrMagnitude>.018f*.018f ? delta-delta.normalized*.018f : V.zero;
+    }
+
+    // Retain native UVs, materials, and collider topology. A single pin on
+    // the lakeside has almost 120 mm of unsupported arm behind it. Angled
+    // two-leg trestles also carry the back end so retain their full length.
+    void SeatSupports(MeshFilter filter,ref int pins,ref int arms)
+    {
+        var source=filter.sharedMesh;
+        if (!source || !source.isReadable) return;
+        var v=source.vertices;
+        var uv=source.uv;
+        if (v.Length!=uv.Length) return;
+        var ix=source.triangles;
+        var world=filter.transform.localToWorldMatrix;
+        var local=filter.transform.worldToLocalMatrix;
+        for (int i=0;i<v.Length;i++) v[i]=world.MultiplyPoint3x4(v[i]);
+        if (filter.name=="fence08")
+        {
+            // Two complete trestles stood in the 3.52 m service opening.
+            // Set both 120 mm back from their own beam ends, feet included.
+            void MoveEnd(float x,float z,float dx,float dz)
+            {
+                var pivot=root.TransformPoint(new V(x,0,z));
+                var offset=root.TransformVector(new V(dx,0,dz));
+                for (int j=0;j<v.Length;j++)
+                {
+                    var d=v[j]-pivot;d.y=0;
+                    if (d.sqrMagnitude<.55f*.55f) v[j]+=offset;
+                }
+            }
+            MoveEnd(25.64789f,104.1984f,.74976f,-.11174f);
+            MoveEnd(23.49768f,104.53485f,-.82206f,.12590f);
+        }
+        var adjusted=(V[])v.Clone();
+        bool Island(int i,int u0,int u1,int v0,int v1)
+        {
+            var a=uv[ix[i]]*2048;var b=uv[ix[i+1]]*2048;var c=uv[ix[i+2]]*2048;
+            var lo=Vector2.Min(a,Vector2.Min(b,c));
+            var hi=Vector2.Max(a,Vector2.Max(b,c));
+            return Mathf.RoundToInt(lo.x)==u0 && Mathf.RoundToInt(hi.x)==u1 &&
+                   Mathf.RoundToInt(lo.y)==v0 && Mathf.RoundToInt(hi.y)==v1;
+        }
+        for (int i=0;i<ix.Length;i+=3)
+        {
+            if (i+18<=ix.Length && Island(i,1757,1845,323,340) && Island(i+15,1757,1845,323,340))
+            {
+                // Widen both rings of the thin pin about their own centres
+                // and seat them in the post and the underside of the arm.
+                V top=V.zero,foot=V.zero;
+                for (int j=i;j<i+18;j++)
+                    if (uv[ix[j]].x>.88f) top+=v[ix[j]]; else foot+=v[ix[j]];
+                top/=9;foot/=9;
+                var axis=top-foot;
+                if (axis.magnitude<.085f || axis.magnitude>.15f) continue;
+                for (int j=i;j<i+18;j++)
+                {
+                    int id=ix[j];
+                    bool high=uv[id].x>.88f;
+                    var center=high?top:foot;
+                    adjusted[id]=center+(v[id]-center)*2.6f+axis*(high ? .08f : -.05f);
+                }
+                pins++;i+=15;
+            }
+            else if (i+30<=ix.Length && Island(i,1734,1744,202,228) && Island(i+27,1749,1753,203,227))
+            {
+                V back=V.zero,tip=V.zero;
+                for (int j=i;j<i+6;j++) back+=v[ix[j]];
+                back/=6;
+                for (int j=i;j<i+30;j++)
+                    if ((v[ix[j]]-back).sqrMagnitude>.15f*.15f) tip+=v[ix[j]];
+                tip/=12;
+                var arm=tip-back;
+                if (Mathf.Abs(arm.magnitude-.245f)>.005f) continue;
+                var seat=SeatOffset(tip);
+                var trim=Mathf.Abs(arm.y)<.01f ? arm*.31f : V.zero;
+                for (int j=i;j<i+30;j++)
+                {
+                    int id=ix[j];
+                    adjusted[id]=v[id]+((v[id]-back).sqrMagnitude>.15f*.15f ? seat : trim);
+                }
+                arms++;i+=27;
+            }
+        }
+        for (int i=0;i<adjusted.Length;i++) adjusted[i]=local.MultiplyPoint3x4(adjusted[i]);
+        var copy=Own(Obj.Instantiate(source));
+        copy.vertices=adjusted;
+        copy.RecalculateBounds();
+        supportMeshes.Add((filter,source));
+        filter.sharedMesh=copy;
     }
 
     TokyoTrackGrass Seed(MeshFilter[] source,BitArray steeple,Vector2Int origin,int width,V[] clear)
@@ -239,6 +373,8 @@ internal sealed class KyotoTrack : IDisposable
         disposed=true;
         grass?.Dispose();
         grass=null;
+        foreach (var item in supportMeshes) if (item.filter) item.filter.sharedMesh=item.source;
+        supportMeshes.Clear();
         foreach (var obj in additions) if (obj) {obj.SetActive(false);Obj.Destroy(obj);}
         foreach (var value in owned) if (value) Obj.Destroy(value);
         additions.Clear(); owned.Clear(); RailTops.Clear();

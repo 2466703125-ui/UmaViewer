@@ -40,7 +40,7 @@ public sealed partial class CourseScene {
         foreach(var c in FindObjectsOfType<Canvas>())c.enabled=false;
         hanshinClimate.SetWeather(0,true);hanshinClimate.SetTime(1,true);hanshinClimate.SetAA(0);
         var routeSets=new Dictionary<string,V[]>();
-        var folders=new[]{"Track","Gate","Stand","Park","Horse","Plaza"};
+        var folders=new[]{"Track","Gate","Stand","Park","Horse","Plaza","Apron","Hedges","Rails","Ground"};
         foreach(var folder in folders){
             if(args.Contains("-track-test")&&folder!="Track")continue;
             var csv=folder+"/routes.csv";
@@ -87,6 +87,7 @@ public sealed partial class CourseScene {
                 Eye("above",new V(-330,640,-530),new V(-52,0,39),61);
                 Eye("home",new V(-210,1.61f,152),new V(80,6,122),44);
                 foreach(var folder in folders){
+                    if(args.Contains("-field-views")&&Array.IndexOf(folders,folder)<6)continue;
                     var csv=folder+"/shots.csv";
                     if(!File.Exists(Path.Combine(root,csv)))continue;
                     foreach(var a in Rows(csv)){
@@ -267,6 +268,8 @@ public sealed partial class CourseScene {
                             yield return KyotoBank(dir,jumps[8].p,-jumps[8].dir,Expect,Shot);
                         }
                     }
+                    if(args.Contains("-field-test")&&walking)
+                        yield return KyotoVaultChecks(root,dir,Expect,Shot,args.Contains("-field-rates"));
                     StopWalk();
                 }
             }
