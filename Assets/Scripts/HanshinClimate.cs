@@ -59,7 +59,15 @@ internal sealed class HanshinClimate:MonoBehaviour {
          if(mat==air&&detail.Architecture.GroveLight)mat.SetTexture("_GroveLight",detail.Architecture.GroveLight);
          if(mat==air&&detail.Architecture.ApronLight)mat.SetTexture("_ApronLight",detail.Architecture.ApronLight);
          mat.SetTexture("_FieldDepth",detail.Architecture.Roof);mat.SetFloat("_FieldActive",detail.Kawasaki||detail.Tokyo?2:1);
-         if(mat==air&&detail.Kawasaki)mat.SetFloat("_KawasakiSite",1);
+         if(mat==air&&detail.Kawasaki){
+             mat.SetFloat("_KawasakiSite",1);
+             var glass=detail.Architecture.KawasakiGlazing;
+             if(glass&&finish.SkyReady){
+                 glass.SetTexture("_Sky",air.GetTexture("_Sky"));
+                 glass.SetTexture("_CloudNoise",air.GetTexture("_CloudNoise"));
+                 glass.SetFloat("_WeatherSky",1);
+             }
+         }
      }
  }
  Debug.Log("[HanshinClimate] initialized camera and 24576 rain/snow particles");}

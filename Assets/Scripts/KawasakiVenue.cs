@@ -61,6 +61,7 @@ internal sealed partial class HanshinDetail {
 
 internal sealed partial class HanshinArchitecture {
     internal bool KawasakiField {get;private set;}
+    internal Material KawasakiGlazing {get;private set;}
     internal static HanshinArchitecture MakeKawasaki(HanshinDetail detail,Transform root){
         var go=new GameObject("川崎競馬場 ・ 本馬場 / スタンド / 内馬場");
         go.transform.SetParent(detail.transform,false);
@@ -72,7 +73,7 @@ internal sealed partial class HanshinArchitecture {
     }
     void LoadKawasaki(){
         var shader=Resources.Load<Shader>("HanshinArchitecture");
-        var glass=Resources.Load<Shader>("HanshinViewingGlass");
+        var glass=Resources.Load<Shader>("KawasakiGlass");
         var field=Resources.Load<TextAsset>("KawasakiGrounds");
         var depth=Resources.Load<TextAsset>("KawasakiCanopy");
         if(!shader||!shader.isSupported||!glass||!glass.isSupported||!field||!depth)
@@ -95,7 +96,8 @@ internal sealed partial class HanshinArchitecture {
             mat.SetTexture("_KawasakiLawnNormal",Resources.Load<Texture2D>("SapporoStudy/grass_ground_nor_gl_1k"));
             mat.SetTexture("_FieldDepth",Roof);mat.SetFloat("_FieldActive",2);
             mat.SetFloat("_KawasakiSite",1);
-            ReadDistrict(field,Own(new Material(glass)));
+            KawasakiGlazing=Own(new Material(glass));
+            ReadDistrict(field,KawasakiGlazing);
             if(FieldTreads==0||FieldWalls==0)throw new InvalidDataException("Kawasaki collision streams");
             KawasakiGrass();
             KawasakiVision();
