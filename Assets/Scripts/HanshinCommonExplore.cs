@@ -17,9 +17,11 @@ public sealed partial class CourseScene {
  if(ChukyoActive)return hanshin.ChukyoStops;
  if(KawasakiActive)return hanshin.KawasakiStops;
  if(TokyoActive)return hanshin.TokyoStops;
- const float heading=-72f;
- var original=new[]{("草地直道","Turf",goal+new V(-9,0,3),heading),
- ("砂地跑道","Dirt",goal+new V(-20,0,-12),heading),
+ // Hanshin Circuit.csv, sampled on the two home straights. The goal
+ // transform follows the selected gate and can sit between the two rails.
+ const float heading=-73.35f;
+ var original=new[]{("草地直道","Turf",new V(281.0440f,0,75.8536f),heading),
+ ("砂地跑道","Dirt",new V(267.6215f,0,54.0068f),heading),
  ("内场公园","Infield",new V(hanshin.BoardFocus.x,0,hanshin.BoardFocus.z)+new V(-6,0,10),-20f),
  ("看台入口","Grandstand",new V(hanshin.StandFocus.x,0,hanshin.StandFocus.z)+new V(-3,0,-13),0f)};
  if(!hanshin.Architecture||!hanshin.Architecture.Nigawa)return original;

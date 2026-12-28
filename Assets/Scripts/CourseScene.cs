@@ -115,7 +115,8 @@ public sealed partial class CourseScene : MonoBehaviour
                 {
                     if(natural) WeatherView(0);
                     else SummerView(0);
-                    if(exploreCheck) StartCoroutine(CheckExplore());
+                    if(Application.isBatchMode && args.Contains("-integrated-2k-check")) StartCoroutine(IntegratedCourseChecks());
+                    else if(exploreCheck) StartCoroutine(CheckExplore());
                     else if(explore) StartCoroutine(BeginWalk(args.Contains("-sapporo-race")));
                     else if(photoCheck) StartCoroutine(CheckPhotos(args));
                     else if(qualityCheck) StartCoroutine(CheckQuality());
