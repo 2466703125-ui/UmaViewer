@@ -183,12 +183,14 @@ public sealed partial class CourseScene : MonoBehaviour
         else if (testing) StartCoroutine(CheckViews());
         else if (index>=0 && index+1<args.Length) {
             if(args.Contains("-kyoto-survey") || args.Contains("-kyoto-check")) Debug.unityLogger.logEnabled=true;
-            if(args.Contains("-tokyo-survey") || args.Contains("-tokyo-check")) Debug.unityLogger.logEnabled=true;
-            if(args[index+1]=="10006" || args[index+1]=="10008"){natural=true;summerTour=studyMode=summerRequested=emptyStands=true;}
+            if(args.Contains("-chukyo-check") || args.Contains("-chukyo-survey") || args.Contains("-tokyo-survey") || args.Contains("-tokyo-check")) Debug.unityLogger.logEnabled=true;
+            if(args[index+1]=="10006" || args[index+1]=="10007" || args[index+1]=="10008"){natural=true;summerTour=studyMode=summerRequested=emptyStands=true;}
             Select(args[index+1]);
             if(args.Contains("-kyoto-survey")) StartCoroutine(KyotoSurvey());
             else if(args.Contains("-kyoto-check")) StartCoroutine(KyotoChecks());
-            if(args.Contains("-tokyo-survey")) StartCoroutine(TokyoSurvey());
+            else if(args.Contains("-chukyo-check")) StartCoroutine(ChukyoChecks());
+            else if(args.Contains("-chukyo-survey")) StartCoroutine(TokyoSurvey(true));
+            else if(args.Contains("-tokyo-survey")) StartCoroutine(TokyoSurvey());
             else if(args.Contains("-tokyo-check")) StartCoroutine(TokyoChecks());
         }
         else if (args.Contains("-sapporo-infield")) { SwitchTo("10001",0); DetailView(11); }
@@ -214,7 +216,7 @@ public sealed partial class CourseScene : MonoBehaviour
     {
         if (!Courses.ContainsKey(id)) return;
         if (HanshinNativeWeather(id,nextWeather)) return;
-        bool hanshinPrepared=HanshinNativePrepare(id,ref nextWeather,out int hanshinRequested) && !(id=="10006" && Environment.GetCommandLineArgs().Contains("-tokyo-survey"));
+        bool hanshinPrepared=HanshinNativePrepare(id,ref nextWeather,out int hanshinRequested) && !(id=="10007" && Environment.GetCommandLineArgs().Contains("-chukyo-survey")) && !(id=="10006" && Environment.GetCommandLineArgs().Contains("-tokyo-survey"));
         // The natural renderer owns precipitation, surface response and sky.
         // Keep the daylight geometry resident when changing only its weather.
         bool forecast=id=="10001" && natural && detailed && studyMode && summerRequested;
@@ -446,7 +448,7 @@ public sealed partial class CourseScene : MonoBehaviour
         // Tokyo's JR access path crosses the old tree and skyline cards.
         // Keep those in the native F8 view only, as for Nigawa.
         bool surveyed=HanshinNativeActive&&hanshin.Architecture&&
-            (hanshin.Architecture.Yodo||hanshin.Architecture.Nigawa||hanshin.Architecture.Fuchu);
+            (hanshin.Architecture.Yodo||hanshin.Architecture.Nigawa||hanshin.Architecture.Fuchu||hanshin.Architecture.ChukyoField);
         if(DetailedVenue(selected) && !details)cam.farClipPlane=surveyed?12500:5000;
         bool flatsVisible=trackside && !surveyed && !(details && details.ClimateActive);
         if (flatsShown!=flatsVisible)

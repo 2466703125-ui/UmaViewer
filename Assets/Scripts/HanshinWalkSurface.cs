@@ -9,10 +9,13 @@ using V=UnityEngine.Vector3;
 internal sealed partial class SapporoWalkSurface {
  public SapporoWalkSurface(HanshinDetail detail,GameObject finish,GameObject stalls,float bodyScale=1){
  hanshinCollision=true;yodoVault=detail.Kyoto;SetHanshinBodyScale(bodyScale);
- scene=SceneManager.CreateScene((detail.Kyoto?"Kyoto walk ":detail.Tokyo?"Tokyo walk ":"Hanshin walk ")+(++serial),new CreateSceneParameters(LocalPhysicsMode.Physics3D));
+ scene=SceneManager.CreateScene((detail.Kyoto?"Kyoto walk ":detail.Chukyo?"Chukyo walk ":detail.Tokyo?"Tokyo walk ":"Hanshin walk ")+(++serial),new CreateSceneParameters(LocalPhysicsMode.Physics3D));
  try{
  world=scene.GetPhysicsScene();int ground=0,buildings=0,rails=0;
  var sources=detail.transform.parent.GetComponentsInChildren<MeshFilter>();
+ if(detail.Chukyo){
+   ChukyoBase(detail,sources,out ground,out buildings,out rails);
+ }else{
  bool Original(MeshFilter f)=>f&&f.sharedMesh&&!f.transform.IsChildOf(detail.transform);
  bool Terrain(string n)=>n=="turf_lm00"||n=="turf_lm01"||n=="dirt_lm00"||n=="dirt_lm01"||n=="base_lm00"||n=="base_lm01";
  foreach(var f in sources)if(Original(f)&&Terrain(f.name)){
@@ -34,6 +37,7 @@ internal sealed partial class SapporoWalkSurface {
  }
  if(ground!=6||buildings!=4||rails<8)throw new InvalidOperationException($"incomplete Hanshin collision geometry {ground}/{buildings}/{rails}");
  if(detail.Tokyo){TokyoPlantings(detail);TokyoDoors(detail.Architecture);}
+ }
  if(detail.Nature&&detail.Nature.Wood)
     Node(detail.Nature.Wood.name,detail.Nature.transform,WallLayer).AddComponent<MeshCollider>().sharedMesh=detail.Nature.Wood;
  if(detail.Architecture)foreach(var item in detail.Architecture.WalkMeshes){
@@ -264,8 +268,8 @@ internal sealed partial class SapporoWalkSurface {
     if(!world.CapsuleCast(start+Lower,start+Upper,Radius,dir,out var hit,
         jump.Speed*.49f,Walls,QueryTriggerInteraction.Ignore))return;
     string id=hit.collider.name;
-    bool tokyoJump=(id.StartsWith("Kyoto | ",StringComparison.Ordinal)||id.StartsWith("Tokyo | ",StringComparison.Ordinal))&&id.IndexOf("hurdle",StringComparison.OrdinalIgnoreCase)>=0;
-    if(!tokyoJump&&(!id.StartsWith("Hanshin District 06 Infield | ",StringComparison.Ordinal)||
+    bool courseJump=(id.StartsWith("Kyoto | ",StringComparison.Ordinal)||id.StartsWith("Tokyo | ",StringComparison.Ordinal)||id.StartsWith("Chukyo | ",StringComparison.Ordinal))&&id.IndexOf("hurdle",StringComparison.OrdinalIgnoreCase)>=0;
+    if(!courseJump&&(!id.StartsWith("Hanshin District 06 Infield | ",StringComparison.Ordinal)||
        !(id.EndsWith("brush solids",StringComparison.Ordinal)||id.EndsWith("bamboo solids",StringComparison.Ordinal))))return;
     var arc=jump;
     arc.SetSteeplePeak(1.92f);

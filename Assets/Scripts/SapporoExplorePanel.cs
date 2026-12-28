@@ -7,7 +7,7 @@ public sealed partial class CourseScene
         {
             bool zh=UiLocale.Chinese;
             Button("Back",zh?"‹  返回":"‹  Back",14,60,100,42,()=>{ page=Page.Main; Refresh(); },pale,20);
-            Label(scene.selected=="10008"?(zh?"京都   /   自由探索":"KYOTO   /   EXPLORE"):scene.selected=="10006"?(zh?"东京   /   自由探索":"TOKYO   /   EXPLORE"):scene.selected=="10009"?(zh?"阪神   /   自由探索":"HANSHIN   /   EXPLORE"):(zh?"札幌   /   自由探索":"SAPPORO   /   EXPLORE"),118,60,200,42,18,ink,false,true);
+            Label(scene.selected=="10008"?(zh?"京都   /   自由探索":"KYOTO   /   EXPLORE"):scene.selected=="10007"?(zh?"中京   /   自由探索":"CHUKYO   /   EXPLORE"):scene.selected=="10006"?(zh?"东京   /   自由探索":"TOKYO   /   EXPLORE"):scene.selected=="10009"?(zh?"阪神   /   自由探索":"HANSHIN   /   EXPLORE"):(zh?"札幌   /   自由探索":"SAPPORO   /   EXPLORE"),118,60,200,42,18,ink,false,true);
             bool active=scene.walking;
             string toggle=active?(zh?"返回自由镜头    V":"Free camera    V"):(zh?"第三人称探索    V":"Third person    V");
             Button("Walk",toggle,14,111,304,45,scene.ToggleWalk,green,21,true);
@@ -44,7 +44,11 @@ public sealed partial class CourseScene
             Button("PauseWorld",scene.pauseWorld?(zh?"恢复环境":"Resume"):(zh?"暂停环境":"Pause world"),170,371,148,39,
                 ()=>{scene.pauseWorld=!scene.pauseWorld;scene.Place();Refresh();},scene.pauseWorld?chosen:pale,18);
             }else if(spots.Length>4){
-                Label(zh?"B 循环到达    ·    F1 画质 / 时段":"B  Cycle stops    ·    F1  Quality",15,378,304,32,16,muted);
+                if(scene.ChukyoActive&&!active){
+                    bool deployed=scene.hanshin.Architecture.ChukyoDeployed;
+                    Button("JumpSetup",zh?(deployed?"收起置障    F5":"布置临时障碍    F5"):(deployed?"Stow hurdles    F5":"Set hurdles    F5"),14,383,304,29,
+                        ()=>{scene.hanshin.Architecture.ToggleChukyoHurdles();Refresh();},deployed?chosen:pale,16);
+                }else Label(zh?"B 循环到达    ·    F1 画质 / 时段":"B  Cycle stops    ·    F1  Quality",15,378,304,32,16,muted);
             }else Label(zh?"沿用札幌操控  ·  F1画质 / 时段":"Shared controls · F1 Quality / time",14,303,304,85,18,muted);
             bool race=scene.racing;
             Button("Race",race?(zh?"切回探索模式    R":"Switch to explore    R"):(zh?"开启赛跑模式    R":"Switch to racing    R"),

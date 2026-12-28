@@ -17,9 +17,9 @@ internal sealed partial class HanshinDetail : MonoBehaviour {
  Material metal; public int Spans,Tiers,Flags,Trees,Ground,Boards,Tris; public V RailFocus,StandFocus,BoardFocus,TreeFocus; public int Weather; public float DetailDistance=260; public readonly List<(V a,V b)> WalkRailTops=new List<(V,V)>();
  const int Ivory=0xf3f2df,Slate=0x3b5157,Steel=0xaabbb7,Green=0x26684f;
  T Own<T>(T item) where T:UnityEngine.Object {owned.Add(item);return item;}
- public static HanshinDetail Make(Transform course,int w,Color haze,bool tokyo=false){
- var go=new GameObject(tokyo?"东京10006 · 府中":"阪神10009 · 大阪杯建筑与地表");go.transform.SetParent(course,false);
- var obj=go.AddComponent<HanshinDetail>();try{if(tokyo)obj.BuildTokyo(course);else obj.Build(course,w,haze);return obj;}catch{go.SetActive(false);Destroy(go);throw;}
+ public static HanshinDetail Make(Transform course,int w,Color haze,string venueId){
+ var go=new GameObject(venueId=="10007"?"中京10007 · 豊明":venueId=="10006"?"东京10006 · 府中":"阪神10009 · 大阪杯建筑与地表");go.transform.SetParent(course,false);
+ var obj=go.AddComponent<HanshinDetail>();try{if(venueId=="10007")obj.BuildChukyo(course);else if(venueId=="10006")obj.BuildTokyo(course);else obj.Build(course,w,haze);return obj;}catch{go.SetActive(false);Destroy(go);throw;}
  }
  static Color32 Tint(int rgb,float k){return new Color32((byte)Mathf.Clamp((rgb>>16)*k,0,255),(byte)Mathf.Clamp((rgb>>8&255)*k,0,255),(byte)Mathf.Clamp((rgb&255)*k,0,255),255);}
  void Tube(V a,V b,float rad,int rgb,int sides=7){var d=(b-a).normalized;if(d.sqrMagnitude<.5f)return;
@@ -97,7 +97,7 @@ internal sealed partial class HanshinDetail : MonoBehaviour {
  for(int ci=face;ci<colors.Count;ci++){var col=colors[ci];col.a=246;colors[ci]=col;}}}}
  public void SetVisible(bool on){gameObject.SetActive(on);foreach(var r in groups)if(r)r.enabled=on;if(on)UpdateCells();else RestoreSprites();}
  void RestoreSprites(){foreach(var b in billboards)if(b)b.enabled=true;}
- void OnDisable(){if(Kyoto)RestoreKyoto();if(Tokyo||fuchuBase.Count!=0)RestoreTokyo();RestoreSprites();foreach(var r in groups)if(r)r.enabled=false;}
+ void OnDisable(){if(Kyoto)RestoreKyoto();if(Chukyo)RestoreChukyo();if(Tokyo||Chukyo||fuchuBase.Count!=0)RestoreTokyo();RestoreSprites();foreach(var r in groups)if(r)r.enabled=false;}
  void OnDestroy(){RestoreSprites();foreach(var r in groups)if(r&&!r.transform.IsChildOf(transform))Destroy(r.gameObject);foreach(var o in owned)if(o)Destroy(o);}
  float tick;void LateUpdate(){if(Time.unscaledTime>tick){UpdateCells();tick=Time.unscaledTime+.25f;}}
  void UpdateCells(){var cam=Camera.main;if(!cam)return;foreach(var c in treeCells){if(!c.mesh)continue;bool near=c.mesh.bounds.SqrDistance(cam.transform.position)<DetailDistance*DetailDistance;c.mesh.enabled=near;foreach(var r in c.sources)if(r)r.enabled=!near;}}

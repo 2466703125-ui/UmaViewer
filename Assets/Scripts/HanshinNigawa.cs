@@ -25,7 +25,7 @@ internal sealed partial class HanshinArchitecture {
     byte[] shelter;
     internal bool Sheltered(V head){
         if(Yodo)return KyotoCover(head,false)>.5f;
-        if(Fuchu)return FuchuCover(head,false)>.5f;
+        if(Fuchu||ChukyoField)return FuchuCover(head,false)>.5f;
         if(!Nigawa||shelter==null)return false;
         int x=Mathf.FloorToInt((head.x+60)*2048/768),z=Mathf.FloorToInt((head.z+40)*2);
         return (uint)x<2048&&(uint)z<1024?shelter[z*2048+x]*.2f-7f>head.y+.34f:BeyondAtlas(head);
@@ -34,7 +34,7 @@ internal sealed partial class HanshinArchitecture {
     // rain particle test above binary but let the skin cross a soffit smoothly.
     internal float FaceCover(V head){
         if(Yodo)return KyotoCover(head,true);
-        if(Fuchu)return FuchuCover(head,true);
+        if(Fuchu||ChukyoField)return FuchuCover(head,true);
         if(!Nigawa||shelter==null)return 0;
         float x=(head.x+60)*(2048f/768)-.5f,z=(head.z+40)*2-.5f;
         int ix=Mathf.FloorToInt(x),iz=Mathf.FloorToInt(z);
@@ -155,7 +155,7 @@ internal sealed partial class HanshinArchitecture {
                     }
                     continue;
                 }
-                string label=Yodo?"Kyoto | "+group:tokyoGlass?"Tokyo | "+group:(group[1]<='5'&&limit==0?"Hanshin Nigawa ":"Hanshin District ")+group;
+                string label=Yodo?"Kyoto | "+group:ChukyoField?"Chukyo | "+group:tokyoGlass?"Tokyo | "+group:(group[1]<='5'&&limit==0?"Hanshin Nigawa ":"Hanshin District ")+group;
                 var mesh=Own(new Mesh{name=label});
                 mesh.SetVertexBufferParams(nv,Layout);
                 mesh.SetVertexBufferData(Bytes(r,nv*28),0,0,nv*28);

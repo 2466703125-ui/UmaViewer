@@ -3,6 +3,7 @@ Shader "Course/HanshinArchitecture" {
   Cull Off ZWrite On ZTest LEqual
   CGPROGRAM
   #pragma target 3.5
+  #pragma multi_compile_local _ CHUKYO_SURFACES
   #pragma vertex vert
   #pragma fragment frag
   #include "UnityCG.cginc"
@@ -29,13 +30,22 @@ Shader "Course/HanshinArchitecture" {
   }
   #include "HanshinInterior.hlsl"
   #include "TokyoConcourse.hlsl"
+  #ifdef CHUKYO_SURFACES
+  #include "ChukyoSurfaceFinish.hlsl"
+  #endif
   #include "HorsePassage.hlsl"
   #include "InfieldFinish.hlsl"
   #include "KyotoFinish.hlsl"
   float4 frag(Out i):SV_Target{
    float3 n=normalize(i.n),c=i.col.rgb;float kind=round(i.col.a*255.0);
    float3 v=normalize(_WorldSpaceCameraPos-i.w);float3 sun=courseSun();
-   if(kind>=50&&kind<=62)return float4(infieldFinish(i.w,n,v,c,kind),1);
+   if(kind>=50&&kind<=62){
+      float3 lining=infieldFinish(i.w,n,v,c,kind);
+      #ifdef CHUKYO_SURFACES
+      lining=chukyoFinish(lining,i.w,n,v,kind,tokyoPlan(i.w).xy);
+      #endif
+      return float4(lining,1);
+   }
    if(kind>=40 && kind<=47)return float4(horseFinish(i.w,n,v,c,kind),1);
    float diffuse=.78+.22*saturate(dot(n,sun));diffuse*=.90+.10*abs(n.y);
    float2 uv=_FieldActive>1.5?float2(dot(i.w.xz,float2(.999391,.034899)),dot(i.w.xz,float2(-.034899,.999391))):float2(dot(i.w.xz,float2(.95246,-.30465)),dot(i.w.xz,float2(.30465,.95246)));
@@ -306,6 +316,9 @@ Shader "Course/HanshinArchitecture" {
       surface=kyotoFinish(surface,i.col.rgb,i.w,n,v,kind,pixel);
     }else if(_FieldActive>1.5){
       surface=galleryFinish(surface,i.col.rgb,i.w,n,v,kind,pixel);
+      #ifdef CHUKYO_SURFACES
+      surface=chukyoFinish(surface,i.w,n,v,kind,tokyoPlan(i.w).xy);
+      #endif
     }
     else if(_FieldActive>.5 && hall.y>179 && hall.y<231 && hall.x>0 && hall.x<332 && i.w.y<8.4){
       float exposure=1-smoothstep(40,130,distance(i.w,_WorldSpaceCameraPos));

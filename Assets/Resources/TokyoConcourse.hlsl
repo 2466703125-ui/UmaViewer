@@ -4,20 +4,32 @@
 // The coarser bridge map contains only lamp groups, never scene occlusion.
 sampler3D _FuchuLux;
 sampler2D _FuchuWalkway;
+// Unset on the original Tokyo materials. Chukyo binds the measured
+// local frame and its own voxel field. Directions never use the offset.
+float4 _ChukyoStandFrame;   // cos, sin, enabled, reserved
+float4 _ChukyoStandOrigin;  // world x, y, z
 float3 tokyoPlan(float3 w){
+ if(_ChukyoStandFrame.z>.5){
+    float2 u=_ChukyoStandFrame.xy;
+    return float3(dot(w.xz,u),dot(w.xz,float2(-u.y,u.x)),w.y);
+ }
  return float3(dot(w.xz,float2(.999390827,.034899497)),
                dot(w.xz,float2(-.034899497,.999390827)),w.y);
 }
-float3 galleryUV(float3 p){return (p-float3(-322.,243.,-4.8))/float3(547.2,67.2,38.4);}
+float3 galleryUV(float3 p){
+ if(_ChukyoStandFrame.z>.5)return (p-float3(-158.,-14.,-5.6))/float3(307.2,88.8,41.6);
+ return (p-float3(-322.,243.,-4.8))/float3(547.2,67.2,38.4);}
 float3 galleryFinish(float3 original,float3 paint,float3 w,float3 n,float3 v,float kind,float pixel){
- float3 p=tokyoPlan(w);
+ bool chukyo=_ChukyoStandFrame.z>.5;
+ float3 p=tokyoPlan(chukyo?w-_ChukyoStandOrigin.xyz:w);
  float window=1-smoothstep(56,113,distance(_WorldSpaceCameraPos,w));
- if(window<.001||p.y<220||kind==9||kind>=21)return original;
+ if(window<.001||(chukyo?p.y< -14.:p.y<220.)||kind==9||kind>=21)return original;
  float cover=fieldRoof(w);
  float3 localN=tokyoPlan(n);
  float3 coord=galleryUV(p);
  bool inside=all(coord>0)&&all(coord<1);
  float underground=step(119.,p.x)*step(p.x,220.)*step(244.,p.y)*step(p.y,299.)*step(w.y,-.25);
+ if(chukyo)underground=inside&&p.z<-.3?1.:0.;
  float strength=window*max(cover,underground);
  if(strength<.001)return original;
  float4 energy;

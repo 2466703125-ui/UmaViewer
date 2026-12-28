@@ -1,0 +1,24 @@
+Chukyo 10007 | Toyoake and Midori scene data
+
+© OpenStreetMap contributors, licensed under the Open Database License (ODbL) 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+
+The OpenStreetMap component covers building outlines, tagged heights, street
+alignments, the Meitetsu railway and ponds. It was obtained via the public
+Overpass API. The local snapshot reports 2026-12-26T13:06:33Z. The OSM source
+data and any adapted database of those features remain under ODbL 1.0.
+The query bounds are 35.055° to 35.078° N and 136.974° to 137.005° E.
+The extraction query and the reproducible transformations are in
+Tools/ChukyoContextData.py and Tools/ChukyoContext.py. Retain this notice
+when copying the scene and provide attribution when publishing images.
+
+Elevation data from the Geospatial Information Authority of Japan (GSI).
+The GSI terms link to the Public Data License 1.0 and list applicable exceptions.
+国土地理院の地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
+https://maps.gsi.go.jp/development/ichiran.html#dem
+https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html
+The model uses DEM10B dem_png z11 x1802–1803 y810–811. The sampled terrain was
+interpolated, transformed and blended to the venue edge. Georeferencing,
+building heights where absent, roofs, colours, roads and landscaping are
+schematic. The scene is for visual exploration and unsuitable for surveying.

@@ -14,6 +14,7 @@ public sealed partial class CourseScene {
  get{
  if(!HanshinNativeActive)return WalkSpots;
  if(KyotoActive)return hanshin.KyotoStops;
+ if(ChukyoActive)return hanshin.ChukyoStops;
  if(TokyoActive)return hanshin.TokyoStops;
  const float heading=-72f;
  var original=new[]{("草地直道","Turf",goal+new V(-9,0,3),heading),

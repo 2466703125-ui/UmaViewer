@@ -149,7 +149,7 @@ public sealed partial class CourseScene
             if(!types) return;
             characterBar=Rect(types,"CourseCharacterBar",525,0,270,30);
             Box("TrackMode",0,0,144,30,chosen,characterBar);
-            Label(scene.selected=="10008"?(UiLocale.Chinese?"京都 · 赛道选角":"Kyoto · Track"):scene.selected=="10006"?(UiLocale.Chinese?"东京 · 赛道选角":"Tokyo · Track"):scene.selected=="10009"?(UiLocale.Chinese?"阪神 · 赛道选角":"Hanshin · Track"):(UiLocale.Chinese?"札幌 · 赛道选角":"Sapporo · Track"),0,0,144,30,17,ink,false,true,characterBar);
+            Label(scene.selected=="10008"?(UiLocale.Chinese?"京都 · 赛道选角":"Kyoto · Track"):scene.selected=="10007"?(UiLocale.Chinese?"中京 · 赛道选角":"Chukyo · Track"):scene.selected=="10006"?(UiLocale.Chinese?"东京 · 赛道选角":"Tokyo · Track"):scene.selected=="10009"?(UiLocale.Chinese?"阪神 · 赛道选角":"Hanshin · Track"):(UiLocale.Chinese?"札幌 · 赛道选角":"Sapporo · Track"),0,0,144,30,17,ink,false,true,characterBar);
             Button("Gallery",UiLocale.Chinese?"单独观赏  ›":"Solo view  ›",148,0,122,30,
                 scene.ExitCourse,Color.white,17,parent:characterBar);
             UpdateSelectionContext();
