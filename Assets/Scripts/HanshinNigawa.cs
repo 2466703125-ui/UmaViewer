@@ -25,7 +25,7 @@ internal sealed partial class HanshinArchitecture {
     byte[] shelter;
     internal bool Sheltered(V head){
         if(Yodo)return KyotoCover(head,false)>.5f;
-        if(Fuchu||ChukyoField)return FuchuCover(head,false)>.5f;
+        if(Fuchu||ChukyoField||KawasakiField)return FuchuCover(head,false)>.5f;
         if(!Nigawa||shelter==null)return false;
         int x=Mathf.FloorToInt((head.x+60)*2048/768),z=Mathf.FloorToInt((head.z+40)*2);
         return (uint)x<2048&&(uint)z<1024?shelter[z*2048+x]*.2f-7f>head.y+.34f:BeyondAtlas(head);
@@ -34,7 +34,7 @@ internal sealed partial class HanshinArchitecture {
     // rain particle test above binary but let the skin cross a soffit smoothly.
     internal float FaceCover(V head){
         if(Yodo)return KyotoCover(head,true);
-        if(Fuchu||ChukyoField)return FuchuCover(head,true);
+        if(Fuchu||ChukyoField||KawasakiField)return FuchuCover(head,true);
         if(!Nigawa||shelter==null)return 0;
         float x=(head.x+60)*(2048f/768)-.5f,z=(head.z+40)*2-.5f;
         int ix=Mathf.FloorToInt(x),iz=Mathf.FloorToInt(z);
@@ -155,7 +155,7 @@ internal sealed partial class HanshinArchitecture {
                     }
                     continue;
                 }
-                string label=Yodo?"Kyoto | "+group:ChukyoField?"Chukyo | "+group:tokyoGlass?"Tokyo | "+group:(group[1]<='5'&&limit==0?"Hanshin Nigawa ":"Hanshin District ")+group;
+                string label=KawasakiField?"Kawasaki | "+group:Yodo?"Kyoto | "+group:ChukyoField?"Chukyo | "+group:tokyoGlass?"Tokyo | "+group:(group[1]<='5'&&limit==0?"Hanshin Nigawa ":"Hanshin District ")+group;
                 var mesh=Own(new Mesh{name=label});
                 mesh.SetVertexBufferParams(nv,Layout);
                 mesh.SetVertexBufferData(Bytes(r,nv*28),0,0,nv*28);
@@ -167,7 +167,7 @@ internal sealed partial class HanshinArchitecture {
                 mesh.RecalculateBounds();mesh.UploadMeshData(true);
                 var go=new GameObject(label);go.transform.SetParent(transform,false);
                 go.AddComponent<MeshFilter>().sharedMesh=mesh;
-                var rend=go.AddComponent<MeshRenderer>();rend.sharedMaterial=tokyoGlass&&group.StartsWith(Yodo?"03 Kyoto | Glass":"03 Tokyo | Glass",StringComparison.Ordinal)?tokyoGlass:mat;
+                var rend=go.AddComponent<MeshRenderer>();rend.sharedMaterial=tokyoGlass&&group.StartsWith(KawasakiField?"K03 | Glass":Yodo?"03 Kyoto | Glass":"03 Tokyo | Glass",StringComparison.Ordinal)?tokyoGlass:mat;
                 rend.shadowCastingMode=ShadowCastingMode.Off;rend.receiveShadows=false;
                 if(limit>0)fieldDetail.Add((rend,limit*limit));
                 ReadPhysical(r,label,group,true);ReadPhysical(r,label,group,false);

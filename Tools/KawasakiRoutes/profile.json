@@ -1,0 +1,28 @@
+{
+  "hz": 60,
+  "max_step_m": 0.26,
+  "height_step_m": 0.185,
+  "closure_m": 0.24,
+  "rounding_m": 0.00025,
+  "origin": "initial",
+  "routes": {
+    "inner": {
+      "legs": 304,
+      "min_m": 1203.35,
+      "max_m": 1227.66,
+      "official_m": 1200
+    },
+    "outer-rain": {
+      "legs": 335,
+      "min_m": 1324.66,
+      "max_m": 1351.42,
+      "official_m": 1200
+    },
+    "jog-reverse": {
+      "legs": 314,
+      "min_m": 1243.79,
+      "max_m": 1268.91,
+      "official_m": 1200
+    }
+  }
+}

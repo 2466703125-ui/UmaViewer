@@ -6,7 +6,7 @@ using UnityEngine.Playables;
 
 // The existing preview and locomotion must never write the same bones in
 // one frame. Park the preview controller, leaving its override slots intact.
-internal sealed class SapporoWalker : IDisposable
+internal sealed partial class SapporoWalker : IDisposable
 {
     internal readonly UmaContainerCharacter Model;
     readonly Vector3 savedPosition;
@@ -288,7 +288,7 @@ internal sealed class SapporoWalker : IDisposable
     // The common home loop turns both knees in and hides the hands under
     // flared skirts. Work in the runner's frame so banking and turns carry
     // the pose with them. Retain the clip's weight shift and foot stagger.
-    sealed class LimbSide
+    sealed partial class LimbSide
     {
         readonly Transform thigh,knee,ankle,toe,arm,elbow,wrist;
         readonly float side;
@@ -332,14 +332,15 @@ internal sealed class SapporoWalker : IDisposable
 
         // Solve a supported leg in world space. The foot pivots around the
         // forefoot while the pelvis moves. Preserve both segment lengths.
-        void Support(Vector3 goal,Quaternion frame,ref Vector3 upper,ref Vector3 lower,float weight)
+        void Support(Vector3 goal,Quaternion frame,ref Vector3 upper,ref Vector3 lower,float weight,Vector3 bend=default)
         {
             var delta=goal-thigh.position;
             float a=Vector3.Distance(thigh.position,knee.position);
             float b=Vector3.Distance(knee.position,ankle.position);
             float d=Mathf.Clamp(delta.magnitude,Mathf.Abs(a-b)+.0001f,a+b-.0001f);
             var axis=delta.normalized;
-            var pole=Vector3.ProjectOnPlane(frame*new Vector3(side*.11f,0,1),axis).normalized;
+            var pole=bend.sqrMagnitude>.0001f?bend.normalized:
+                Vector3.ProjectOnPlane(frame*new Vector3(side*.11f,0,1),axis).normalized;
             float x=(d*d+a*a-b*b)/(2*d);
             var mid=x*axis+Mathf.Sqrt(Mathf.Max(0,a*a-x*x))*pole;
             upper=Vector3.Slerp(upper,mid.normalized,weight);
@@ -758,8 +759,9 @@ internal sealed class SapporoWalker : IDisposable
     }
 
     internal void Pose(Vector3 feet,float heading,float distance,float speed,float dt,float bank,float lean,
-        bool coasting,int driveGait=0,bool obstructed=false)
+        bool coasting,int driveGait=0,bool obstructed=false,SapporoWalkSurface kawasakiSteps=null)
     {
+        if(kawasakiTail)kawasakiTail.ResetPose();
         var floor=feet;
         shadow.GroundY=floor.y;
         var rotation=Quaternion.Euler(0,heading,-bank);
@@ -836,6 +838,7 @@ internal sealed class SapporoWalker : IDisposable
             Model.StandingGazeWeight=Mathf.Clamp01(1-gait);
         }
         Model.transform.SetPositionAndRotation(feet,rotation);
+        if(kawasakiSteps!=null&&Animated&&!Jump.Active)FitKawasakiSteps(kawasakiSteps,rotation,feet,scale);
         if(!Jump.Active && gait<1)
         {
             leftSide.Plant(Model.transform);
@@ -889,6 +892,11 @@ internal sealed class SapporoWalker : IDisposable
     {
         Freeze(false);
         KyotoMask?.Dispose();
+        if(kawasakiTail)
+        {
+            kawasakiTail.enabled=false;
+            UnityEngine.Object.Destroy(kawasakiTail);
+        }
         WeatherCoat?.Dispose();
         shadow?.Dispose();
         if(Animated) graph.Destroy();

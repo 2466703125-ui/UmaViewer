@@ -6,11 +6,42 @@ using UnityEngine;
 
 public sealed partial class CourseScene {
  HanshinClimate hanshinClimate; HanshinDetail hanshin;
- bool enhancedHanshin=true,enhancedTokyo=true,enhancedChukyo=true;
- bool VenueEnabled(string id)=>id=="10008"?enhancedKyoto:id=="10007"?enhancedChukyo:id=="10006"?enhancedTokyo:enhancedHanshin;
+ bool enhancedHanshin=true,enhancedTokyo=true,enhancedChukyo=true,enhancedKawasaki=true;
  bool ChukyoActive=>selected=="10007"&&HanshinNativeActive;
- bool hanshinEnabled{get=>VenueEnabled(selected);set{if(selected=="10008")enhancedKyoto=value;else if(selected=="10007")enhancedChukyo=value;else if(selected=="10006")enhancedTokyo=value;else enhancedHanshin=value;}}
- static bool DetailedVenue(string id)=>id=="10009"||id=="10006"||id=="10007"||id=="10008";
+ bool KawasakiActive=>selected=="10103"&&HanshinNativeActive;
+ static bool DetailedVenue(string id)=>id=="10006"||id=="10007"||id=="10008"||id=="10009"||id=="10103";
+ string VenueLabel(bool zh){
+    switch(selected){
+       case "10006":return zh?"东京":"Tokyo";
+       case "10007":return zh?"中京":"Chukyo";
+       case "10008":return zh?"京都":"Kyoto";
+       case "10009":return zh?"阪神":"Hanshin";
+       case "10103":return zh?"川崎":"Kawasaki";
+       default:return zh?"札幌":"Sapporo";
+    }
+ }
+ bool VenueEnabled(string id){
+    switch(id){
+       case "10006":return enhancedTokyo;
+       case "10007":return enhancedChukyo;
+       case "10008":return enhancedKyoto;
+       case "10009":return enhancedHanshin;
+       case "10103":return enhancedKawasaki;
+       default:return false;
+    }
+ }
+ bool hanshinEnabled{
+    get=>VenueEnabled(selected);
+    set{
+       switch(selected){
+          case "10006":enhancedTokyo=value;break;
+          case "10007":enhancedChukyo=value;break;
+          case "10008":enhancedKyoto=value;break;
+          case "10009":enhancedHanshin=value;break;
+          case "10103":enhancedKawasaki=value;break;
+       }
+    }
+ }
  bool TokyoActive=>selected=="10006"&&HanshinNativeActive;
  bool HanshinNativeActive=>DetailedVenue(selected)&&course&&hanshin&&hanshinClimate&&hanshinEnabled&&hanshinClimate.Rendering;
  // Called from the original SwitchTo, not a new track list or selector.
@@ -27,6 +58,7 @@ public sealed partial class CourseScene {
  requested=nextWeather;
  if(id=="10008" && Environment.GetCommandLineArgs().Contains("-kyoto-survey"))return false;
  if(!DetailedVenue(id)||!VenueEnabled(id))return false;
+ if(id=="10103" && Environment.GetCommandLineArgs().Contains("-kawasaki-survey"))return false;
  nextWeather=0;return true;}
  void HanshinNativeLoaded(bool enhanced,int request){
  if(!enhanced||!DetailedVenue(selected)||!course)return;
@@ -37,9 +69,10 @@ public sealed partial class CourseScene {
  if(hanshin&&hanshin.transform.parent==course.transform&&hanshinClimate)return true;
  if(hanshin){hanshin.SetVisible(false);Destroy(hanshin.gameObject);}
  try{
-   hanshin=selected=="10008"?HanshinDetail.MakeKyoto(course.transform):HanshinDetail.Make(course.transform,0,Shader.GetGlobalColor(FogId),selected);
+   hanshin=selected=="10103"?HanshinDetail.MakeKawasaki(course.transform,sky,gateObject,startObject):
+           selected=="10008"?HanshinDetail.MakeKyoto(course.transform):HanshinDetail.Make(course.transform,0,Shader.GetGlobalColor(FogId),selected);
    var args=Environment.GetCommandLineArgs();
-   bool qa=args.Contains("-kyoto-check")||args.Contains("-chukyo-check")||args.Contains("-tokyo-check")||args.Any(s=>s.StartsWith("-hanshin-")&&s.EndsWith("-check"));
+   bool qa=args.Contains("-kawasaki-check")||args.Contains("-kyoto-check")||args.Contains("-chukyo-check")||args.Contains("-tokyo-check")||args.Any(s=>s.StartsWith("-hanshin-")&&s.EndsWith("-check"));
    hanshinClimate=HanshinClimate.Make(hanshin,course.transform,cam,precipitation,sky,requested<0?weather:requested,qa);
    hanshin.SetVisible(true);UpdateVisionCourse();
    Debug.Log("[HanshinNative] enhanced after original course selection: "+selected);
@@ -90,6 +123,7 @@ public sealed partial class CourseScene {
  void HanshinView(int view){
  if(KyotoActive){KyotoView(view);return;}
  if(ChukyoActive){ChukyoView(view);return;}
+ if(KawasakiActive){KawasakiView(view);return;}
  if(TokyoActive){TokyoView(view);return;}
  if(view==0){focus=hanshin.StandFocus; yaw=10;pitch=5;radius=28;}
  if(view==1){focus=hanshin.RailFocus;yaw=62;pitch=6;radius=7.6f;}

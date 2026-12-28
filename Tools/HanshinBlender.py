@@ -171,13 +171,13 @@ def lettering(text,pos,front,width,height,c=light):
     ymin,ymax=min(v.y for v in vs),max(v.y for v in vs)
     scale=min(width/(xmax-xmin),height/(ymax-ymin))
     mesh([T(V(pos)+(right*(v.x-(xmin+xmax)*.5)+Z*(v.y-(ymin+ymax)*.5))*scale) for v in vs],fs,c)
-def sign(x,n,h,w,d,txt,sub,face=(0,1),col=jade,solid=False):
+def sign(x,n,h,w,d,txt,sub,face=(0,1),col=jade,solid=False,letterOffset=.086):
     f=V((*face,0));p=V((x,n,h));side=V((-f.y,f.x,0))
     # Overhead stair boards also obstruct the third-person camera.
     beam(p-side*w*.5,p+side*w*.5,.17,d,col,2 if solid else 0)
     beam(p-side*(w*.5-.055)-Z*(d*.449)+f*.089,p+side*(w*.5-.055)-Z*(d*.449)+f*.089,.04,d*.06,brass)
-    lettering(txt,p+f*.086+Z*(d*.13),face,w*.88,d*.44,lit)
-    if sub:lettering(sub,p+f*.086-Z*(d*.245),face,w*.9,d*.18,(0xc9e9e0,9))
+    lettering(txt,p+f*letterOffset+Z*(d*.13),face,w*.88,d*.44,lit)
+    if sub:lettering(sub,p+f*letterOffset-Z*(d*.245),face,w*.9,d*.18,(0xc9e9e0,9))
 def stairs_and_subway():
     section('01 Nigawa | retaining structure',worldFrame=True)
     # Sunken station hall and road overpass. The earth mesh has two real cuts.

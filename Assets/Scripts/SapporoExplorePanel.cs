@@ -7,7 +7,7 @@ public sealed partial class CourseScene
         {
             bool zh=UiLocale.Chinese;
             Button("Back",zh?"‹  返回":"‹  Back",14,60,100,42,()=>{ page=Page.Main; Refresh(); },pale,20);
-            Label(scene.selected=="10008"?(zh?"京都   /   自由探索":"KYOTO   /   EXPLORE"):scene.selected=="10007"?(zh?"中京   /   自由探索":"CHUKYO   /   EXPLORE"):scene.selected=="10006"?(zh?"东京   /   自由探索":"TOKYO   /   EXPLORE"):scene.selected=="10009"?(zh?"阪神   /   自由探索":"HANSHIN   /   EXPLORE"):(zh?"札幌   /   自由探索":"SAPPORO   /   EXPLORE"),118,60,200,42,18,ink,false,true);
+            Label(zh?scene.VenueLabel(true)+"   /   自由探索":scene.VenueLabel(false).ToUpperInvariant()+"   /   EXPLORE",118,60,200,42,18,ink,false,true);
             bool active=scene.walking;
             string toggle=active?(zh?"返回自由镜头    V":"Free camera    V"):(zh?"第三人称探索    V":"Third person    V");
             Button("Walk",toggle,14,111,304,45,scene.ToggleWalk,green,21,true);

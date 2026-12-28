@@ -10,7 +10,36 @@ Shader "Course/HanshinArchitecture" {
  #include "HanshinCanopy.hlsl"
   #include "SapporoStudy/Cycle.hlsl"
   #include "SapporoStudy/Wind.hlsl"
-  sampler2D _StandOcclusion;
+  sampler2D _StandOcclusion, _KawasakiSand, _KawasakiLawn;
+  float _KawasakiSite;
+float2 seedPair(float2 p){
+    float3 v=frac(p.xyx*float3(.1031,.1137,.1099));
+    v+=dot(v,v.yzx+33.33);
+    return frac((v.xx+v.yz)*v.zy);
+}
+float hoof(float2 p,float2 forward,float pixel,float pressure){
+    // Scattered local impressions left by earlier traffic. An open heel,
+    // compacted toe, and rolled lip, all in the LOCAL forward frame.
+    // Both the impression and its antialiasing support fit inside the cell.
+    float2 q=p*1.21;
+    float2 r=seedPair(floor(q)+float2(7,61));
+    float2 h=seedPair(floor(q)+float2(17,13));
+    float2 d=(frac(q)-.5-(r-.5)*.62)/1.21;
+    float2 side=float2(-forward.y,forward.x);
+    float2 xy=float2(dot(d,side),dot(d,forward));
+    xy+=float2(-xy.y,xy.x)*(h.x-.5)*.47;
+    xy*=lerp(.88,1.17,r.y);
+    float a=length(xy*float2(1.12,1));
+    float aa=clamp(pixel*.63,.001,.012);
+    float heel=smoothstep(-.052-aa,-.026+aa,xy.y+.28*abs(xy.x));
+    float ring=1-smoothstep(.004,.012+aa,abs(a-.059));
+    float lip=1-smoothstep(.002,.008+aa,abs(a-.075));
+    float depression=1-smoothstep(.04,.060+aa,a);
+    float strength=saturate((pressure*.46+.20-h.y)*5);
+    return (.127*lip-.24*ring-.086*depression)*heel*strength*(1-smoothstep(.007,.029,pixel));
+}
+
+
   struct In{float4 p:POSITION;float3 n:NORMAL;float4 col:COLOR;};
   struct Out{float4 p:SV_POSITION;float3 w:TEXCOORD0;float3 n:TEXCOORD1;float4 col:COLOR;};
   Out vert(In i){Out o;
@@ -36,6 +65,7 @@ Shader "Course/HanshinArchitecture" {
   #include "HorsePassage.hlsl"
   #include "InfieldFinish.hlsl"
   #include "KyotoFinish.hlsl"
+  #include "KawasakiGrass.hlsl"
   float4 frag(Out i):SV_Target{
    float3 n=normalize(i.n),c=i.col.rgb;float kind=round(i.col.a*255.0);
    float3 v=normalize(_WorldSpaceCameraPos-i.w);float3 sun=courseSun();
@@ -52,7 +82,34 @@ Shader "Course/HanshinArchitecture" {
    if(_FieldActive>2.5)uv=kyotoPlan(i.w.xz);
    if(abs(n.y)<.35) uv=float2(uv.x+uv.y*.19,i.w.y);
    float pixel=max(length(ddx(uv)),length(ddy(uv)));
-   if(kind==1){
+   if(_KawasakiSite>.5 && kind==63){
+    // Sand follows each local bend. The home spur stays parallel to the
+    // rail right through the merge. Keep the aggregate below Nyquist.
+    float2 q=float2(-120-i.w.x,112.15-i.w.z);
+    float2 centre=float2(clamp(q.x,-274.5,76.5),105);
+    float2 radial=q-centre;
+    float off=length(radial)-80;
+    off=lerp(25-q.y,off,smoothstep(23,30,q.y));
+    float grain=fieldNoise(q*93.)-.5;
+    float coarse=fieldNoise(q*24.)-.5;
+    float nearGrain=1-smoothstep(.003,.027,pixel);
+    float longitudinal=sin(off*74.+.61*coarse)*(1-smoothstep(.013,.07,pixel));
+    float track=fieldNoise(float2(off*1.8,fieldNoise(q*.073)*1.7));
+    float tracks=fieldNoise(float2(off*6.,(q.x+q.y)*5.));
+    float2 tangent=normalize(float2(-radial.y,radial.x));
+    tangent=normalize(lerp(float2(1,0),tangent,smoothstep(23,30,q.y)));
+    float imprint=hoof(q,tangent,pixel,.74);
+    float soil=dot(tex2D(_KawasakiSand,q*.29).rgb,float3(.27,.56,.17));
+    float closeSoil=dot(tex2D(_KawasakiSand,q*1.18+.14).rgb,float3(.27,.56,.17));
+    c*=.79+soil*.36+closeSoil*.13+imprint;
+    c*=.879+.111*fieldNoise(q*.33)+.117*track+.04*longitudinal
+       +nearGrain*(grain*.40+coarse*.32)-.132*smoothstep(.68,.87,tracks)*(1-smoothstep(.025,.11,pixel));
+    c+=.037*pow(1.-saturate(v.y),3.);
+   }else if(_KawasakiSite>.5 && kind==64){
+    c=KawasakiMownGrass(c,i.w.xz,v,pixel);
+   }else if(_KawasakiSite>.5 && kind==65){
+    c*=.88+.17*fieldNoise(uv*.64)+.10*fieldNoise(uv*9.)+.18*(fieldNoise(uv*48.)-.5)*(1-smoothstep(.02,.1,pixel));
+   }else if(kind==1){
     float2 q=uv*2.85;float grout=groutLine(q,.028)*(1-smoothstep(.13,.55,pixel));
     float variance=(hash(floor(q))-.5)*.095;
     c*=1-.19*grout+variance+(hash(floor(uv*23))-.5)*.07*(1-smoothstep(.022,.125,pixel));
@@ -181,7 +238,15 @@ Shader "Course/HanshinArchitecture" {
     c+=.05*sin(i.w.x*.76+_Time.y+i.w.z*1.4);
     c=lerp(c,float3(.55,.68,.77),.6*pow(1-abs(dot(n,v)),3));
    }
-   if(kind==26){
+   if(kind==26 && _KawasakiSite>.5 && abs(n.y)>.75){
+    // Horizontal synthetic turf and the award carpet need short, even fibres.
+    float2 matUV=i.w.xz;
+    float pile=fieldNoise(matUV*7.8);
+    float weave=fieldNoise(matUV*float2(96.,79.));
+    float fine=1.-smoothstep(.004,.018,pixel);
+    c*=.924+.146*pile+.25*(weave-.5)*fine;
+    c+=.015*pow(1.-saturate(abs(v.y)),3.);
+   }else if(kind==26){
     float2 q=float2(i.w.x+i.w.z*.49,i.w.y+.25*i.w.z);
     float r=fieldNoise(q*float2(13.,5.2));
     float weave=fieldNoise(q*float2(118.,28.));
@@ -312,7 +377,9 @@ Shader "Course/HanshinArchitecture" {
    float haze=smoothstep(180,2400,distance(_WorldSpaceCameraPos,i.w))*.175;
    float3 surface=c*diffuse;
    float2 hall=standPlane(i.w);
-   if(_FieldActive>2.5){
+   if(_KawasakiSite>.5){
+      if(kind==9)surface+=float3(.43,.40,.34)*_SapporoTime.z;
+   }else if(_FieldActive>2.5){
       surface=kyotoFinish(surface,i.col.rgb,i.w,n,v,kind,pixel);
     }else if(_FieldActive>1.5){
       surface=galleryFinish(surface,i.col.rgb,i.w,n,v,kind,pixel);

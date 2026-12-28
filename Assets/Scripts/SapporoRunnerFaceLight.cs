@@ -63,6 +63,17 @@ internal sealed class SapporoRunnerFaceLight : ScriptableRenderPass, IDisposable
         shade+=cloud*(.04f*Mathf.Clamp01(daylight.y)+.065f*Mathf.Clamp01(daylight.z));
         return 1-Mathf.Clamp(shade,0,.35f);
     }
+    // Kawasaki already grades skin and fabric together. Only trim the extra
+    // frontal toon light, fading out at night with the same interpolated sky.
+    internal static float KawasakiGain(HanshinClimate sky)
+    {
+        // Noon skin multipliers: clear .9700, overcast .9900, rain .9508,
+        // snow .8900. Use the same interpolated weights as the atmosphere.
+        var daylight=sky.Daylight;
+        float trim=.030f-.020f*sky.OvercastWeight+.0192f*sky.Climate.y+.080f*sky.Climate.z;
+        float light=Mathf.Clamp01(1f-.25f*daylight.x-.35f*daylight.y-daylight.z);
+        return 1f-trim*light;
+    }
     void Before(ScriptableRenderContext context,Camera cam)
     {
         if(disposed || cam!=owner || !adjustment || !face || !face.enabled ||
@@ -99,7 +110,10 @@ public sealed partial class CourseScene
     {
         if(!walking || walker==null)return 1;
         if(HanshinNativeActive){
-            float air=SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
+            bool kawasaki=KawasakiActive;
+            float air=kawasaki
+                ? SapporoRunnerFaceLight.KawasakiGain(hanshinClimate)
+                : SapporoRunnerFaceLight.WeatherGain(hanshinClimate.Climate,hanshinClimate.Daylight);
             var building=hanshin.Architecture;
             if(air>=.9999f || !building)return air;
             // The coat already sheds precipitation under a roof. The face
@@ -108,7 +122,7 @@ public sealed partial class CourseScene
             Vector3 head=feet+Vector3.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height);
             float cover=building.FaceCover(head);
             if(building.Yodo)return KyotoFaceGain(air,cover,hanshinClimate.Climate,hanshinClimate.Daylight);
-            return Mathf.Lerp(air,1f,.86f*cover);
+            return Mathf.Lerp(air,1f,(kawasaki ? .50f : .86f)*cover);
         }
         if(!NaturalPreview || !details.ClimateActive)return 1;
         var c=Shader.GetGlobalVector(ClimateId);

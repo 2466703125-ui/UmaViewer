@@ -231,7 +231,7 @@ public sealed partial class CourseScene
         if(index<0||index>=spots.Length)index=0;
         var point=spots[index];
         V landing;
-        bool found=(TokyoActive||KyotoActive||ChukyoActive)?surface.Snap(point.point,out landing)&&Mathf.Abs(point.point.y-landing.y)<.38f:
+        bool found=(TokyoActive||KyotoActive||ChukyoActive||KawasakiActive)?surface.Snap(point.point,out landing)&&Mathf.Abs(point.point.y-landing.y)<.38f:
             HanshinNativeActive?surface.HanshinTravelSpot(point.point,index,out landing):
             surface.Snap(point.point,out landing)||surface.Snap(point.point+V.left*5,out landing);
         if(!found)
@@ -243,7 +243,7 @@ public sealed partial class CourseScene
         if(exportPending) CancelStill();
         ReleaseExposure();
         if(TokyoActive)ResetTokyoCar();
-        if(TokyoActive||KyotoActive||ChukyoActive)walkPage=index/18;
+        if(TokyoActive||KyotoActive||ChukyoActive||KawasakiActive)walkPage=index/18;
         walkSpot=index;
         if(HanshinNativeActive&&hanshin.Architecture)hanshin.Architecture.ResetVision();
         feet=landing;
@@ -772,7 +772,7 @@ public sealed partial class CourseScene
             obstructed=true;
         }
         walker.Pose(feet,heading,distance,poseSpeed,photoActive && walkSpeed<.001f?0:dt,
-            turnBank,torsoLean,pace.Coasting,driveGait,obstructed);
+            turnBank,torsoLean,pace.Coasting,driveGait,obstructed,KawasakiActive?surface:null);
         if(HanshinNativeActive&&hanshin.Architecture)hanshin.Architecture.VisionAdvance(distance,dt,walkSpeed);
         int atBody=DisplayWeather;
         if(atBody>=2&&HanshinNativeActive&&hanshin.Architecture&&hanshin.Architecture.Sheltered(feet+V.up*(1.76f*walker.Model.BodyScale+walker.Jump.Height)))

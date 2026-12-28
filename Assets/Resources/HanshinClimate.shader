@@ -1,5 +1,6 @@
 Shader "Course/HanshinClimate" {
 Properties {
+ _KawasakiRunner("Kawasaki runner coverage",2D)="black"{}
  _RayLight("Visibility",2D)="white"{} _Indirect("Indirect",2D)="black"{}
  _GroveLight("Trackside shadows",2D)="black"{}
  _YodoRunner("Yodo opaque runner coverage",2D)="black"{}
@@ -17,6 +18,8 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  #include "HanshinCanopy.hlsl"
  #include "SapporoStudy/Wind.hlsl"
  #include "SapporoStudy/ForecastSky.hlsl"
+ float _KawasakiSite,_RunnerShelter;
+ sampler2D _KawasakiRunner;
  sampler2D _CameraOpaqueTexture,_RayLight,_Indirect,_Sky;
  UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
  float3 _Forward,_Right,_Up;
@@ -104,6 +107,18 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
  // Use paired offsets to avoid bright outlines on sloped floors and eaves.
  float3 rayDx=ddx(i.dir),rayDy=ddy(i.dir);
  float2 uvDx=ddx(uv),uvDy=ddy(uv);
+ bool kawasaki=_KawasakiSite>.5;
+ // Preserve the runner's toon lighting and separate wet/snow coat.
+ // Use one soft grade across skin and fabric, excluding pavement AO,
+ // reconstructed triangle normals and ground reflections.
+ [branch] if(kawasaki && tex2Dlod(_KawasakiRunner,float4(uv,0,0)).r>.49){
+    float exposed=1.-_RunnerShelter;
+    float3 ambient=1.-_Day.x*float3(.0,.055,.12)-_Day.y*float3(.012,.125,.205)
+                    -_Day.z*lerp(float3(.115,.12,.13),float3(.42,.36,.255),exposed);
+    ambient*=1.-_Climate.x*(.25+.75*exposed)*float3(.115,.092,.061);
+    c=lerp(c,dot(c,float3(.213,.715,.072)).xxx,_Climate.x*(.035+.085*exposed));
+    return float4(saturate(c*ambient),1);
+ }
  // The two larger canopy maps share the depth encoding, not their local axes.
  bool wideMap=_FieldActive>1.5;
  bool yodo=abs(_FieldActive-3.)<.25;
@@ -262,7 +277,19 @@ SubShader {Tags {"Queue"="Transparent-1"} Pass {
     bool secondary=abs(dot(b,face)-.115)<.043 && abs(dot(b,along))<11.01 && abs(w.y-8.44919)<5.404;
     if(primary||secondary)c=lerp(c,fixtureColor*float3(.954,.985,1.02),.94*_Day.w*(1-runner));
  }
- [branch] if(wideMap && !yodo && (_Day.w>.001 || w.y<-.12)){
+ [branch] if(kawasaki && (_Day.w>.001 || w.y<-.12)){
+    float2 site=float2(-120.-w.x,112.15-w.z);
+    float radius=length(site-float2(clamp(site.x,-274.5,76.5),105));
+    float flood=(1.-smoothstep(103,142,radius))*smoothstep(42,82,radius);
+    flood=max(flood,(1.-smoothstep(13.,35.,abs(site.y-12.)))*step(-438.,site.x)*step(site.x,-220.));
+    float screen=step(abs(site.x+18.5),36.1)*step(abs(site.y-214.45),.12)*step(abs(w.y-11.55),8.1);
+    float hallLight=cover*step(-83.,site.y)*step(site.y,-9.)*step(-97.,site.x)*step(site.x,92.);
+    float tunnel=cover*step(w.y,-.11);
+    float white=lightingMask*step(2.,w.y);
+    float energy=max(max(.68*flood,.76*hallLight),max(screen,white))*_Day.w;
+    c=lerp(c,fixtureColor*float3(1.,.98,.968),max(energy,.88*tunnel));
+    c+=lightingMask*float3(.24,.22,.195)*max(energy,tunnel);
+ }else if(wideMap && !yodo && (_Day.w>.001 || w.y<-.12)){
     float inside=cover*step(224,hall)*step(hall,321);
     float passage=step(w.y,-4.6)*step(abs(w.x+5.6),8.)*cover;
     float bridge=cover*step(264,hall)*step(4.,w.y)*step(w.y,20.)*step(321,hall);
