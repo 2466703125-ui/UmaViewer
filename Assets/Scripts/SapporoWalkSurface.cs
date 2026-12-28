@@ -254,7 +254,7 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         public V Start,Direction,EntryVelocity,Offset;
         public float Length,Seconds,Elapsed,ExitSpeed;
         public bool Assisted,Steered,GapBridge,OverBrush;
-        public float BridgeEndY;
+        public float BridgeEndY,PlantFraction;
         public bool Active=>Elapsed<Seconds;
         public V At(float t)
         {
@@ -262,7 +262,8 @@ internal sealed partial class SapporoWalkSurface : IDisposable
             // Push vertically before extending over the rail. Continuous
             // velocity and position at liftoff and at the landing.
             if(OverBrush){
-                float f=Mathf.Clamp01((u-.12f)/.88f);
+                float hold=PlantFraction>0?PlantFraction:.12f;
+                float f=Mathf.Clamp01((u-hold)/(1-hold));
                 return Start+(Direction*Length+Offset)*Mathf.SmoothStep(0,1,f);
             }
             // Hermite tangents carry the slide into the jump, then return to
@@ -443,6 +444,9 @@ internal sealed partial class SapporoWalkSurface : IDisposable
         hitWall=false;
         if(disposed) return feet;
         if(jump.Landing.Planned) return jump.Landing.At(jump.TimeInAir+dt);
+        if(yodoVault && forward && jump.AimTop && jump.Pass.Seconds==0 && jump.Progress<.04f)
+            TryYodoVault(feet,direction,ref jump);
+        if(yodoTable && AimYodoTable(feet,direction,ref jump))return jump.Landing.At(jump.TimeInAir+dt);
         bool top=jump.AimTop && !jump.FastRun && jump.BeforeApex && jump.Pass.Seconds==0;
         float reach=Mathf.Max(.14f,jump.Speed*dt+Skin);
         if(jump.Pass.Seconds==0 && jump.BeforeApex &&

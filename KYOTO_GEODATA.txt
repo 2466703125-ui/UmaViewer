@@ -1,0 +1,14 @@
+Kyoto Racecourse | Yodo district context
+
+© OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+OpenStreetMap data and the derived district features are available under the
+Open Database License 1.0 https://opendatacommons.org/licenses/odbl/1-0/
+See Kyoto-Geodata/district.json in the local build for the simplified
+footprints, way IDs, water and street features. Heights include estimates.
+
+Elevation processed from Geospatial Information Authority of Japan DEM tiles
+https://maps.gsi.go.jp/development/demtile.html
+出典　国土地理院　標高タイルを加工して作成
+The model is registered to the local course coordinate system. For visualization
+only. Recreation of the track and stand uses separate sources and estimates.

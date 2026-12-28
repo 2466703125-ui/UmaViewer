@@ -182,9 +182,12 @@ public sealed partial class CourseScene : MonoBehaviour
         else if (panelTest) StartCoroutine(CheckPanel());
         else if (testing) StartCoroutine(CheckViews());
         else if (index>=0 && index+1<args.Length) {
+            if(args.Contains("-kyoto-survey") || args.Contains("-kyoto-check")) Debug.unityLogger.logEnabled=true;
             if(args.Contains("-tokyo-survey") || args.Contains("-tokyo-check")) Debug.unityLogger.logEnabled=true;
-            if(args[index+1]=="10006"){natural=true;summerTour=studyMode=summerRequested=emptyStands=true;}
+            if(args[index+1]=="10006" || args[index+1]=="10008"){natural=true;summerTour=studyMode=summerRequested=emptyStands=true;}
             Select(args[index+1]);
+            if(args.Contains("-kyoto-survey")) StartCoroutine(KyotoSurvey());
+            else if(args.Contains("-kyoto-check")) StartCoroutine(KyotoChecks());
             if(args.Contains("-tokyo-survey")) StartCoroutine(TokyoSurvey());
             else if(args.Contains("-tokyo-check")) StartCoroutine(TokyoChecks());
         }
@@ -443,7 +446,7 @@ public sealed partial class CourseScene : MonoBehaviour
         // Tokyo's JR access path crosses the old tree and skyline cards.
         // Keep those in the native F8 view only, as for Nigawa.
         bool surveyed=HanshinNativeActive&&hanshin.Architecture&&
-            (hanshin.Architecture.Nigawa||hanshin.Architecture.Fuchu);
+            (hanshin.Architecture.Yodo||hanshin.Architecture.Nigawa||hanshin.Architecture.Fuchu);
         if(DetailedVenue(selected) && !details)cam.farClipPlane=surveyed?12500:5000;
         bool flatsVisible=trackside && !surveyed && !(details && details.ClimateActive);
         if (flatsShown!=flatsVisible)

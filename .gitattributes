@@ -1,0 +1,2 @@
+# Kyoto binary meshes and linear material channels must survive CRLF checkouts.
+/Assets/Resources/Kyoto*.bytes binary

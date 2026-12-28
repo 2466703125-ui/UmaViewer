@@ -16,6 +16,7 @@ internal sealed class SapporoWalker : IDisposable
     internal RenderTexture ShadowMask=>shadow?.Mask;
     internal void ProofShadowEnabled(bool enabled){if(shadow!=null)shadow.ProofEnabled=enabled;}
     internal readonly SapporoRunnerWeather WeatherCoat;
+    internal KyotoRunnerMask KyotoMask;
     readonly bool applyMotion;
     readonly AnimatorCullingMode culling;
     readonly RuntimeAnimatorController preview;
@@ -887,6 +888,7 @@ internal sealed class SapporoWalker : IDisposable
     public void Dispose()
     {
         Freeze(false);
+        KyotoMask?.Dispose();
         WeatherCoat?.Dispose();
         shadow?.Dispose();
         if(Animated) graph.Destroy();

@@ -675,8 +675,17 @@ def export():
             vb=np.empty((n,28),dtype='u1')
             vb[:,:12]=np.ascontiguousarray(v[idx][:,[0,2,1]]).view('u1')
             normals=norm[fidx]
-            if o.name.startswith("05 Garden"):
-                mask=rgba[:,3]==18
+            hedge=o.name.startswith(("08 Hedge | Low ","08 Hedge | Tall "))
+            if o.name.startswith("05 Garden") or hedge:
+                mask=rgba[:,3]==(32 if hedge else 18)
+                if hedge:
+                    # Only soften the living canopy, retaining each leaflet's
+                    # fold and each stem's edges. Never weld nearby plants.
+                    mix=np.zeros((len(v),3),dtype=np.float64)
+                    np.add.at(mix,idx[mask],rgba[mask,:3])
+                    weights=np.bincount(idx[mask],minlength=len(v))
+                    mix/=np.maximum(weights,1)[:,None]
+                    rgba[mask,:3]=np.rint(mix[idx[mask]]).astype('u1')
                 avg=np.zeros_like(v);np.add.at(avg,idx[mask],normals[mask])
                 avg/=np.maximum(np.linalg.norm(avg,axis=1,keepdims=True),1e-10)
                 normals[mask]=avg[idx[mask]]
